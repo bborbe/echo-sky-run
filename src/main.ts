@@ -585,11 +585,39 @@ function followTileSelection(): void {
   tileScroll = scrollToUniformRow(rows.length, TILE_ROW_PITCH, rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
 }
 
+/** True when the tile at `index` sits in the tile view's window, so its live preview may play. */
+function tileIndexVisible(index: number): boolean {
+  if (mapMode || index < 0 || index >= tilesNow().length) return false
+  const rows = tileScreenRows()
+  return tileRowInView(rowOfIndex(rows, index), tileViewportNow(), tileScroll)
+}
+
 /** True when the selected tile's row is in the tile view's window, so its live preview should play. */
 function focusedTileVisible(): boolean {
   if (mapMode || settingsRowSelected()) return false
-  const rows = tileScreenRows()
-  return tileRowInView(rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
+  return tileIndexVisible(selected)
+}
+
+/**
+ * The level the menu's live preview plays, or null: the selected tile on the tile view, the last
+ * selected tile while SETTINGS has the focus there, and that same last tile as the backdrop of the
+ * settings screen when they were opened from the level selection. The map view plays no preview, and
+ * settings opened from a level's pause menu keep the level behind them.
+ */
+function previewTargetLevel() {
+  if (mapMode) return null
+  if (screen === 'tiles') {
+    if (settingsRowSelected()) {
+      if (lastTileLevel === null) return null
+      const index = tilesNow().findIndex((item) => item.level === lastTileLevel)
+      return tileIndexVisible(index) ? (findLevel(lastTileLevel) ?? null) : null
+    }
+    return focusedTileVisible() ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null) : null
+  }
+  if (screen === 'settings' && settingsFrom === 'tiles') {
+    return lastTileLevel === null ? null : (findLevel(lastTileLevel) ?? null)
+  }
+  return null
 }
 
 /** The level the tile view starts, kept so leaving a run returns to the same tile. */
@@ -598,12 +626,16 @@ let focusedLevel: string | null = null
 // first), scrolled into view so its live preview plays.
 selected = tileScreenIndexFor(focusedLevel)
 followTileSelection()
-/** The last tile — never the SETTINGS entry — the tile view had selected, so settings returns to it. */
-let lastTileIndex = selected
+/** The level id (the map node id in map mode) of the last tile row the tile view selected. */
+let lastTileLevel: string | null = tileScreenItems()[selected]?.level ?? null
 /** The screen the settings were opened from, so BACK and the back key return there. */
 let settingsFrom: GameScreen | null = null
-/** The tile selection to restore when settings closes back onto the tile view; null on any other return. */
-let tileReturnIndex: number | null = null
+/**
+ * The tile to reselect when settings close back onto the tile view, by its level id (the map node id
+ * in map mode) rather than its index: a tile that appears meanwhile (1-S) shifts every tile after it.
+ * Null on every other return to the tile view.
+ */
+let tileReturnLevel: string | null = null
 /**
  * The level the level screen is running, and its parsed map. A test room (`?level=test-<name>`)
  * resolves to its own rows here, so it plays exactly like a shipped level without ever being one.
@@ -1993,15 +2025,19 @@ function show(next: GameScreen): void {
   // coming back to the tile view from them restores the tile that was selected before they opened.
   if (next === 'settings') settingsFrom = screen
   if (screen === 'tiles' && next === 'settings') {
-    tileReturnIndex = mapMode ? selected : selected < tilesNow().length ? selected : lastTileIndex
+    // The tile to come back to is kept by its level id (map node id in map mode): a tile that
+    // appears meanwhile (1-S) shifts every tile after it, so an index would land on another level.
+    tileReturnLevel = menuItems()[selected]?.level ?? lastTileLevel
   }
   screen = next
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
-  // its scroll starts at the top and then follows that selection so it is in view at once.
-  selected = next === 'tiles' ? (tileReturnIndex ?? tileScreenIndexFor(focusedLevel)) : 0
+  // its scroll starts at the top and then follows that selection so it is in view at once. Coming
+  // back from the settings restores the tile selected before they opened, resolved by its id.
+  selected = next === 'tiles' ? (tileReturnLevel !== null ? tileIndexFor(menuItems(), tileReturnLevel) : tileScreenIndexFor(focusedLevel)) : 0
   if (next === 'tiles') {
-    tileReturnIndex = null
-    lastTileIndex = selected
+    tileReturnLevel = null
+    const level = menuItems()[selected]?.level
+    if (level !== undefined) lastTileLevel = level
   }
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
@@ -2050,7 +2086,10 @@ function menuKey(code: string): void {
   // Esc, P and the pad's B (KeyX) are all "back": P is the spec's pause key, so it has to close the
   // pause it opened rather than doing nothing. The set follows a rebind of pause or spin. On the tile
   // view the back key opens the settings, so a player reaches them without starting a level first.
-  if (backCodes(settings.bindings).has(code)) {
+  // Esc is a fixed menu key there and in the settings opened from there, whatever Pause and Spin are
+  // bound to, so rebinding Pause can never lock a player out of the settings or out of the menu.
+  const fixedMenuBack = code === 'Escape' && (screen === 'tiles' || (screen === 'settings' && settingsFrom === 'tiles'))
+  if (backCodes(settings.bindings).has(code) || fixedMenuBack) {
     if (screen === 'tiles') {
       show('settings')
       return
@@ -2083,9 +2122,14 @@ function moveSelectionBy(dir: -1 | 1): void {
   audio.play('ui-tick')
 }
 
-/** Keep the last tile the tile view selected, so settings opened from its row returns to that tile. */
+/**
+ * Keep the last tile row the tile view selected, by its level id (map node id in map mode), so
+ * settings opened from its row returns to that tile and keeps previewing it while SETTINGS has focus.
+ */
 function rememberTileSelection(): void {
-  if (screen === 'tiles' && !mapMode && selected < tilesNow().length) lastTileIndex = selected
+  if (screen !== 'tiles') return
+  const level = menuItems()[selected]?.level
+  if (level !== undefined) lastTileLevel = level
 }
 
 /** The tile view's directional keys: arrows/WASD, plus the pad's own up/down codes. */
@@ -2361,6 +2405,17 @@ function menuView(): MenuView | null {
     world: screen === 'results' && isLastLevelOfWorld(currentLevel) ? levelSet(currentLevel) : undefined,
     groups: screen === 'tiles' && !mapMode ? levelGroupsNow() : undefined,
     tileScroll: screen === 'tiles' && !mapMode ? tileScroll : undefined,
+    // The preview's level when the shell knows it rather than reading the selected row: the last
+    // tile while SETTINGS has the focus, and the backdrop of the settings opened from the tile view.
+    previewLevel:
+      !mapMode && screen === 'tiles'
+        ? settingsRowSelected()
+          ? lastTileLevel
+          : (focusedLevelId({ items: menuItems(), index: selected }) ?? null)
+        : !mapMode && screen === 'settings' && settingsFrom === 'tiles'
+          ? lastTileLevel
+          : undefined,
+    tileBackdrop: !mapMode && screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
     // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
@@ -2421,6 +2476,7 @@ window.addEventListener('keydown', (event) => {
       entrance: sim.boss !== null && sim.boss.status().entrance === true,
       // The Keeper's end is not skipped by a key press: keys keep controlling Pip, so the scene plays out.
       fall: sim.goalReached && fistsEndingStarted && !fistsEndingDone && sim.boss?.status().endingKind !== 'keeper',
+      settingsOrigin: settingsFrom,
     },
     event.code,
     {
@@ -2936,10 +2992,7 @@ function frame(now: number): void {
   // move cancels the run before it and leaving the view cancels the last. A finished run restarts,
   // so the preview keeps playing instead of freezing on the flag.
   // Only a tile in view plays itself: scrolling the selected row out of the window cancels its run.
-  const previewLevel =
-    screen === 'tiles' && focusedTileVisible()
-      ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null)
-      : null
+  const previewLevel = previewTargetLevel()
   // A locked tile's preview stays the plain arena: a boss fight would show how the boss is beaten
   // before the level is open.
   const previewUnlocked = previewLevel === null || isUnlocked(save, previewLevel.id)
@@ -3505,8 +3558,8 @@ const api: EchoSkyRunTestApi = {
     selected = 0
     tileScroll = 0
     if (name === 'tiles') {
-      lastTileIndex = 0
-      tileReturnIndex = null
+      tileReturnLevel = null
+      lastTileLevel = menuItems()[selected]?.level ?? null
       followTileSelection()
     }
     seamHalted = false

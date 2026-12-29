@@ -141,6 +141,17 @@ export interface MenuView {
    * clear read as an ending; undefined on every other clear and on every other screen.
    */
   readonly world?: string
+  /**
+   * The level the tile view's preview plays, when the shell knows it rather than reading the selected
+   * row: the last tile selected while SETTINGS has the focus, and the tile behind the settings screen
+   * opened from the level selection. Absent on every other screen.
+   */
+  readonly previewLevel?: string | null
+  /**
+   * True when the settings screen was opened from the level selection: the renderer draws the tile
+   * view's preview backdrop behind the settings panel instead of the running level. Absent otherwise.
+   */
+  readonly tileBackdrop?: boolean
   /** The tile view's sets, in drawing order. Absent on every other screen. */
   readonly groups?: readonly MenuGroupView[]
   /** The tile view's vertical scroll, in logical pixels, kept by the shell so the wheel can move it. */
@@ -627,8 +638,11 @@ export class Renderer {
       return
     }
     // The tile view shows its focused level — live when a preview run is up, a rendered still before
-    // the run's first step and for any level it cannot drive.
-    if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu, state.preview ?? null)) return
+    // the run's first step and for any level it cannot drive. The settings opened from the tile view
+    // keep that same menu backdrop behind their panel; opened from a level's pause menu, the level stays.
+    const menu = state.menu ?? null
+    const tileBackdrop = menu !== null && (menu.screen === 'tiles' || (menu.screen === 'settings' && menu.tileBackdrop === true))
+    if (tileBackdrop && menu !== null && this.drawTilePreview(menu, state.preview ?? null)) return
     // The tile view is gone: its live preview's camera starts over the next time the view opens.
     this.livePreviewCamera.close()
     this.lastPreviewMs = null
@@ -747,7 +761,9 @@ export class Renderer {
    * rendered here, in the same frame, so there is no gap or flash of the previous level.
    */
   private drawTilePreview(view: MenuView, live: WorldState | null): boolean {
-    const levelId = focusedLevelId(view)
+    // The shell names the preview level when it is not the selected row (SETTINGS focused, or the
+    // settings opened from the tile view); otherwise the selected tile's own level is the preview.
+    const levelId = view.previewLevel !== undefined ? view.previewLevel : focusedLevelId(view)
     if (live !== null) {
       // The preview's own camera follows the running Pip as the game's camera does, carried from
       // frame to frame, so the tiles sit over a level framed as the game would frame it.
