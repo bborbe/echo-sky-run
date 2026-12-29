@@ -6546,12 +6546,12 @@ export class WorldPainter {
     spent.x = trip.toX - ECHO_W / 2
     spent.y = trip.toY
     spent.life = trip.life
-    // The well's light climbs visibly back to the rim behind Pip, then spills up the ghost's line: a
-    // picture cue, so a quick warp still shows what the light did behind him.
+    // The well's own rim glows briefly behind Pip, wherever the ghost was left: a picture cue, so a
+    // quick warp still shows what the light did behind him without painting light above the well.
     const woke = trip.well >= 0 && state.wells !== undefined ? state.wells[trip.well] : undefined
     if (woke !== undefined && prismWakeWell(this.kit, Math.round(woke.gate.x / TILE))) {
       const age = trip.age + state.alpha
-      if (wakeActive(age)) drawWellWake(ctx, state.wells![trip.well], this.palette, state.map, age, trip.toY, trip.toX, trip.toY, this.warmWell(woke))
+      if (wakeActive(age)) drawWellWake(ctx, woke, this.palette, state.map, age, this.warmWell(woke))
     }
     if (!warp.travelling()) {
       this.drawShatter(ctx, trip.toX, trip.toY, trip.age - TRIP_F)

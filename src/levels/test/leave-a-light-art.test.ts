@@ -10,19 +10,15 @@ import { animation } from '../../render/art/catalogue.ts'
 import { GLYPH_H, textWidth } from '../../render/art/font.ts'
 import { PRISM_PAINT, paletteFor } from '../../render/art/palette.ts'
 import { prismEnemyGlow, prismSuperSign, prismWakeWell, prismWarmWell } from '../../render/art/prism.ts'
-import { VIEW_H } from '../../render/camera.ts'
 import { BOARD_W, boxHitsSign, grewSuperAtFlag, WARP_BOARD_H, WARP_BOARD_W } from '../../render/world.ts'
-import { TRIP_F, WarpFx, warpHintText } from '../../render/warp-fx.ts'
+import { WarpFx, warpHintText } from '../../render/warp-fx.ts'
 import {
-  WAKE_CLIMB_F,
   WAKE_END_F,
   WAKE_START_F,
-  WAKE_START_PX,
   drawCoinFlight,
   drawTreasure,
   drawWellGate,
   wakeActive,
-  wakeFrontY,
   wakeSpill,
   wellLook,
 } from '../../render/well-draw.ts'
@@ -160,27 +156,16 @@ describe('the glow seed looks like the lock on its gate', () => {
   })
 })
 
-describe('the light is seen climbing after a quick warp', () => {
-  const rimY = 7 * TILE
-
-  it('climbs from below the rim to the rim and then spills, visible within a 0.3 s and 0.6 s warp', () => {
+describe('the rim glows briefly after a quick warp, with no light climbing', () => {
+  it('is active from the cue start and fades over its last frames', () => {
     expect(wakeActive(WAKE_START_F - 1)).toBe(false)
     expect(wakeActive(WAKE_START_F)).toBe(true)
-    expect(wakeFrontY(WAKE_START_F, rimY)).toBe(rimY + WAKE_START_PX)
-    expect(wakeFrontY(WAKE_START_F + WAKE_CLIMB_F, rimY)).toBe(rimY)
-    for (let age = WAKE_START_F; age < WAKE_START_F + WAKE_CLIMB_F; age++) {
-      expect(wakeFrontY(age + 1, rimY), `age ${age}`).toBeLessThan(wakeFrontY(age, rimY))
-    }
-    // A 0.3 s reaction after the landing (TRIP_F + 18): the front is inside the view at the rim.
-    const quick = TRIP_F + 18
-    expect(wakeFrontY(quick, rimY)).toBeLessThan(rimY + VIEW_H)
-    expect(wakeFrontY(quick, rimY)).toBeGreaterThan(rimY)
-    // A 0.6 s reaction after the landing (TRIP_F + 36): it has reached the rim and is spilling.
-    const slow = TRIP_F + 36
-    expect(wakeFrontY(slow, rimY)).toBe(rimY)
-    expect(wakeSpill(slow)).toBeGreaterThan(0)
-    expect(wakeSpill(WAKE_END_F)).toBe(1)
+    expect(wakeActive(WAKE_END_F)).toBe(true)
     expect(wakeActive(WAKE_END_F + 1)).toBe(false)
+    // The glow begins only at the spill and is fully faded on the cue's last frame.
+    expect(wakeSpill(WAKE_START_F)).toBe(0)
+    expect(wakeSpill(WAKE_END_F - 1)).toBeGreaterThan(0)
+    expect(wakeSpill(WAKE_END_F)).toBe(1)
   })
 
   it('remembers the lit well under the ghost when a warp fires', () => {

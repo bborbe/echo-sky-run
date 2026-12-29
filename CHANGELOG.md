@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 3-1 Leave a Light's light wake after a warp back now glows only briefly at the well's real rim instead of drawing an invented climb of light at the ghost's height, so a ghost left above the hole no longer shows rising light in the air
+
 ## v0.73.0
 
 - feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row

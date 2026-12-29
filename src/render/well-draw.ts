@@ -458,45 +458,33 @@ export function drawWellLight(ctx: CanvasRenderingContext2D, well: GlowWell, pal
 }
 
 // ---------------------------------------------------------------------------------------------------
-// The light seen climbing after a warp back
+// The rim glow after a warp back
 // ---------------------------------------------------------------------------------------------------
 
-/** Frames after a warp fires when the climbing light enters the view at the rim. */
+/** Frames after a warp fires when the cue starts. */
 export const WAKE_START_F = 8
-/** Frames the light takes to climb from below the rim to the rim itself. */
-export const WAKE_CLIMB_F = 30
-/** Frames the rim keeps glowing and shedding motes up to the ghost once the light has reached it. */
+/** Frames after the cue starts when the rim starts to glow. The light's own climb is not drawn. */
+const WAKE_GLOW_DELAY_F = 30
+/** Frames the rim glow fades over. */
 export const WAKE_SPILL_F = 34
 /** The last frame of the cue; WarpFx keeps its trip alive this long so the painter can draw it. */
-export const WAKE_END_F = WAKE_START_F + WAKE_CLIMB_F + WAKE_SPILL_F
-/** How far below the rim the climbing front starts, in px: just under a view at the rim. */
-export const WAKE_START_PX = 5 * TILE
+export const WAKE_END_F = WAKE_START_F + WAKE_GLOW_DELAY_F + WAKE_SPILL_F
 
-/**
- * The height of the climbing light's front `age` frames after a warp fired: it rises from below the
- * rim up to `rimY` over WAKE_CLIMB_F frames. Picture only — the light that hurts keeps its own height.
- */
-export function wakeFrontY(age: number, rimY: number): number {
-  const t = Math.max(0, Math.min(1, (age - WAKE_START_F) / WAKE_CLIMB_F))
-  const from = rimY + WAKE_START_PX
-  return from - (from - rimY) * t
-}
-
-/** 0 until the front reaches the rim, then 0 to 1 over the spill. */
+/** 0 until the glow starts, then 0 to 1 over the fade. */
 export function wakeSpill(age: number): number {
-  const t = (age - (WAKE_START_F + WAKE_CLIMB_F)) / WAKE_SPILL_F
+  const t = (age - (WAKE_START_F + WAKE_GLOW_DELAY_F)) / WAKE_SPILL_F
   return Math.max(0, Math.min(1, t))
 }
 
-/** True while the climbing-light cue is on screen. */
+/** True while the rim-glow cue is on screen. */
 export function wakeActive(age: number): boolean {
   return age >= WAKE_START_F && age <= WAKE_END_F
 }
 
 /**
- * After a warp back from a well whose light has woken, show what the light is doing behind Pip: a
- * front of light climbing the open shaft to the rim, then the rim glowing and shedding motes up the
- * ghost's line. Pure picture — it never changes the height of the light that hurts.
+ * After a warp back from a well whose light has woken, glow briefly at the hole's real rim — the
+ * well's own mouth, wherever the ghost was left. Nothing of the light is painted above that rim: the
+ * light that hurts keeps its own height in the well, so no picture of it can stand where it is not.
  */
 export function drawWellWake(
   ctx: CanvasRenderingContext2D,
@@ -504,19 +492,16 @@ export function drawWellWake(
   palette: Palette,
   map: TileMap,
   age: number,
-  rimY: number,
-  ghostX: number,
-  ghostY: number,
   warm = false,
 ): void {
   const light = well.spec.light
   if (light === undefined || !wakeActive(age)) return
-  const look = wellLook(well, palette, warm)
-  const rimRow = Math.floor(rimY / TILE)
-  const floorY = light.floorRow * TILE
-  const front = wakeFrontY(age, rimY)
   const spill = wakeSpill(age)
-  // Only the columns of the well that open onto the rim show the climb: the chamber's mouth.
+  if (spill <= 0) return
+  const look = wellLook(well, palette, warm)
+  // The well's gate stands on the path at the hole's rim; the mouth is the open columns there.
+  const rimY = well.gate.y + well.gate.h
+  const rimRow = Math.floor(rimY / TILE)
   let x0 = Infinity
   let x1 = -Infinity
   for (let col = light.firstCol; col <= light.lastCol; col++) {
@@ -525,51 +510,13 @@ export function drawWellWake(
     x1 = Math.max(x1, (col + 1) * TILE)
   }
   if (x0 >= x1) return
-  const low = Math.min(floorY, rimY + WAKE_START_PX + TILE)
-  // The column of light below the front, in the open air of the shaft only.
-  for (let col = light.firstCol; col <= light.lastCol; col++) {
-    if (isSolid(tileAt(map, col, rimRow))) continue
-    for (let y = Math.max(front, rimY); y < low; y += 2) {
-      if (isSolid(tileAt(map, col, Math.floor(y / TILE)))) continue
-      const near = 1 - (y - front) / Math.max(1, low - front)
-      ctx.fillStyle = look.lightBody
-      ctx.globalAlpha = 0.18 + 0.34 * near
-      ctx.fillRect(col * TILE, Math.round(y), TILE, 2)
-    }
-  }
-  // The bright front itself, across the open mouth.
-  for (let col = light.firstCol; col <= light.lastCol; col++) {
-    if (isSolid(tileAt(map, col, rimRow))) continue
-    const y = Math.round(front)
-    if (isSolid(tileAt(map, col, Math.floor(y / TILE)))) continue
-    ctx.fillStyle = look.lightBright
-    ctx.globalAlpha = 0.95
-    ctx.fillRect(col * TILE, y, TILE, 2)
-    ctx.fillStyle = palette.white
-    ctx.globalAlpha = 0.75
-    ctx.fillRect(col * TILE + 2, y, TILE - 4, 1)
-  }
+  const fade = 1 - spill
+  // A short glow at the rim: two thin bands, fading out. No column of light, no motes.
+  ctx.fillStyle = look.lightBright
+  ctx.globalAlpha = 0.8 * fade
+  ctx.fillRect(x0, rimY - 1, x1 - x0, 2)
+  ctx.fillStyle = look.lightRim
+  ctx.globalAlpha = 0.45 * fade
+  ctx.fillRect(x0, rimY - 4, x1 - x0, 3)
   ctx.globalAlpha = 1
-  if (spill > 0) {
-    const fade = 1 - spill
-    // The rim glows where the light reaches it.
-    ctx.fillStyle = look.lightBright
-    ctx.globalAlpha = 0.8 * fade
-    ctx.fillRect(x0, rimY - 1, x1 - x0, 2)
-    ctx.fillStyle = look.lightRim
-    ctx.globalAlpha = 0.45 * fade
-    ctx.fillRect(x0, rimY - 4, x1 - x0, 3)
-    // Motes rise out of the mouth and along the ghost's line, up to where Pip came back.
-    const midX = (x0 + x1) / 2
-    for (let i = 0; i < 14; i++) {
-      const t = ((age - WAKE_START_F - WAKE_CLIMB_F) * (1.1 + (i % 3) * 0.25) + i * 11) % 48
-      const k = Math.min(1, t / 48)
-      const x = Math.round(midX + (ghostX - midX) * k + Math.sin(i * 2.1 + age / 9) * 6)
-      const y = Math.round(rimY - (rimY - ghostY) * k - t * 0.7)
-      ctx.fillStyle = i % 4 === 0 ? palette.white : look.lightSpark
-      ctx.globalAlpha = (1 - k) * fade + 0.15
-      ctx.fillRect(x - 1, y - 1, 2, 2)
-    }
-    ctx.globalAlpha = 1
-  }
 }
