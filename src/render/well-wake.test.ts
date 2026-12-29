@@ -17,7 +17,7 @@ import { prismWarmWell } from './art/prism.ts'
 import { Juice } from './juice.ts'
 import { WarpFx } from './warp-fx.ts'
 import { wellLook } from './well-draw.ts'
-import { WorldPainter, type WorldState } from './world.ts'
+import { bakeSprites, WorldPainter, type Sprites, type WorldState } from './world.ts'
 
 interface Rect {
   readonly x: number
@@ -76,15 +76,22 @@ const AGES = [0, 24, 50, 72, 90] as const
 /** Every level and room that has a well whose light wakes. */
 const WITH_LIGHT = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((entry) => (entry.wells ?? []).some((well) => well.light !== undefined))
 
-/** One painter per look: 3-1 and its plain room are the same map, palette and kit. */
+/** One painter per level id: each level keeps its own kit, even where two kits share a palette. */
 const PAINTERS = new Map<string, WorldPainter>()
+/** The baked sprites depend only on the palette, so painters of the same palette share the bake. */
+const SPRITES = new Map<string, Sprites>()
 function painterFor(entry: (typeof WITH_LIGHT)[number]): WorldPainter {
-  const palette = paletteFor(entry.id)
-  const key = `${entry.artKit?.name ?? 'none'}:${JSON.stringify(palette)}`
-  let painter = PAINTERS.get(key)
+  let painter = PAINTERS.get(entry.id)
   if (painter === undefined) {
-    painter = new WorldPainter(palette, entry.artKit)
-    PAINTERS.set(key, painter)
+    const palette = paletteFor(entry.id)
+    const key = JSON.stringify(palette)
+    let sprites = SPRITES.get(key)
+    if (sprites === undefined) {
+      sprites = bakeSprites(palette)
+      SPRITES.set(key, sprites)
+    }
+    painter = new WorldPainter(palette, entry.artKit, sprites)
+    PAINTERS.set(entry.id, painter)
   }
   return painter
 }
@@ -130,8 +137,9 @@ function lightRects(painter: WorldPainter, sim: SimState, fx: WarpFx, camX: numb
 /** A WarpFx whose trip fired back to a ghost at `ghostY`, `age` frames ago. */
 function warpTrip(sim: SimState, gateCol: number, ghostX: number, ghostY: number, age: number): WarpFx {
   const fx = new WarpFx()
-  // On the old cue builds the room's kit asked for the cue through this field; the cue no longer exists.
-  ;(fx as unknown as { wakeGateCols?: readonly number[] }).wakeGateCols = [gateCol]
+  // On the old cue builds the room's kit asked for the cue through this field; only those builds have it.
+  const legacy = fx as unknown as { wakeGateCols?: readonly number[] }
+  if ('wakeGateCols' in legacy) legacy.wakeGateCols = [gateCol]
   fx.rope.on = true
   fx.rope.x = ghostX
   fx.rope.y = ghostY
@@ -147,21 +155,21 @@ function warpTrip(sim: SimState, gateCol: number, ghostX: number, ghostY: number
   return fx
 }
 
-/** The rects in `frame` that the baseline does not have. */
-function addedRects(frame: readonly Rect[], baseline: readonly Rect[]): Rect[] {
+/** The rects in `a` that `b` does not have. */
+function onlyIn(a: readonly Rect[], b: readonly Rect[]): Rect[] {
   const counts = new Map<string, number>()
-  for (const r of baseline) {
+  for (const r of b) {
     const key = JSON.stringify(r)
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  const added: Rect[] = []
-  for (const r of frame) {
+  const only: Rect[] = []
+  for (const r of a) {
     const key = JSON.stringify(r)
     const n = counts.get(key) ?? 0
     if (n > 0) counts.set(key, n - 1)
-    else added.push(r)
+    else only.push(r)
   }
-  return added
+  return only
 }
 
 describe('after a warp back no light is painted above where the well’s light really is', () => {
@@ -169,7 +177,7 @@ describe('after a warp back no light is painted above where the well’s light r
     expect(WITH_LIGHT.map((entry) => entry.id).sort()).toEqual(['3-1', 'test-leave-a-light', 'test-warp-well'])
   })
 
-  it.each(WITH_LIGHT.map((entry) => [entry.id, entry] as const))('%s: the frame after a warp adds no light-coloured rect above the real light’s surface', (id, entry) => {
+  it.each(WITH_LIGHT.map((entry) => [entry.id, entry] as const))('%s: the frame after a warp adds no light-coloured rect above the real light’s surface and keeps the real light’s own', (id, entry) => {
     const sim = createSim(parseLevel(entry.rows), NO_ASSISTS, simRulesFor(id))
     const painter = painterFor(entry)
     const palette = paletteFor(id)
@@ -192,13 +200,15 @@ describe('after a warp back no light is painted above where the well’s light r
       for (const ghostY of GHOST_HEIGHTS) {
         for (const age of AGES) {
           const frame = lightRects(painter, sim, warpTrip(sim, gateCol, ghostX, ghostY, age), camX, inks)
-          const added = addedRects(frame, baseline)
+          const added = onlyIn(frame, baseline)
           for (const r of added) {
             expect(
               r.y,
               `${id} well ${i}: light above the real surface at ghost ${ghostY}, age ${age} (y ${r.y}, surface ${lightTop})`,
             ).toBeGreaterThanOrEqual(lightTop)
           }
+          // The real light's own rects are still there after the warp: it may not vanish.
+          expect(onlyIn(baseline, frame), `${id} well ${i}: the real light is kept at ghost ${ghostY}, age ${age}`).toEqual([])
         }
       }
     }
