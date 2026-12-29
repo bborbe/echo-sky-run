@@ -5804,7 +5804,7 @@ try {
     JSON.stringify(shortGrid),
   )
   // Complete save: the row is there after World 5, with four tiles B-1 to B-4 in the bonus look,
-  // B-3 reading NOT BUILT YET (B-4 is built).
+  // all four built.
   await gridAt(page, BONUS_SAVE)
   for (let i = 0; i < 12; i++) {
     const label = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
@@ -5823,15 +5823,16 @@ try {
     fullGrid.rows === 6 &&
       ['B-1', 'B-2', 'B-3', 'B-4'].every((id) => fullGrid.items.includes(id)) &&
       fullGrid.lines.includes('BONUS WORLD') &&
-      fullGrid.lines.includes('B-3 NOT BUILT YET') &&
+      fullGrid.lines.includes('B-3') &&
       fullGrid.lines.includes('B-4') &&
       fullGrid.tiles.find((t) => t.level === 'B-1')?.locked === false &&
-      fullGrid.tiles.find((t) => t.level === 'B-3')?.locked === true &&
+      fullGrid.tiles.find((t) => t.level === 'B-3')?.locked === false &&
       fullGrid.tiles.find((t) => t.level === 'B-4')?.locked === false,
-    'a complete save opens the BONUS WORLD row with four tiles B-1 to B-4, B-3 NOT BUILT YET and B-4 built',
+    'a complete save opens the BONUS WORLD row with four tiles B-1 to B-4, all four built',
     JSON.stringify(fullGrid),
   )
-  // B-3 can be focused but starts nothing: Space refuses, a mouse click refuses, and the screen stays.
+  // B-3 starts from its tile (all four bonus levels built): its own preview stands behind the panel and
+  // Space opens its level.
   const focusOn = async (target, id) => {
     for (let i = 0; i < 16; i++) {
       const label = await target.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
@@ -5851,20 +5852,13 @@ try {
   const focusedB3 = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
   const previewOnB3 = await page.evaluate(() => window.__echoSkyRun.preview().level)
   await page.keyboard.press('Space')
-  await page.waitForTimeout(250)
-  const keyOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
-  const b3Box = await page.evaluate(() => window.__echoSkyRun.tileBoxes().find((t) => t.level === 'B-3'))
-  // The 960×540 view is 16:9: its logical width is 398 px (VIEW_H 224 × 960 / 540).
-  const viewW = 398
-  if (b3Box) {
-    await page.mouse.click((b3Box.x + b3Box.w / 2) * (960 / viewW), (b3Box.y + b3Box.h / 2) * (540 / 224))
-    await page.waitForTimeout(250)
-  }
-  const clickOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  const b3Level = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
   check(
-    focusedB3 === 'B-3' && keyOnB3 === 'tiles' && clickOnB3 === 'tiles' && previewOnB3 === 'B-4',
-    'B-3 can be focused and starts nothing by key or mouse (NOT BUILT YET), and the preview behind the panel stays on B-4',
-    JSON.stringify({ focusedB3, keyOnB3, clickOnB3, previewOnB3 }),
+    focusedB3 === 'B-3' && previewOnB3 === 'B-3' && b3Level === 'B-3',
+    'B-3 starts from its tile (all four bonus levels built), and its own preview stands behind the panel',
+    JSON.stringify({ focusedB3, previewOnB3, b3Level }),
   )
   // SC3: B-1 starts from its tile, is cleared by its own route, the medal and best time are saved,
   // and CONTINUE leads to B-2.
@@ -5909,7 +5903,7 @@ try {
   check(nextLevel === 'B-2', 'CONTINUE on B-1’s results starts B-2', JSON.stringify({ nextLevel }))
 
   // The map: a complete save shows World 5 with BONUS WORLD OPEN; right from 5-B steps into the bonus
-  // area (B-1 to B-4, B-3 NOT BUILT YET), and left from B-1 steps back to World 5.
+  // area (B-1 to B-4, all four built), and left from B-1 steps back to World 5.
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), BONUS_SAVE)
   await page.goto(MAP_URL, { waitUntil: 'load' })
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
@@ -5929,7 +5923,7 @@ try {
       mapBonus.lines.includes('B-1 --') &&
       mapBonus.lines.includes('B-2 --') &&
       !mapBonus.lines.includes('BONUS WORLD OPEN') &&
-      mapBonus.lines.includes('B-3 NOT BUILT YET') &&
+      mapBonus.lines.includes('B-3 --') &&
       mapBonus.lines.includes('B-4 --') &&
       mapBack.items.includes('5-B') &&
       mapBack.index === 4,
@@ -6099,7 +6093,7 @@ try {
   await page.waitForTimeout(250)
   const previewMap = await page.evaluate(() => ({ lines: window.__echoSkyRun.overlayLines(), raw: localStorage.getItem('echo-sky-run.v1') }))
   check(
-    previewMap.lines.includes('B-3 NOT BUILT YET') && previewMap.raw === previewBefore.raw,
+    previewMap.lines.includes('B-3 --') && previewMap.raw === previewBefore.raw,
     '?bonus=1&map=1 opens the bonus area from the world map, and writes nothing to the save',
     JSON.stringify({ lines: previewMap.lines.filter((l) => l.startsWith('B-')), same: previewMap.raw === previewBefore.raw }),
   )

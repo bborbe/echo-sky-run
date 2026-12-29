@@ -70,8 +70,9 @@ export interface MenuItem {
    */
   readonly secretExit?: boolean
   /**
-   * True on a bonus-world tile whose level module does not exist yet (B-3): the tile is drawn as
-   * a placeholder reading NOT BUILT YET. It is locked too, so it can be focused but never started.
+   * True on a bonus-world tile whose level module does not exist yet (none today: B-1 to B-4 are
+   * built): the tile is drawn as a placeholder reading NOT BUILT YET. It is locked too, so it can be
+   * focused but never started.
    */
   readonly unbuilt?: boolean
 }

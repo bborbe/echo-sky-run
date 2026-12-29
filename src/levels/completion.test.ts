@@ -422,10 +422,10 @@ describe('the level selection’s bonus group is gated on the unlock', () => {
     expect(last.look).toBe('thirteenth-hour')
     expect(last.completion).toBeUndefined()
     expect(last.items.map((item) => item.label)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
-    expect(last.items.map((item) => item.locked === true)).toEqual([false, false, true, false])
-    expect(last.items.map((item) => item.unbuilt === true)).toEqual([false, false, true, false])
-    // B-1, B-2 and B-4 can start; B-3 is refused by the one activation gate every input uses.
-    expect(last.items.filter((item) => canActivate(item)).map((item) => item.label)).toEqual(['B-1', 'B-2', 'B-4'])
+    expect(last.items.map((item) => item.locked === true)).toEqual([false, false, false, false])
+    expect(last.items.map((item) => item.unbuilt === true)).toEqual([false, false, false, false])
+    // All four bonus levels are built and can start: none is refused by the one activation gate every input uses.
+    expect(last.items.filter((item) => canActivate(item)).map((item) => item.label)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
     // Worlds 1 to 5 are the same rows as before, only the scroll grew by one.
     expect(after.slice(0, 5).map((group) => group.set)).toEqual(before.map((group) => group.set))
   })

@@ -102,7 +102,7 @@ describe('B-3 wears the bonus world\'s look and its music', () => {
     expect((B2_META.artKit as ThirteenthHourKit).yard).toBeUndefined()
     expect((B4_META.artKit as ThirteenthHourKit).yard).toBeUndefined()
     expect(roomSoundsOf(B2_META.artKit)).toEqual({})
-    for (const level of LEVEL_CATALOGUE) expect((level.artKit as ThirteenthHourKit | undefined)?.yard, `${level.id} declares no yard picture`).toBeUndefined()
+    for (const level of LEVEL_CATALOGUE) if (level.id !== 'B-3') expect((level.artKit as ThirteenthHourKit | undefined)?.yard, `${level.id} declares no yard picture`).toBeUndefined()
     for (const room of TEST_ROOMS) if (room.id !== 'test-b-3') expect((room.artKit as ThirteenthHourKit | undefined)?.yard, `${room.id} declares no yard picture`).toBeUndefined()
   })
 

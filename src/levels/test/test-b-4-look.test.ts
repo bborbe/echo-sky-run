@@ -78,7 +78,7 @@ describe('B-4 drawing metadata: the lamps, the plank outline, the cables and the
       const m = levelDrawMeta(level.id)
       expect(m.holeLamps, `${level.id} declares no shoulder lamps`).toBeUndefined()
       // B-3 wears the same blade warning outline as B-4; no other level or room declares it.
-      if (level.id !== 'test-b-3') expect(m.sawWarningOutline, `${level.id} declares no warning outline`).toBeUndefined()
+      if (level.id !== 'test-b-3' && level.id !== 'B-3') expect(m.sawWarningOutline, `${level.id} declares no warning outline`).toBeUndefined()
     }
     const mapSource = levelMapSource('test-b-4')!
     expect(mapSource.state.holeLamps).toEqual(HOLE_LAMPS)

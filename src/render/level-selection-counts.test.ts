@@ -168,10 +168,10 @@ describe('the level selection shows each level’s coins and secret exit', () =>
       }
       expect(lines.some((line) => line.includes('0/0')), 'no 0/0 anywhere').toBe(false)
       // The bonus world's row is absent before the unlock and present after it: four tiles B-1 to
-      // B-4, B-3 reading NOT BUILT YET, and no tally beside the heading.
+      // B-4, all four built, and no tally beside the heading.
       if (bonusWorldUnlocked(save)) {
         expect(lineFor(lines, BONUS_WORLD_SET), name).toBe(BONUS_WORLD_SET)
-        expect(lineFor(lines, 'B-3'), name).toBe('B-3 NOT BUILT YET')
+        expect(lineFor(lines, 'B-3'), name).toBe('B-3')
         expect(lineFor(lines, 'B-4'), name).toBe('B-4')
       } else {
         expect(lineFor(lines, BONUS_WORLD_SET), name).toBeUndefined()
