@@ -426,9 +426,13 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
 export function startsAtFlag(world: NoEchoWorld, room: number, big: boolean): SimState[] {
   const col = world.starts[room] ?? 0
   const height = big ? 26 : 14
-  // The flag's row: the floor under the flag column (the topmost standable tile at or below row 10).
+  // The flag's row: the floor under the flag column (the topmost standable tile at or below the flag's
+  // own row; the spawn, room 0, has no flag and scans from row 10). A flag standing high on a wall
+  // (B-3's flags at rows 8 and 11) would otherwise seed Pip inside the solid below it.
+  const flag = room > 0 ? world.checkpoints[room - 1] : undefined
+  const from = flag === undefined ? 10 : Math.floor(flag.y / TILE)
   let row = 14
-  for (let r = 10; r < world.map.rows; r++) {
+  for (let r = from; r < world.map.rows; r++) {
     if (standable(tileAt(world.map, col, r))) {
       row = r
       break

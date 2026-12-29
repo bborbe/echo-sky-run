@@ -3217,6 +3217,80 @@ export class WorldPainter {
   }
 
   /**
+   * B-3 step 1's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): Pip
+   * stands on the floor beside a belt, a white dotted line rises to the Echo (the blue ghost platform)
+   * on the gear at the belt's end. No key, no words.
+   */
+  private drawBeltStandsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The floor, and the belt running right along it.
+    rect('earthLight', 0, 16, 36, 4)
+    rect('outline', 10, 16, 15, 2)
+    rect('steel', 11, 16, 13, 1)
+    for (const px of [12, 15, 18, 21]) rect('brassLight', px, 16, 2, 1)
+    // Pip standing beside the belt.
+    this.drawMiniPip(ctx, x + 2, y + 10)
+    // The gear at the belt's end: teeth, dark edge, brass ring and its steel hub.
+    rect('brass', 27, 5, 1, 1)
+    rect('brass', 32, 5, 1, 1)
+    rect('outline', 27, 6, 6, 1)
+    rect('outline', 26, 7, 8, 2)
+    rect('outline', 27, 9, 6, 1)
+    rect('brass', 28, 6, 4, 1)
+    rect('brass', 27, 7, 6, 2)
+    rect('brass', 28, 9, 4, 1)
+    rect('brass', 25, 7, 1, 2)
+    rect('brass', 34, 7, 1, 2)
+    rect('brass', 27, 10, 1, 1)
+    rect('brass', 32, 10, 1, 1)
+    rect('steel', 30, 7, 1, 2)
+    // The Echo on the gear: the blue ghost platform on its top.
+    this.drawMiniPlatform(ctx, x + 26, y + 2, 9)
+    // The white dotted line from Pip up to the Echo.
+    for (const [px, py] of [[10, 9], [13, 8], [16, 7], [19, 6], [22, 5], [24, 4]] as const) rect('white', px, py, 1, 1)
+  }
+
+  /**
+   * B-3 step 4's sign picture (36 x 20 px, filling the 44 x 28 board): Pip runs onto a belt, the Echo
+   * (the blue ghost platform with Pip on it) rides it, a long white arrow points to the far wall with
+   * the gear on it. No key, no words.
+   */
+  private drawBeltRunsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The floor and the belt.
+    rect('earthLight', 0, 16, 36, 4)
+    rect('outline', 8, 16, 15, 2)
+    rect('steel', 9, 16, 13, 1)
+    for (const px of [10, 13, 16, 19, 22]) rect('brassLight', px, 16, 2, 1)
+    // Pip running onto the belt's left end.
+    this.drawMiniPip(ctx, x + 1, y + 10)
+    // The Echo riding the belt, with Pip on it.
+    this.drawMiniPlatform(ctx, x + 10, y + 12, 12)
+    this.drawMiniPip(ctx, x + 13, y + 6)
+    // The long white arrow to the far wall.
+    rect('white', 22, 9, 6, 1)
+    rect('white', 27, 8, 1, 1)
+    rect('white', 28, 9, 1, 1)
+    rect('white', 27, 10, 1, 1)
+    // The far wall and the gear on it.
+    rect('outline', 31, 2, 5, 14)
+    rect('earthLight', 32, 3, 3, 12)
+    rect('brass', 29, 3, 1, 1)
+    rect('brass', 34, 3, 1, 1)
+    rect('outline', 29, 4, 6, 1)
+    rect('outline', 28, 5, 8, 2)
+    rect('outline', 29, 7, 6, 1)
+    rect('brass', 30, 4, 4, 1)
+    rect('brass', 29, 5, 6, 2)
+    rect('brass', 30, 7, 4, 1)
+    rect('brass', 27, 5, 1, 2)
+    rect('brass', 36, 5, 1, 2)
+    rect('brass', 29, 8, 1, 1)
+    rect('brass', 34, 8, 1, 1)
+    rect('steel', 32, 5, 1, 2)
+  }
+
+  /**
    * The pendulum room's sign picture, two panels one above the other (24 x 22 px, the same 24 px wide
    * as every other sign picture so the board keeps its place):
    *   top — the bob throws Pip up: a bright brass ball on a short rod, motion marks, an up-right arrow
@@ -3468,6 +3542,12 @@ export class WorldPainter {
     } else if (room.picture === 'overstone') {
       // B-2 step 6's sign: the ghost on the stream drifting over the stone, no key (36 x 20 px).
       this.drawOverstonePicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'beltStands') {
+      // B-3 step 1's sign: Pip stands beside a belt, the Echo on the gear at its end, no key (36 x 20 px).
+      this.drawBeltStandsPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'beltRuns') {
+      // B-3 step 4's sign: Pip running onto a belt, the long arrow with Pip on the Echo, the far wall's gear (36 x 20 px).
+      this.drawBeltRunsPicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)

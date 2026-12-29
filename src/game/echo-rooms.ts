@@ -29,9 +29,11 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
  * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
  * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
- * the stone to the platform beyond (B-2 step 6).
+ * the stone to the platform beyond (B-2 step 6). `beltStands` is B-3 step 1's belt: Pip stands beside
+ * a belt, a dotted line to the Echo on the gear at the belt's end; `beltRuns` is B-3 step 4's: Pip
+ * running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
