@@ -5,7 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
-//   E2E_PART  run one of the five parts only: 1, 2, 3, 4 or 5 (default: all of them)
+//   E2E_PART  run one of the six parts only: 1, 2, 3, 4, 5 or 6 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -30,6 +30,7 @@ import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/fram
 import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
+import { graphicsResetChecks } from './graphics-reset.mjs'
 import {
   holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, LAMP_SIGN_RULE,
   OTHER_REASONS_RULE, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
@@ -46,7 +47,7 @@ const BEST_1_3 = timesKey('1-3')
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
 // picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
 // it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
-const PARTS = 5
+const PARTS = 6
 const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
 if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
@@ -1099,6 +1100,22 @@ try {
     "playing 1-3's recorded way to its secret switch persists the 1-S unlock in the save",
     JSON.stringify({ reach: switchReach, unlocked: switchSave }),
   )
+  // The first touch on a fresh save really opens 1-S: the bubble is drawn (active, with a box and
+  // the words) and the flash plays. A restart and a second touch on the same save: the flash still
+  // plays, the bubble is not drawn, so secretCue() is null (never an active cue at the origin).
+  const firstCue = await switchPage.evaluate(() => ({ cue: window.__echoSkyRun.secretCue(), flash: window.__echoSkyRun.juice().secretFlash }))
+  check(
+    firstCue.cue?.active === true && firstCue.cue?.text === 'SECRET LEVEL FOUND' && firstCue.cue.w > 0 && firstCue.flash > 0,
+    'the first touch of 1-3\'s secret switch on a fresh save draws SECRET LEVEL FOUND and flashes',
+    JSON.stringify(firstCue),
+  )
+  const secondReach = await playToSwitch(switchPage)
+  const secondCue = await switchPage.evaluate(() => ({ cue: window.__echoSkyRun.secretCue(), flash: window.__echoSkyRun.juice().secretFlash }))
+  check(
+    secondReach.reached && secondCue.cue === null && secondCue.flash > 0,
+    'after a restart, touching the secret switch again flashes with no SECRET LEVEL FOUND bubble',
+    JSON.stringify({ reach: secondReach, ...secondCue }),
+  )
   await switchPage.keyboard.press('KeyP')
   await switchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
   for (let i = 0; i < 3; i++) await switchPage.keyboard.press('ArrowDown')
@@ -1123,6 +1140,26 @@ try {
   const practiceSwitchPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await practiceSwitchPage.goto(`${URL}?level=1-3&x=${SWITCH_1_3.x - 30}&y=256`, { waitUntil: 'load' })
   await practiceSwitchPage.waitForFunction(() => Boolean(window.__echoSkyRun) && window.__echoSkyRun.screen() === 'level', null, { timeout: 15000 })
+  // Watch every frame from before the walk: the flash lasts only 24 frames and the save checks below
+  // take longer than that, so the flash and any bubble are recorded as they happen, not read later.
+  await practiceSwitchPage.evaluate(() => {
+    window.__secretWatch = { touched: false, maxFlash: 0, sawCue: false, cueText: null }
+    const tick = () => {
+      const api = window.__echoSkyRun
+      const w = window.__secretWatch
+      const j = api.juice()
+      if (j.secretFlash > w.maxFlash) w.maxFlash = j.secretFlash
+      // The flash only plays on the touch the game registered: it is the watcher's touch mark.
+      if (j.secretFlash > 0) w.touched = true
+      const cue = api.secretCue()
+      if (cue !== null && cue.active === true) {
+        w.sawCue = true
+        w.cueText = cue.text
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
   await practiceSwitchPage.keyboard.down('ArrowRight')
   const practiceTouched = await practiceSwitchPage
     .waitForFunction(
@@ -1136,6 +1173,18 @@ try {
     )
     .then(() => true, () => false)
   await practiceSwitchPage.keyboard.up('ArrowRight')
+  // Let the flash play out (and any wrongly drawn bubble show) while the watcher records it.
+  const practiceWatch = await practiceSwitchPage
+    .waitForFunction(() => window.__secretWatch.maxFlash > 0 && window.__secretWatch.touched === true, null, { timeout: 8000 })
+    .then(() => practiceSwitchPage.evaluate(() => new Promise((resolve) => {
+      let n = 0
+      const done = () => {
+        n += 1
+        if (n < 30) requestAnimationFrame(done)
+        else resolve({ ...window.__secretWatch })
+      }
+      requestAnimationFrame(done)
+    })), () => practiceSwitchPage.evaluate(() => ({ ...window.__secretWatch })))
   await practiceSwitchPage.keyboard.press('KeyP')
   await practiceSwitchPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 }).catch(() => {})
   const practiceSave = await practiceSwitchPage.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
@@ -1144,9 +1193,18 @@ try {
     return window.__echoSkyRun.menu()?.items ?? []
   })
   check(
-    practiceTouched && practiceSave?.unlockedLevels?.includes('1-S') !== true && practiceSave?.secretExits?.['1-3'] === undefined && !practiceList.includes('1-S'),
-    "the practice start beside 1-3's switch touches it and saves nothing",
-    JSON.stringify({ touched: practiceTouched, unlocked: practiceSave?.unlockedLevels ?? null, exits: practiceSave?.secretExits ?? null, lists1S: practiceList.includes('1-S') }),
+    practiceTouched && practiceWatch.touched === true && practiceWatch.maxFlash >= 20 && practiceWatch.sawCue === false && practiceSave?.unlockedLevels?.includes('1-S') !== true && practiceSave?.secretExits?.['1-3'] === undefined && !practiceList.includes('1-S'),
+    "the practice start beside 1-3's switch touches it with flash and chime, draws no SECRET LEVEL FOUND bubble and saves nothing",
+    JSON.stringify({
+      touched: practiceTouched,
+      watchTouched: practiceWatch.touched,
+      maxFlash: practiceWatch.maxFlash,
+      sawCue: practiceWatch.sawCue,
+      cueText: practiceWatch.cueText,
+      unlocked: practiceSave?.unlockedLevels ?? null,
+      exits: practiceSave?.secretExits ?? null,
+      lists1S: practiceList.includes('1-S'),
+    }),
   )
   await practiceSwitchPage.close()
   await secretPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
@@ -10875,6 +10933,14 @@ try {
   check(clockmaker.screen === 'level' && Boolean(clockmaker.boss?.clockmaker) && clockmaker.boss.hitsLanded === 0, 'CONTINUE after 5-4 starts the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
+  if (inPart(6)) {
+  // ---- graphics reset: the picture comes back whole, and the game waits meanwhile --------------------------
+  // The checks live in scripts/graphics-reset.mjs: a real GPU process crash where the runner has one, the
+  // store's own loss where it has not, the running level (pause, plain line, keys, music, state and save)
+  // and the picture digest before and after in the listed levels and in the level selection.
+  await graphicsResetChecks({ browser, URL, check })
+  }
+
 } catch (err) {
   failed = true
   console.log(`FAIL  run threw — ${err}`)

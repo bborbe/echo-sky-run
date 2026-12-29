@@ -391,6 +391,7 @@ function drawState(
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     goggles: meta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
@@ -443,7 +444,6 @@ class LevelDriver {
     this.sim = sim
     this.meta = levelDrawMeta(id)
     const kit = artKitFor(id)
-    this.warpFx.wakeGateCols = kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
     this.harbour = kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
     this.cameras = VIEW_WIDTHS.map((width) => {
       const camera = new Camera()

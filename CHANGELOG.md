@@ -8,6 +8,17 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the game draws itself again after the browser loses its graphics memory. Every picture painted in advance (sprites, level tiles, glyphs, parallax strips, sky, previews, thumbnails) is made through `src/render/art-store.ts`, which keeps each picture's recipe and watches its canvas: on `contextlost` the game pauses at once with no fixed step and no half picture (a plain line, `THE PICTURE IS COMING BACK`, appears after half a second, held keys are dropped, the music stops and goes on after), and on `contextrestored` the screen's pictures paint again the first time the next frame draws them, so the complete picture is back without a reload and with run, position, deaths and save unchanged. `src/render/art-store.guard.test.ts` fails if any other file creates a canvas or takes a 2d context; `scripts/graphics-reset.mjs` (e2e part 6) crashes the GPU process where the runner has one (or uses the store's own loss), checks the pause, the plain line, the keys and the music on a running level, and compares the picture before and after in 1-1, 2-1, 3-1, 3-B, 4-1, 5-1, 5-B, B-1 (`test-b-1`) and the level selection; `scripts/graphics-reset-real.mjs` runs the real reset against any URL for the operator's check.
+- feat: the Stormwright's round 3 steam warning shows the jump: while the white frame shows, round 1's dashed Pip stands on his ghost inside the frame (on the side away from the real Echo) and hops over it on the held jump, taking off as the ox pulls the lever (the frame's 20th frame) and at his apex above the strip through the steam blow; it shows until the first steam haul has been jumped over (Pip above the strip through all six blow frames, counted per fixed step in the fight's presentation state) and returns after a death, is two still pictures under reduced motion, and changes no rule, tile or time
+
+## v0.76.0
+
+- fix: 3-1: after a warp back the light is drawn only where it really is; the light that seemed to climb at the ghost's height is gone
+- feat: Add the designer route, fast line, medal table, golden replay and toolkit checks for the hidden B-2 test room, with checkpoints every ≤ 16.3 s est. and an Echo-life reserve of 21.9 % over the whole route (tightest at the gear-92 Echo, gate 107: 67 f left).
+- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime and, the first time a touch opens the secret level, the message SECRET LEVEL FOUND; getting on Nimbus shows HOLD <jump key> TO GLIDE for the control in hand while Pip rides, and the flag that makes Pip big carries the ? block's mushroom on its pole top in every world's look. Drawing, text and sound only; the stored live-level baselines change in drawing only for the 19 levels with such a flag.
+
 ## v0.75.0
 
 - feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.

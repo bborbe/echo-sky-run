@@ -15,6 +15,18 @@ import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
+import {
+  anyViewLost,
+  artFrameIncomplete,
+  artLostCount,
+  artRestoreCount,
+  artStoreStats,
+  beginArtFrame,
+  forceArtLoss,
+  forceArtRestore,
+  onArtRestored,
+  verifyAllPictures,
+} from './render/art-store.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoLifeFor } from './echo/echo.ts'
@@ -77,7 +89,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
-import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, secretLevelOpen, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, relicCountWithRun, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -87,7 +99,7 @@ import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
 import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
-import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './render/cue-facts.ts'
+import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, stepSecretNimbus, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -109,7 +121,7 @@ import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
-import { padButtonName } from './ui/gamepad.ts'
+import { controlName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -297,6 +309,11 @@ let askedRow = -1
 const lead = readLead(location.search)
 
 const renderer = new Renderer(canvas, skyCanvas, lead)
+// A loss and a restore can both fall between two frames (a hidden tab, a sleeping laptop): the next frame
+// still has to set the views' own context state again.
+onArtRestored(() => {
+  viewsNeedRestore = true
+})
 window.addEventListener('resize', () => {
   renderer.fit()
   sessionLog?.setWindow(window.innerWidth, window.innerHeight)
@@ -421,7 +438,8 @@ let clockLastTickPlayed = false
  */
 function clockEndingClock(): number {
   if (clockEndingHoldS !== null) return clockEndingHoldS
-  const now = hiddenAt !== null ? hiddenAt : performance.now()
+  // The clock stands still while the tab is hidden and while the picture is missing.
+  const now = hiddenAt !== null ? hiddenAt : graphicsLost ? graphicsLostAt : performance.now()
   return (now - clockEndingStartMs) / 1000
 }
 
@@ -1290,12 +1308,6 @@ function newHarbourWatch(): HarbourWatch | null {
   return kit?.name === 'brasswater-harbour' ? new HarbourWatch(kit, sim) : null
 }
 
-/** The gate columns of the wells whose room asks for the climbing-light cue after a warp back. */
-function wakeGateColsFor(levelId: string): readonly number[] {
-  const kit = artKitFor(levelId)
-  return kit?.name === 'prism-hollow' ? (kit.wakeWells ?? []) : []
-}
-
 /** The music a level or test room plays. */
 function trackOfLevel(id: string): MusicTrack {
   return musicTrackFor(id, findLevel(id)?.music ?? findTestRoom(id)?.music)
@@ -1310,7 +1322,6 @@ function newSim(): SimState {
   // The last round's track is rendered ahead, so that the change falls on the burst and not into silence.
   audio.requestTrack(roundTrack(trackOfLevel(currentLevel), 2))
   const next = createSim(map, settings.assists, simRulesFor(currentLevel))
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   const kit = artKitFor(currentLevel)
   sounds.way = kit?.name === 'windmill-meadows' ? kit.guardedWay : undefined
   sounds.room = roomSoundsOf(kit)
@@ -1486,6 +1497,7 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const goalBefore = sim.goalReached
   const switchBefore = sim.secretSwitchTouched
+  const nimbusBefore = sim.nimbus.mounted
   const relicsBefore = sim.relicCoins.collected
   const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
@@ -1684,6 +1696,15 @@ function advance(input: SimInput): void {
     reset: died || sim.roomRestarts > roomRestartsBefore || sim.echoRoom !== roomBefore || sim.goalReached,
   })
   noWarpCueState = noWarp.state
+  // The secret switch's first touch of the run: its golden flash plays, and the SECRET LEVEL FOUND
+  // message only when this touch really opens the secret level — the save has no secret level open
+  // yet, and this is no practice start (a practice start records nothing as before). Nimbus's glide
+  // hint shows when Pip gets on, naming the jump control of the device in use.
+  const secretNimbus = stepSecretNimbus(
+    { switchTouched: switchBefore, nimbusMounted: nimbusBefore },
+    { switchTouched: sim.secretSwitchTouched, nimbusMounted: sim.nimbus.mounted, secretKnown: secretLevelOpen(save) || practiceStartRun() },
+  )
+  const { secretTouched, secretFound, nimbusMounted } = secretNimbus
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1710,6 +1731,10 @@ function advance(input: SimInput): void {
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
         : null,
     flagGrew: sim.flagGrew,
+    secretTouched,
+    secretFound,
+    nimbusMounted,
+    nimbusRiding: sim.nimbus.mounted,
     // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
     // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
     // refusal there, and its state while he rests on that lift.
@@ -1875,8 +1900,44 @@ let hiddenAt: number | null = document.hidden ? performance.now() : null
 let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
+/**
+ * The browser took the graphics memory away and the pictures are being painted again. The game waits
+ * with no step and no half picture; after half a second a plain DOM line says so.
+ */
+let graphicsLost = false
+let graphicsLostAt = 0
+let graphicsPauseLine: HTMLDivElement | null = null
+/** A context was restored since the last frame: the two views need their state (smoothing) set again. */
+let viewsNeedRestore = false
+/** The restore count at the last recovery attempt, so an incomplete frame is retried only on a new restore. */
+let recoveryAttemptAt = -1
+/** How many lost pictures the shell has already dealt with: an off-screen picture left lost never re-pauses. */
+let acknowledgedLost = 0
+/** The run's state when the picture was lost and when it was back (the test's proof that nothing stepped). */
+let graphicsLostSnapshot: ReturnType<typeof snapshot> | null = null
+let graphicsResumeSnapshot: ReturnType<typeof snapshot> | null = null
+const GRAPHICS_PAUSE_TEXT = 'THE PICTURE IS COMING BACK'
+const GRAPHICS_RELOAD_TEXT = 'RELOAD THE PAGE'
+function showGraphicsPauseLine(text: string): void {
+  if (graphicsPauseLine !== null) {
+    if (graphicsPauseLine.textContent !== text) graphicsPauseLine.textContent = text
+    return
+  }
+  const el = document.createElement('div')
+  el.id = 'graphics-pause'
+  el.textContent = text
+  el.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff;font:16px monospace;letter-spacing:1px;pointer-events:none;z-index:20'
+  document.body.appendChild(el)
+  graphicsPauseLine = el
+}
+function hideGraphicsPauseLine(): void {
+  if (graphicsPauseLine === null) return
+  graphicsPauseLine.remove()
+  graphicsPauseLine = null
+}
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted
+const isHalted = (): boolean => isPaused() || frozen || seamHalted || graphicsLost
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -1966,9 +2027,9 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
-  // A coin chime still waiting for the unlock or its buffer belonged to the old run: drop it with
-  // the old run's Echoes, so a retry never sounds a coin taken a run ago.
-  audio.stopEvents(['coin'])
+  // A coin chime or a secret-switch chime still waiting for the unlock or its buffer belonged to
+  // the old run: drop them with the old run's Echoes, so a retry never sounds one taken a run ago.
+  audio.stopEvents(['coin', 'secret-found'])
   // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
   // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
   restartOxRoom(audio, oxRoom(currentLevel))
@@ -1982,7 +2043,6 @@ function resetGame(): void {
   // A new run starts the machine and storm edges over (4-4's lightning is reset the same way).
   sounds.reset()
   warpFx.reset()
-  warpFx.wakeGateCols = wakeGateColsFor(currentLevel)
   beginLoggedRun()
 }
 
@@ -2525,6 +2585,22 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
 
+  // The picture is being painted again: no key is the game's until it is back, so nothing pressed or
+  // held during the wait fires afterwards. Keys the game does not use (F5, F11, F12, Tab, …) stay the
+  // browser's.
+  if (graphicsLost) {
+    const gameKey =
+      isLevelKey(settings.bindings, event.code) ||
+      event.code === 'KeyH' ||
+      event.code === 'KeyF' ||
+      event.code === 'KeyR' ||
+      event.code === 'KeyE' ||
+      event.code === 'Backquote' ||
+      event.code === 'KeyO'
+    if (gameKey) event.preventDefault()
+    return
+  }
+
   // The browser starts audio only inside a real gesture. Unlock first, so the sound this very press
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
@@ -2859,7 +2935,11 @@ function frame(now: number): void {
     skipVisibleFrame = false
     elapsed = 0
     if (hiddenAt !== null) {
-      clockEndingStartMs = Math.min(clockEndingStartMs + (now - hiddenAt), now)
+      const hiddenMs = now - hiddenAt
+      clockEndingStartMs = Math.min(clockEndingStartMs + hiddenMs, now)
+      // The loss's own clock moves along with the hidden time, so a tab hidden during a loss does not
+      // count twice and RELOAD THE PAGE does not show at once on return.
+      if (graphicsLost) graphicsLostAt = Math.min(graphicsLostAt + hiddenMs, now)
       hiddenAt = null
     }
   }
@@ -2874,6 +2954,19 @@ function frame(now: number): void {
   // The SAVE LOG button is shown during play, in the pause menu and on the results screen, only
   // while a session log is recording.
   saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))
+
+  // The browser can take the graphics memory away: every pre-drawn picture comes back blank. The game
+  // waits, with no step and no half picture, until the screen's pictures are painted again.
+  const lostCount = artLostCount()
+  // A picture restored off screen lowers what was acknowledged, so a later loss counts as new.
+  if (lostCount < acknowledgedLost) acknowledgedLost = lostCount
+  if (lostCount > acknowledgedLost && !graphicsLost) {
+    graphicsLost = true
+    graphicsLostAt = now
+    recoveryAttemptAt = -1
+    graphicsLostSnapshot = snapshot()
+    releaseAll()
+  }
 
   let steps = 0
   if (!isHalted() && !controls.visible()) {
@@ -2899,7 +2992,7 @@ function frame(now: number): void {
 
   // The Clockmaker's ending runs on its own clock: the tick slows to one last beat, a short silence,
   // then its music; when the credits have run out it returns to the map by itself.
-  if (screen === 'clockending') {
+  if (screen === 'clockending' && !graphicsLost) {
     const clock = clockEndingClock()
     // Over first: a page that slept through the end must not sound its last beats over the map.
     const over = clockEndingHoldS === null && clockmakerEndingDone(clock)
@@ -2916,7 +3009,7 @@ function frame(now: number): void {
   // The music sounds only while the game runs: not paused, not behind the controls card, not frozen,
   // not after the flag. The ending screens carry their own track; every other screen keeps the
   // level's own music, and only a new run rewinds it. The Ferrier's last round has a track of its own.
-  const clockEndingMusic = screen === 'clockending' && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
+  const clockEndingMusic = screen === 'clockending' && !graphicsLost && clockEndingClock() >= CLOCKMAKER_MUSIC_START_S
   const musicOn = !controls.visible() && (screen === 'ending' || clockEndingMusic || (screen !== 'clockending' && !isHalted() && !sim.goalReached))
   audio.setMusic(
     musicOn,
@@ -3066,7 +3159,7 @@ function frame(now: number): void {
     previewRunner.focus(previewLevel, previewUnlocked)
   }
   if (previewLevel === null) previewStepper.reset()
-  else previewStepper.advance(elapsed, () => previewRunner.step())
+  else if (!graphicsLost) previewStepper.advance(elapsed, () => previewRunner.step())
 
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
@@ -3077,7 +3170,20 @@ function frame(now: number): void {
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
-  renderer.draw({
+  // The game waits until the two view canvases and the pictures this screen needs are back. A frame is
+  // drawn only when the views are back; a still-lost picture it needs makes the frame incomplete and it
+  // is cleared and retried on the next restore — never shown half.
+  const viewLost = graphicsLost && anyViewLost()
+  const restoreCount = artRestoreCount()
+  const recovering = graphicsLost && !viewLost && recoveryAttemptAt !== restoreCount
+  const drawing = recovering || !graphicsLost
+  if (drawing) {
+    if (viewsNeedRestore || recovering) {
+      renderer.restoreContexts()
+      viewsNeedRestore = false
+    }
+    beginArtFrame()
+    renderer.draw({
     level: currentLevel,
     map,
     player: sim.player,
@@ -3164,15 +3270,16 @@ function frame(now: number): void {
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: drawMeta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
     facing: animator.facing,
     juice,
-    echoKey: controls.isPad() ? padButtonName('echo') : keyName(settings.bindings.echo[0]),
-    runKey: controls.isPad() ? padButtonName('run') : keyName(settings.bindings.run[0]),
-    jumpKey: controls.isPad() ? padButtonName('jump') : keyName(settings.bindings.jump[0]),
+    echoKey: controlName(controls.isPad(), settings.bindings, 'echo'),
+    runKey: controlName(controls.isPad(), settings.bindings, 'run'),
+    jumpKey: controlName(controls.isPad(), settings.bindings, 'jump'),
     // A pad's stick and D-pad have no name the picture font can write; the way itself is the key.
     leftKey: controls.isPad() ? '<' : keyName(settings.bindings.left[0]),
     rightKey: controls.isPad() ? '>' : keyName(settings.bindings.right[0]),
@@ -3205,8 +3312,40 @@ function frame(now: number): void {
     preview: previewWorld(previewLevel?.id ?? null),
     cameraStop: cameraStopPending,
   })
+    if (recovering) {
+      recoveryAttemptAt = artRestoreCount()
+      if (artFrameIncomplete()) {
+        // A picture this screen needs is still lost: clear the half frame and wait for its restore.
+        renderer.clearViews()
+      } else {
+        graphicsLost = false
+        graphicsResumeSnapshot = snapshot()
+        // Any picture still lost off screen is not needed on this screen: it stays dirty until it is drawn,
+        // and only a new loss pauses the game again.
+        acknowledgedLost = artLostCount()
+        releaseAll()
+        // The ending's clock stood still while the picture was missing.
+        clockEndingStartMs = Math.min(clockEndingStartMs + (now - graphicsLostAt), now)
+        // The repaint time is not play time: the next frame starts from now, not from the restore's start.
+        last = performance.now()
+      }
+    } else if (artFrameIncomplete()) {
+      // A picture this frame needs is still lost (it was off screen when the loss happened): pause at once,
+      // clear the half frame, and retry on the next restore.
+      graphicsLost = true
+      graphicsLostAt = now
+      recoveryAttemptAt = artRestoreCount()
+      graphicsLostSnapshot = snapshot()
+      releaseAll()
+      renderer.clearViews()
+    }
+  }
   cameraStopPending = false
   placeSignHint(sim)
+  if (graphicsLost) {
+    if (now - graphicsLostAt >= 10000) showGraphicsPauseLine(GRAPHICS_RELOAD_TEXT)
+    else if (now - graphicsLostAt >= 500) showGraphicsPauseLine(GRAPHICS_PAUSE_TEXT)
+  } else hideGraphicsPauseLine()
 
   pushOverlay(frameStats(frameMs, steps))
 
@@ -3380,6 +3519,21 @@ interface EchoSkyRunTestApi {
   /** True while `?freeze=1` holds the simulation — the screenshot tool's own still-frame check. */
   frozen(): boolean
   /**
+   * The pictures drawn in advance and kept (art-store): how many, how much memory, which still wait to
+   * be painted after a graphics reset, and whether the plain pause line is up.
+   */
+  graphics(): ReturnType<typeof artStoreStats> & { pauseLine: boolean; pauseLineText: string | null }
+  /** The automatic test's way to produce a graphics reset where no graphics card can lose its context. */
+  forceGraphicsLoss(): void
+  forceGraphicsRestore(): void
+  /** The run's state at the moment the picture was lost and at the moment it was back. */
+  graphicsResume(): { lost: ReturnType<typeof snapshot> | null; resumed: ReturnType<typeof snapshot> | null }
+  /**
+   * Every live picture is painted again from its recipe and compared with its current pixels: the check
+   * for pictures first shown later, which a start-view digest never covers.
+   */
+  verifyPictures(): ReturnType<typeof verifyAllPictures>
+  /**
    * The recent window: the time between frames, and under `work` the time the game itself spent in
    * each. The browser check holds `work` to the budget, `make frame-check` both.
    */
@@ -3457,6 +3611,10 @@ interface EchoSkyRunTestApi {
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The flag-growth bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
   grewCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The SECRET LEVEL FOUND bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  secretCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The Nimbus glide hint as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  nimbusCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
   wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
@@ -3774,6 +3932,15 @@ const api: EchoSkyRunTestApi = {
   }),
   paused: () => isPaused(),
   frozen: () => frozen,
+  graphics: () => ({
+    ...artStoreStats(),
+    pauseLine: graphicsPauseLine !== null,
+    pauseLineText: graphicsPauseLine?.textContent ?? null,
+  }),
+  forceGraphicsLoss: () => forceArtLoss(),
+  forceGraphicsRestore: () => forceArtRestore(),
+  graphicsResume: () => ({ lost: graphicsLostSnapshot, resumed: graphicsResumeSnapshot }),
+  verifyPictures: () => verifyAllPictures(),
   hold() {
     seamHalted = false
     frozen = true
@@ -3796,6 +3963,9 @@ const api: EchoSkyRunTestApi = {
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
       refusedCue: juice.refusedCue,
+      secretFlash: juice.secretFlash,
+      secretCue: juice.secretCue,
+      nimbusCue: juice.nimbusCue,
       coinCue: juice.coinCue,
       liftSpentCue: juice.liftSpentCue,
     }
@@ -3893,6 +4063,16 @@ const api: EchoSkyRunTestApi = {
       }
     }
     return cue === null ? null : { ...cue, active: false }
+  },
+  // A cue is active only when its bubble was really drawn this frame: a queued or expired cue has
+  // no box and reads null, never an active cue at the origin.
+  secretCue: () => {
+    const cue = renderer.secretCue()
+    return cue === null ? null : { ...cue, active: true }
+  },
+  nimbusCue: () => {
+    const cue = renderer.nimbusCue()
+    return cue === null ? null : { ...cue, active: true }
   },
   wallSign: () =>
     juice.wallSign === null

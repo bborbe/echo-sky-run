@@ -30,6 +30,7 @@ import { VIEW_H } from './camera.ts'
 import { painterForLevel } from './painters.ts'
 import { levelDrawMeta } from './draw-meta.ts'
 import { previewSourceForRows, type PreviewSource } from './preview.ts'
+import { artCanvas } from './art-store.ts'
 
 /** The map's native scale: one tile is exactly the 16 px it plays at. */
 export const MAP_TILE_PX = TILE
@@ -188,16 +189,6 @@ export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null 
     echoSpeedLines: meta.echoSpeedLines === true,
     signs: meta.signs,
   })
-}
-
-function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (ctx === null) throw new Error('level-map: no 2d context')
-  ctx.imageSmoothingEnabled = false
-  return { canvas, ctx }
 }
 
 /** The tick strip: a mark every 10 columns and its number every 20. */
@@ -365,31 +356,33 @@ export function renderLevelMap(
 
   const width = map.cols * TILE
   const height = TICK_STRIP_H + VIEW_H + LEGEND_STRIP_H
-  const { canvas, ctx } = canvasOf(width, height)
-
-  drawTicks(ctx, map.cols, ink)
-  ctx.save()
-  ctx.translate(0, TICK_STRIP_H)
-  // `draw` clears the band it is translated into, so the tick strip above it survives.
-  painter.draw(ctx, width, 0, 0, state)
-  drawOverlays(ctx, map.tiles, map.cols, map.rows, options, data)
-  ctx.restore()
-
   const stamp = stampText(id, map.cols, rendererSha, levelRev)
-  drawLegend(ctx, width, TICK_STRIP_H + VIEW_H, stamp, ink, overlayLegend(options))
+  const canvas = artCanvas(width, height, (ctx) => {
+    ctx.imageSmoothingEnabled = false
+    drawTicks(ctx, map.cols, ink)
+    ctx.save()
+    ctx.translate(0, TICK_STRIP_H)
+    // `draw` clears the band it is translated into, so the tick strip above it survives.
+    painter.draw(ctx, width, 0, 0, state)
+    drawOverlays(ctx, map.tiles, map.cols, map.rows, options, data)
+    ctx.restore()
+    drawLegend(ctx, width, TICK_STRIP_H + VIEW_H, stamp, ink, overlayLegend(options))
+  })
 
   const crops = cropWindows(map.cols).map((window) => {
-    const crop = canvasOf(window.width, height)
-    crop.ctx.drawImage(canvas, window.x, 0, window.width, height, 0, 0, window.width, height)
-    // Each crop carries the stamp too: a crop is what a reviewer opens, and a stamp only on the
-    // overview would leave every crop unattributable to a build.
-    crop.ctx.fillStyle = ink.cream
-    crop.ctx.font = '10px monospace'
-    crop.ctx.textBaseline = 'middle'
-    crop.ctx.textAlign = 'right'
-    crop.ctx.fillText(stamp, window.width - 4, TICK_STRIP_H + VIEW_H + LEGEND_STRIP_H / 2)
-    crop.ctx.textAlign = 'left'
-    return { window, canvas: crop.canvas }
+    const cropCanvas = artCanvas(window.width, height, (ctx) => {
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(canvas, window.x, 0, window.width, height, 0, 0, window.width, height)
+      // Each crop carries the stamp too: a crop is what a reviewer opens, and a stamp only on the
+      // overview would leave every crop unattributable to a build.
+      ctx.fillStyle = ink.cream
+      ctx.font = '10px monospace'
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'right'
+      ctx.fillText(stamp, window.width - 4, TICK_STRIP_H + VIEW_H + LEGEND_STRIP_H / 2)
+      ctx.textAlign = 'left'
+    })
+    return { window, canvas: cropCanvas }
   })
 
   return { id, cols: map.cols, rows: map.rows, overview: canvas, crops }

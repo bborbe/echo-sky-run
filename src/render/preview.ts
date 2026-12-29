@@ -18,6 +18,7 @@ import type { PlayerState } from '../physics/player.ts'
 import { parseLevel, type TileMap } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
 import { SKY, skyFor } from './art/palette.ts'
+import { artCanvas } from './art-store.ts'
 import { Camera, VIEW_H } from './camera.ts'
 import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
@@ -115,6 +116,8 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
     invuln: 0,
     checkpointClaimed: false,
     respawnX: 0,
+    superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: false,
     // The still carries the level's boss, so its own goal hide applies; the preview has no fight.
     hideGoal: rules.boss?.hidesGoal === true,
     pose: 'idle',
@@ -181,6 +184,8 @@ export function worldStateOf(
     invuln: sim.invuln,
     checkpointClaimed: false,
     respawnX: sim.respawn.x,
+    superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     hideGoal,
     bossSprites: boss?.sprites,
     fistsEntrance: boss?.entrance === true,
@@ -390,13 +395,10 @@ export class PreviewCache {
     const cropW = HERO_CROP_W
     const cropH = Math.round((cropW * height) / width)
     const crop = heroCropRect({ x: frame.cameraX, y: frame.cameraY }, source.level.hero, viewW, cropW, cropH)
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(frame.canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, width, height)
+    const canvas = artCanvas(width, height, (ctx) => {
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(frame.canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, width, height)
+    })
     this.thumbnails.set(key, { viewW, width, height, canvas })
     return canvas
   }
@@ -411,13 +413,10 @@ export class PreviewCache {
       framing === 'hero'
         ? heroCamera(source.map, source.level.hero, viewW)
         : previewCamera(source.map, source.state.player, viewW)
-    const canvas = document.createElement('canvas')
-    canvas.width = viewW
-    canvas.height = VIEW_H
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.imageSmoothingEnabled = false
-    this.painterFor(levelId).draw(ctx, viewW, camera.x, camera.y, source.state)
+    const canvas = artCanvas(viewW, VIEW_H, (ctx) => {
+      ctx.imageSmoothingEnabled = false
+      this.painterFor(levelId).draw(ctx, viewW, camera.x, camera.y, source.state)
+    })
     const frame = { viewW, canvas, cameraX: camera.x, cameraY: camera.y }
     this.frames.set(key, frame)
     return frame

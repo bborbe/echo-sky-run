@@ -84,14 +84,14 @@ jobs:
           echo "test parts: $TESTS ($DONE), build: $BUILD"
           [ "$TESTS" = success ] && [ "$BUILD" = success ] && [ "$DONE" = "done done done" ]
 
-  # The browser check, in five parts side by side; scripts/e2e.mjs says which checks belong to which part.
+  # The browser check, in six parts side by side; scripts/e2e.mjs says which checks belong to which part.
   e2e-part:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
