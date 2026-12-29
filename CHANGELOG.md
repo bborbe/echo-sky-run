@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.76.0
 
 - fix: the game draws itself again after the browser loses its graphics memory. Every picture painted in advance (sprites, level tiles, glyphs, parallax strips, sky, previews, thumbnails) is made through `src/render/art-store.ts`, which keeps each picture's recipe and watches its canvas: on `contextlost` the game pauses at once with no fixed step and no half picture (a plain line, `THE PICTURE IS COMING BACK`, appears after half a second, held keys are dropped, the music stops and goes on after), and on `contextrestored` the screen's pictures paint again the first time the next frame draws them, so the complete picture is back without a reload and with run, position, deaths and save unchanged. `src/render/art-store.guard.test.ts` fails if any other file creates a canvas or takes a 2d context; `scripts/graphics-reset.mjs` (e2e part 6) crashes the GPU process where the runner has one (or uses the store's own loss), checks the pause, the plain line, the keys and the music on a running level, and compares the picture before and after in 1-1, 2-1, 3-1, 3-B, 4-1, 5-1, 5-B, B-1 (`test-b-1`) and the level selection; `scripts/graphics-reset-real.mjs` runs the real reset against any URL for the operator's check.
 - fix: 3-1: after a warp back the light is drawn only where it really is; the light that seemed to climb at the ghost's height is gone
