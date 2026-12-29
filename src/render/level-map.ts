@@ -188,6 +188,10 @@ export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null 
     gateFlashOnPress: meta.gateFlashOnPress === true,
     echoSpeedLines: meta.echoSpeedLines === true,
     signs: meta.signs,
+    roomPictures: meta.roomPictures,
+    holeLamps: meta.holeLamps,
+    sawWarningOutline: meta.sawWarningOutline === true,
+    cableEdge: meta.cableEdge === true,
   })
 }
 

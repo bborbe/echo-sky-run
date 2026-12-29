@@ -216,7 +216,7 @@ export const LEVEL_META = {
   role: 'intro',
   hero: LEVEL_2_1_HERO,
   sectionBounds: LEVEL_2_1_SECTION_BOUNDS,
-  hint: 'your Echo moves now — hold the run key as you leave it with C, and it keeps your speed',
+  hint: 'your Echo moves now — hold the run key as you leave it with {echo}, and it keeps your speed',
   echoMomentum: true,
   echoByRunKey: true,
   // A ghost seen touching the switch presses it, whether his jump was high or low.

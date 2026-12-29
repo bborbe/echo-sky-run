@@ -32,8 +32,10 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * the stone to the platform beyond (B-2 step 6). `beltStands` is B-3 step 1's belt: Pip stands beside
  * a belt, a dotted line to the Echo on the gear at the belt's end; `beltRuns` is B-3 step 4's: Pip
  * running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear.
+ * `thrownLeft` is 5-3 3b's right chamber: the ball's
+ * left arrow throws Pip left through the window, with the held left key and no ghost.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a

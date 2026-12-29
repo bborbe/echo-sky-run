@@ -107,13 +107,52 @@ const KEY_NAMES = new Map<string, string>([
   ['ArrowUp', 'UP'],
   ['ArrowDown', 'DOWN'],
   ['Escape', 'ESC'],
+  ['NumpadEnter', 'NUM ENTER'],
 ])
+
+/** Real letters for key codes from the browser's keyboard layout (e.g. German KeyY -> Z), when known. */
+const LAYOUT_LETTERS = new Map<string, string>()
+
+/**
+ * Note the letter a captured key press produced for its code (German KeyY gives z, KeyZ gives y), so
+ * keyName shows the real keycap letter from then on. Only Key* and Digit* codes are kept; the key
+ * itself still works by its code either way.
+ */
+export function noteKeyLetter(code: string, key: string): void {
+  if (!/^(Key[A-Z]|Digit[0-9])$/.test(code) || key.length !== 1) return
+  const letter = key.toUpperCase()
+  if (/^[A-Z0-9]$/.test(letter)) LAYOUT_LETTERS.set(code, letter)
+}
+
+/**
+ * Read the browser's keyboard layout map once, when it offers one (navigator.keyboard.getLayoutMap),
+ * and keep its keycap letters. Without it the codes' own names stay, as before.
+ */
+export async function loadKeyLayout(
+  nav: { readonly keyboard?: { readonly getLayoutMap?: () => Promise<Map<string, string>> } } | undefined,
+): Promise<void> {
+  try {
+    const map = await nav?.keyboard?.getLayoutMap?.()
+    if (map === undefined) return
+    // A real press already captured wins over a late map reading.
+    for (const [code, label] of map) if (!LAYOUT_LETTERS.has(code)) noteKeyLetter(code, label)
+  } catch {
+    // No layout map (an older browser or a refused permission): the codes' own names stay.
+  }
+}
+
+/** Forget the layout letters (tests). */
+export function clearKeyLayout(): void {
+  LAYOUT_LETTERS.clear()
+}
 
 /**
  * What a key code is called on its keycap, in the overlay font's own characters. Asked for every drawn
  * frame, so each name is made once and kept.
  */
 export function keyName(code: string): string {
+  const layout = LAYOUT_LETTERS.get(code)
+  if (layout !== undefined) return layout
   let name = KEY_NAMES.get(code)
   if (name === undefined) {
     name = code.replace(/^(Key|Digit|Numpad)/, '').toUpperCase()

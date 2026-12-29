@@ -9,6 +9,7 @@ import { findTestRoom } from '../levels/test-rooms.ts'
 import type { CameraLook } from './camera.ts'
 import type { GlassCase } from './glass-case.ts'
 import type { RoomPicture } from './room-pictures.ts'
+import type { HoleLampSpec } from './hole-lamps.ts'
 
 export interface LevelDrawMeta {
   /** Sign boards a level draws without echo rooms (B-2): a picture and an optional keycap each. */
@@ -16,6 +17,12 @@ export interface LevelDrawMeta {
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder showing the hole blade's beat. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning: a faint outline of the wheel while it warns. Drawing only. */
+  readonly sawWarningOutline?: boolean
+  /** B-4's unlit cables get a pale edge on the night ground; every other room keeps the dark outline. Drawing only. */
+  readonly cableEdge?: boolean
   readonly openings?: LevelMeta['openings']
   readonly throwStrips?: readonly ThrowStrip[]
   /** 5-3's lure cue: the mark that shows where a ghost draws the chaser or the slime. */
@@ -48,6 +55,9 @@ export const LEVEL_DRAW_META_FIELDS = [
   'signs',
   'glassCases',
   'roomPictures',
+  'holeLamps',
+  'sawWarningOutline',
+  'cableEdge',
   'openings',
   'throwStrips',
   'lureCue',
@@ -69,6 +79,9 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     signs: meta?.signs,
     glassCases: meta?.glassCases,
     roomPictures: meta?.roomPictures,
+    holeLamps: meta?.holeLamps,
+    sawWarningOutline: meta?.sawWarningOutline === true ? true : undefined,
+    cableEdge: meta?.cableEdge === true ? true : undefined,
     openings: meta?.openings,
     throwStrips: meta?.throwStrips,
     lureCue: meta?.lureCue,

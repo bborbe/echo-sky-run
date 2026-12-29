@@ -352,3 +352,34 @@ describe('held keys keep their input source', () => {
     expect(held.size).toBe(0)
   })
 })
+
+describe('the Controls key the player moved still opens the card', () => {
+  it('opens the controls card from the bound key and from pad SELECT, not only H', () => {
+    const moved = rebind(DEFAULT_BINDINGS, 'controls', ['KeyQ'])
+    const state = { ...IN_LEVEL, bindings: moved }
+    expect(routeKeyDown(state, 'KeyQ')).toEqual({ kind: 'controls' })
+    expect(routeKeyDown(state, 'KeyH')).toEqual({ kind: 'controls' })
+    expect(padCodes(pad([PAD.SELECT]), moved)).toEqual(['KeyQ'])
+    expect(routeKeyDown(state, padCodes(pad([PAD.SELECT]), moved)[0]!)).toEqual({ kind: 'controls' })
+  })
+
+  it('outside a level the fixed menu keys go first, the Controls key second', () => {
+    const onTiles = { ...IN_LEVEL, screen: 'tiles' as const }
+    // Controls bound to K (a menu confirm key): the fixed menu key wins.
+    const k = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['KeyK']) }
+    expect(routeKeyDown(k, 'KeyK')).toEqual({ kind: 'menu', code: 'KeyK' })
+    // Controls bound to Space: Space still confirms menus.
+    const space = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['Space']) }
+    expect(routeKeyDown(space, 'Space')).toEqual({ kind: 'menu', code: 'Space' })
+    // Controls bound to an arrow: the arrow still moves the menu selection, never opens the card.
+    const arrow = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['ArrowDown']) }
+    expect(routeKeyDown(arrow, 'ArrowDown')).toEqual({ kind: 'menu', code: 'ArrowDown' })
+    const left = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['ArrowLeft']) }
+    expect(routeKeyDown(left, 'ArrowLeft')).toEqual({ kind: 'menu', code: 'ArrowLeft' })
+    // A held arrow keeps moving the menu, never opens the card.
+    expect(routeKeyDown(arrow, 'ArrowDown', { repeat: true })).toEqual({ kind: 'menu', code: 'ArrowDown' })
+    // A Controls key that is no fixed menu key opens the card on the tile screen.
+    const q = { ...onTiles, bindings: rebind(DEFAULT_BINDINGS, 'controls', ['KeyQ']) }
+    expect(routeKeyDown(q, 'KeyQ')).toEqual({ kind: 'controls' })
+  })
+})

@@ -98,7 +98,7 @@ import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
-import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, echoRefusedText, type StepFacts, type StompFact } from './render/juice.ts'
 import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, stepSecretNimbus, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
@@ -118,10 +118,11 @@ import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
-import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
+import { createControlsCard, echoHint } from './ui/controls-card.ts'
+import { hintNames, renderHint } from './ui/hint-text.ts'
 import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
-import { controlName } from './ui/gamepad.ts'
+import { controlName, padButtonName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -130,7 +131,7 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import { backCodes, bindRefusal, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { backCodes, bindRefusal, isHeld, loadKeyLayout, nextAction, noteKeyLetter, rebind, type Action, keyName } from './ui/bindings.ts'
 import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
 import { CONFIRM_CODES, isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
@@ -220,6 +221,7 @@ if (resolution.kind === 'unknown') {
  * load; every change goes back through `saveSettings`.
  */
 let settings: Settings = loadSettings(storage())
+void loadKeyLayout(typeof navigator === 'undefined' ? undefined : (navigator as unknown as { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }))
 
 /**
  * Sound. The bank renders in a worker from page load; the context is created right after the first
@@ -692,6 +694,8 @@ const controls = createControlsCard(document.body, {
   // The card names only the moves the level it opens over has: a level without nets never says
   // "Climb rigging", and the old Spin jump row is on no level.
   moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
+  // The keys the player really set, read every time the card opens.
+  bindings: () => settings.bindings,
 })
 
 /** The name tag each tier's ghost carries. Uppercase because the font has no lowercase. */
@@ -962,6 +966,13 @@ function levelHint(): string | undefined {
   return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
 }
 
+/** The hint line as shown: its key placeholders filled with the controls the player has set. */
+function levelHintLine(): string {
+  const names = hintNames(controls.isPad(), settings.bindings)
+  const own = levelHint()
+  return own === undefined ? echoHint(names.echo) : renderHint(own, names)
+}
+
 /**
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
  * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
@@ -970,7 +981,7 @@ function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
-  el.textContent = levelHint() ?? ECHO_HINT
+  el.textContent = levelHintLine()
   el.style.cssText = signLineStyle(artKitFor(currentLevel))
   document.body.append(el)
   signHintEl = el
@@ -1051,7 +1062,7 @@ function updateHintStone(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(hintEl)
   }
-  hintEl.textContent = levelHint() ?? ECHO_HINT
+  hintEl.textContent = levelHintLine()
 }
 
 /** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
@@ -1726,6 +1737,7 @@ function advance(input: SimInput): void {
     // and never works the reason out a second time.
     echoRefused: sim.echoRefusal !== null,
     echoRefusal: sim.echoRefusal?.reason ?? null,
+    echoKey: controlName(controls.isPad(), settings.bindings, 'echo'),
     echoWall:
       sim.echoRefusal !== null && sim.echoRefusal.reason === 'wall' && sim.echoRefusal.box !== undefined
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
@@ -1742,6 +1754,8 @@ function advance(input: SimInput): void {
     liftSpent: cues.liftSpent,
     onSpentLift: cues.onSpentLift,
     echoPressed: input.echoPressed,
+    // A press queued while the death pop held the world: its edge is the one this step consumes.
+    echoQueuedDuringHold: echoQueuedInHold && input.echoPressed === true,
     onNet: wasClimbing,
     echoLimitRefused: noWarp.limitRefused,
     roomRestarted: sim.roomRestarts > roomRestartsBefore,
@@ -1752,7 +1766,7 @@ function advance(input: SimInput): void {
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
       ? sim.field.echoes.length === 0
-        ? ECHO_REFUSED_TEXT
+        ? echoRefusedText(controlName(controls.isPad(), settings.bindings, 'echo'))
         : WARP_REFUSED_TEXT
       : noWarp.warpOffCue
         ? NO_WARP_TEXT
@@ -1948,6 +1962,12 @@ let runUsedAssists = false
 
 const held = createHeldKeys()
 const edge: KeyEdge = { jump: false, echo: false }
+/**
+ * The Echo key went down while the shell held the world for a death pop: the press is queued and its
+ * edge lands on the first step after the hold. Only a queued press stays quiet — a fresh press on that
+ * same step shows its mark and its reason at once (juice `echoQueuedDuringHold`).
+ */
+let echoQueuedInHold = false
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
@@ -2003,6 +2023,7 @@ function resetGame(): void {
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  echoQueuedInHold = false
   tick = 0
   recorded = false
   secretSwitchRecorded = false
@@ -2492,7 +2513,7 @@ function previewWorld(levelId: string | null): WorldState | null {
   if (run === null) return null
   if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
     const meta = levelDrawMeta(levelId)
-    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, gateFlashOnPress: meta.gateFlashOnPress === true, echoSpeedLines: meta.echoSpeedLines === true, signs: meta.signs } }
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, gateFlashOnPress: meta.gateFlashOnPress === true, echoSpeedLines: meta.echoSpeedLines === true, signs: meta.signs, roomPictures: meta.roomPictures, holeLamps: meta.holeLamps, sawWarningOutline: meta.sawWarningOutline === true, cableEdge: meta.cableEdge === true } }
   }
   return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
@@ -2541,6 +2562,12 @@ function menuView(): MenuView | null {
           : undefined,
     tileBackdrop: screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
+    keys: {
+      controls: controls.isPad() ? padButtonName('controls') : controlName(false, settings.bindings, 'controls'),
+      back: controls.isPad() ? padButtonName('spin') : controlName(false, settings.bindings, 'pause'),
+      pad: controls.isPad(),
+    },
+    capturing,
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
     // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
     finished: screen === 'tiles' && !mapMode && isClockmakerDefeated(save) ? true : undefined,
@@ -2569,6 +2596,9 @@ function menuView(): MenuView | null {
 }
 
 window.addEventListener('keydown', (event) => {
+  // Remember the real letter a real key press produces on this keyboard (German KeyY gives z, KeyZ
+  // gives y), so the key names shown follow the layout in use. A synthetic pad press is ignored.
+  if (event.isTrusted && !event.ctrlKey && !event.metaKey && !event.altKey) noteKeyLetter(event.code, event.key)
   // While the FEEDBACK note box is open every key belongs to it: Enter keeps the note, Esc goes back
   // without it, and any other key types into the field — none reaches the game (no movement, no
   // shortcut, no pause toggle).
@@ -2709,11 +2739,14 @@ window.addEventListener('keydown', (event) => {
     case 'ignore':
       overlay.onKeyDown(event)
       return
-    case 'game':
+    case 'game': {
       overlay.onKeyDown(event)
       event.preventDefault()
+      const echoWasDown = edge.echo
       pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump, isPadEvent(event) ? 'pad' : 'keyboard')
+      if (juice.holding() && edge.echo && !echoWasDown) echoQueuedInHold = true
       return
+    }
   }
 })
 
@@ -2808,6 +2841,7 @@ function releaseAll(): void {
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  echoQueuedInHold = false
   cancelWaitingRefusal()
 }
 
@@ -2985,6 +3019,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      echoQueuedInHold = false
       edge.jumpShared = false
       tick += 1
     })
@@ -3209,6 +3244,9 @@ function frame(now: number): void {
     returnPuff: drawMeta.returnPuff,
     glassCases: drawMeta.glassCases,
     roomPictures: drawMeta.roomPictures,
+    holeLamps: drawMeta.holeLamps,
+    sawWarningOutline: drawMeta.sawWarningOutline,
+    cableEdge: drawMeta.cableEdge,
     openings: drawMeta.openings,
     throwStrips: drawMeta.throwStrips,
     lureCue: drawMeta.lureCue,

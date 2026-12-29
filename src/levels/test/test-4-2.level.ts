@@ -173,5 +173,5 @@ export const LEVEL_ROWS = buildRows()
 export const LEVEL_META = {
   id: 'test-4-2',
   name: 'THE SPILLWAY',
-  hint: 'you float, and cannot jump — leave an Echo with C in the water, and it carries you',
+  hint: 'you float, and cannot jump — leave an Echo with {echo} in the water, and it carries you',
 } as const
