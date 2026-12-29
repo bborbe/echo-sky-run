@@ -4,7 +4,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { LEVEL_META as TEST_2_3_META } from '../levels/test/test-2-3.level.ts'
-import { Juice, echoRefusedText, type StepFacts } from '../render/juice.ts'
+import { Juice, echoRefusedText, nimbusGlideText, type StepFacts } from '../render/juice.ts'
+import { controlName } from './gamepad.ts'
 import { clearKeyLayout, DEFAULT_BINDINGS, keyName, loadKeyLayout, noteKeyLetter, rebind } from './bindings.ts'
 import { ECHO_HINT, echoHint } from './controls-card.ts'
 import { hintNames, renderHint } from './hint-text.ts'
@@ -178,5 +179,14 @@ describe('the sign plate shows the live Echo name, and the default art with C', 
     const pad = drawPlate('RT')
     expect(pad.drawn).toEqual(['sign-blank'])
     expect(pad.fills.length).toBeGreaterThan(q.fills.length)
+  })
+})
+
+describe('the Nimbus glide hint of the merged changes', () => {
+  it('names the jump control in hand: the bound key, a rebound key and the pad button', () => {
+    expect(nimbusGlideText(controlName(false, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD SPACE TO GLIDE')
+    expect(nimbusGlideText(controlName(false, rebind(DEFAULT_BINDINGS, 'jump', ['KeyK']), 'jump'))).toBe('HOLD K TO GLIDE')
+    expect(nimbusGlideText(controlName(true, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD A TO GLIDE')
+    for (const text of ['HOLD SPACE TO GLIDE', 'HOLD K TO GLIDE', 'HOLD A TO GLIDE']) expect(missingGlyphs(text)).toEqual([])
   })
 })
