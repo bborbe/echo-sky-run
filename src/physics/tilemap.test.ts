@@ -180,6 +180,14 @@ describe('findEnemySpawns', () => {  // One of each of the six kinds on one row:
   it('returns nothing for a row without an enemy', () => {
     expect(findEnemySpawns(parseLevel(['..........']))).toEqual([])
   })
+
+  it('answers the same list for the same map (cached: the tiles never change after parse)', () => {
+    const first = findEnemySpawns(LEVEL)
+    expect(findEnemySpawns(LEVEL)).toBe(first)
+    const other = findEnemySpawns(parseLevel(['............', 'g.t.b.w.r.G.', '............']))
+    expect(other).toEqual(first)
+    expect(other).not.toBe(first)
+  })
 })
 
 describe('outside the map', () => {

@@ -18,7 +18,7 @@ import type { GlowWellSpec } from '../game/glow-well.ts'
 import type { UpdraftSpec, WindSpec } from '../game/forces.ts'
 import type { EchoRoomRule, JumpStrip, LureCue } from '../game/echo-rooms.ts'
 import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
-import type { PlateSpec } from '../game/switches.ts'
+import type { GateCue, PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
 import { WORLD_PATHS } from './world-paths.ts'
@@ -175,14 +175,37 @@ export interface LevelMeta {
   readonly roomPictures?: readonly RoomPicture[]
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
+  /**
+   * The raised Royal Beetle's waiting box is 2 px wider on each side, so a ride at 1 px/f is not
+   * pricked from behind the moment Pip's box leaves it. Off by default: World 5 keeps today's values.
+   */
+  readonly beetleWaitWide?: boolean
+  /**
+   * Switch-and-gate pairs, by column, that get the plate's cable, one white flash when the gate shuts
+   * and the `gate-shut` sound (B-1's gear 171 and gate 178). Declared pairs only.
+   */
+  readonly gateCues?: readonly GateCue[]
+  /**
+   * A short puff at a stomped room enemy's place in the half second before the room's enemies come
+   * back (B-1 only): opt-in, so live 5-4 keeps its look. Drawing only.
+   */
+  readonly returnPuff?: boolean
   /** The chaser gaze is lifted only onto a real deck, never into thick rock (5-4 step 2). Drawing only. */
   readonly gazeDeckOnly?: boolean
+  /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
+  readonly doorRattle?: boolean
   /**
    * The lamp hint (5-4): after a wasted ghost, the room's lamp holds its ghost again and Pip makes no
    * progress for `LAMP_HINT_F` frames: the lamp is ringed and the shell shows the hint line. Opt-in, so
    * shipped 5-1 and 5-2 keep their look.
    */
   readonly lampHint?: boolean
+  /**
+   * The line the lamp hint shows from column `fromCol` on, instead of the shell's "walk back and take
+   * it" (B-1's far landing, where the walk back to a lamp is impossible and the pit is the retry).
+   * Drawing only: the sim never reads it.
+   */
+  readonly retryHint?: { readonly fromCol: number; readonly text: string }
   /** The column of the flag that grants Super, when it is not the first one past the middle (`SimRules.superFlagCol`). */
   readonly superFlagCol?: number
   /**

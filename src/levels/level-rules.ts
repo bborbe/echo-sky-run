@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
+  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -26,6 +26,10 @@ export function flagRules(meta: RuleMeta): ProfileRules {
     ...(meta.echoByRunKey === true ? { echoByRunKey: true } : {}),
     // The hovering Hook-Gull that hurts.
     ...(meta.gullGuards === true ? { gullGuards: true } : {}),
+    // The raised Royal Beetle's wider waiting box: only a level that declares it.
+    ...(meta.beetleWaitWide === true ? { beetleWaitWide: true } : {}),
+    // The switch-and-gate pairs that get the plate's cable, flash and gate-shut sound: declared pairs only.
+    ...(meta.gateCues !== undefined ? { gateCues: meta.gateCues } : {}),
     // Moving cargo: only what the level declares. Every sim builds its own moving pieces from it
     // (`createCargoField`) and never writes to it, so any number of runs can share it.
     ...(meta.cargo !== undefined ? { cargo: meta.cargo } : {}),

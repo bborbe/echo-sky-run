@@ -28,6 +28,7 @@ import type { MapPoint, MapTrace } from '../toolkit/level-map-trace.ts'
 import { paletteFor } from './art/palette.ts'
 import { VIEW_H } from './camera.ts'
 import { painterForLevel } from './painters.ts'
+import { levelDrawMeta } from './draw-meta.ts'
 import { previewSourceForRows, type PreviewSource } from './preview.ts'
 
 /** The map's native scale: one tile is exactly the 16 px it plays at. */
@@ -177,7 +178,13 @@ export function levelRowsFor(id: string): readonly string[] | null {
 /** The opening state the map paints, under the level's own rules, or null for an unknown id. */
 export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null {
   const rows = levelRowsFor(id)
-  return rows === null ? null : previewSourceForRows(rows, simRulesFor(id))
+  if (rows === null) return null
+  const meta = levelDrawMeta(id)
+  return previewSourceForRows(rows, simRulesFor(id), {
+    returnPuff: meta.returnPuff === true,
+    glassCases: meta.glassCases,
+    doorRattle: meta.doorRattle === true,
+  })
 }
 
 function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {

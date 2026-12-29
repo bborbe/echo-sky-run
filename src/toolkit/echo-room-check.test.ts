@@ -112,6 +112,37 @@ describe('the per-room Echo check', () => {
     expect(report.rooms[0]!.spots).toEqual([])
   })
 
+  it('reports a room inconclusive when it runs out of its wall-clock time limit, never as a pass, and names the time cap', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, [{ col: 6, row: 0, cols: 3, rows: 5 }]), room(null, [])] }
+    const report = checkEchoRooms({ rows, rules }, { roomTimeLimitMs: 0 })
+    expect(report.verdict).toBe('inconclusive')
+    expect(report.rooms).toHaveLength(1)
+    expect(report.rooms[0]!.verdict).toBe('inconclusive')
+    expect(report.rooms[0]!.reason).toMatch(/time cap/)
+    expect(report.rooms[0]!.states).toBeGreaterThanOrEqual(0)
+  })
+
+  it('a failure already proved stays a fail even with a time limit set on the room', () => {
+    // Both sides are won, so the sealed near pocket's won place is a fail found at once; the room's
+    // time limit is generous, so the fail is proved before it runs out and the verdict stays fail.
+    const report = checkEchoRooms(
+      { rows: SEALED, rules: SEALED_RULES([{ col: 0, row: 0, cols: 3, rows: 5 }, ...FAR_WON]) },
+      { caps: { maxStates: 2000 }, roomTimeLimitMs: 60_000 },
+    )
+    expect(report.verdict).toBe('fail')
+    expect(report.rooms[0]!.verdict).toBe('fail')
+  })
+
+  it('asks no new spot after the room\'s time limit: the spots stay empty and the reason is the time cap', () => {
+    const rows = ['##########', '#........#', '#........#', '#S...C..F#', '##########', '##########']
+    const rules = { echoRooms: [room(1, [{ col: 6, row: 0, cols: 3, rows: 5 }]), room(null, [])] }
+    const report = checkEchoRooms({ rows, rules }, { roomTimeLimitMs: 0 })
+    expect(report.rooms[0]!.spots).toEqual([])
+    expect(report.rooms[0]!.states).toBe(0)
+    expect(report.rooms[0]!.reason).toMatch(/time cap/)
+  })
+
   it('answers inconclusive for a Spark-Eel or a current, never pass', () => {
     for (const ch of ['}', '{', 'Z']) {
       const rows = ['............', `#S.${ch}...C.F.#`, '############']

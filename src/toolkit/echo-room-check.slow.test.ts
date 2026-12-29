@@ -195,7 +195,7 @@ describe('the per-room Echo check, slow cases', () => {
   // ECHO_GATE_FULL=1 npx vitest run --project slow src/toolkit/echo-room-check.slow.test.ts
   const FULL = process.env.ECHO_GATE_FULL === '1'
   const heavy = (room: number): PinnedRoom => (FULL ? PASS : budget(room))
-  const HEAVY: Readonly<Record<string, readonly number[]>> = { 'test-5-1': [1, 2, 3], 'test-5-2': [1] }
+  const HEAVY: Readonly<Record<string, readonly number[]>> = { 'test-5-1': [1, 2, 3], 'test-5-2': [1], 'test-b-1': [1, 2, 3, 4, 5, 6] }
   const fullOptions = (id: string): EchoRoomCheckOptions =>
     FULL && HEAVY[id] !== undefined
       ? {
@@ -269,6 +269,19 @@ describe('the per-room Echo check, slow cases', () => {
     // The final boss, plain and finished (the plain map has sign tiles the finished one leaves out, so both are asked).
     'test-5-B': CLOCKMAKER,
     '5-B': CLOCKMAKER,
+    // test-b-1 "B-1 THE BELL STAIR": every room, room 0 (step 1a) included, is over the default budget of
+    // 15000 states on the built map (room 0 measured at 15000 states after about 95 s); the earlier
+    // "room 0 passes" was the designer's paper run, not a run of this map. Rooms 1b to 6 are heavy
+    // (HEAVY below) and pass at the full 4,000,000-state budget (ECHO_GATE_FULL=1); room 0 keeps the
+    // default budget and stays inconclusive; the rooms' needs-an-Echo proofs are the no-Echo step
+    // searches (test-b-1-no-echo-step-*.slow.test.ts), the Chaser lanes (test-b-1-chaser.slow.test.ts)
+    // and the never-stuck witness (test-b-1-never-stuck.slow.test.ts).
+    'test-b-1': {
+      verdict: 'inconclusive',
+      reason: budget(0).reason,
+      ids: [0, 1, 2, 3, 4, 5, 6],
+      rooms: [budget(0), heavy(1), heavy(2), heavy(3), heavy(4), heavy(5), heavy(6)],
+    },
     // test-echo-rooms: its two limited rooms pass; the third (echoes: null) gives no Echo and is not asked.
     'test-echo-rooms': { verdict: 'pass', reason: null, rooms: [PASS, PASS] },
   }

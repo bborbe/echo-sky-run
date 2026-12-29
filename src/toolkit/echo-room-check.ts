@@ -81,6 +81,8 @@ export interface EchoRoomCheck {
   readonly spots: readonly EchoRoomSpotCheck[]
   /** Why the room is inconclusive, when it is. */
   readonly reason: string | null
+  /** The solver states the room's questions spent (visited states, the unit of the room's state budget). */
+  readonly states: number
 }
 
 export interface EchoRoomCheckReport {
@@ -116,6 +118,12 @@ export interface EchoRoomCheckOptions {
   readonly roomStateBudget?: number
   /** Rooms with a budget of their own, by room number; every other room keeps `roomStateBudget`. */
   readonly roomStateBudgets?: Readonly<Record<number, number>>
+  /**
+   * Wall-clock milliseconds one room may spend across all its questions. Absent: no time limit (the
+   * state budget alone bounds it). A room that reaches it is reported inconclusive with the time cap
+   * in its reason — never a pass, never a fail — so a slow-tier run ends inside its own limit.
+   */
+  readonly roomTimeLimitMs?: number
   /** Only check these room indices; default is every room with an Echo limit. */
   readonly rooms?: readonly number[]
 }
@@ -351,7 +359,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     const { first, last } = roomColumns(map, checkpoints, room, roomLamps(rooms, room).length > 0)
     const cannotAsk = roomCannotAsk(map, rules, first, last)
     if (cannotAsk !== null) {
-      roomChecks.push({ room, verdict: 'inconclusive', spots: [], reason: cannotAsk })
+      roomChecks.push({ room, verdict: 'inconclusive', spots: [], reason: cannotAsk, states: 0 })
       continue
     }
     // The geometry the search runs on: enemies and items gone, but `?` kept solid as it is in the
@@ -385,8 +393,24 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     // cannot eat the rooms after it.
     let spent = 0
     const roomStateBudget = options.roomStateBudgets?.[room] ?? defaultBudget
+    // The room's own wall-clock deadline, when the caller sets one: every question is bounded by what
+    // is left of it, so an unfinished room ends inside its limit and reports the time cap.
+    const deadline = options.roomTimeLimitMs === undefined ? undefined : performance.now() + options.roomTimeLimitMs
+    const timeReason = `hit the time cap (${options.roomTimeLimitMs} ms, ${spent} states); the room reached its time limit and no new question was asked`
     const ask = (start: SimState, askTarget: ReachTarget, askCaps = caps) => {
-      const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps: askCaps, rules, start })
+      // One deadline: once it has passed, no new question is started; the time cap stays the reason.
+      if (deadline !== undefined && performance.now() >= deadline) {
+        return {
+          verdict: 'inconclusive' as const,
+          frames: null,
+          inputs: null,
+          cap: 'time' as const,
+          reason: timeReason,
+          stats: { expanded: 0, visited: 0, ms: 0, engine: 'proof' as const },
+        }
+      }
+      const bounded = deadline === undefined ? askCaps : { ...askCaps, maxMs: Math.max(0, deadline - performance.now()) }
+      const result = solve({ rows: geometryRows, target: askTarget, echo: false, strip: true, caps: bounded, rules, start })
       spent += result.stats.visited
       return result
     }
@@ -469,6 +493,12 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
         budgetHit = true
         break
       }
+      // Past the room's time limit: no new spot is asked; the time cap is the room's reason (a fail
+      // already found stays a fail).
+      if (deadline !== undefined && performance.now() >= deadline) {
+        noteInconclusive(timeReason)
+        break
+      }
       const supply = 0
       const start = startOnSpot(geometryMap, rules, room, spot, supply)
       let verdict: ReachVerdict
@@ -530,7 +560,7 @@ export function checkEchoRooms(input: EchoRoomCheckInput, options: EchoRoomCheck
     }
     const verdict: EchoRoomCheck['verdict'] =
       failed ? 'fail' : budgetHit || inconclusive !== null ? 'inconclusive' : 'pass'
-    roomChecks.push({ room, verdict, spots: results, reason: budgetHit ? budgetReason : inconclusive })
+    roomChecks.push({ room, verdict, spots: results, reason: budgetHit ? budgetReason : inconclusive, states: spent })
   }
   if (roomChecks.length === 0) {
     return { verdict: 'inconclusive', rooms: [], reason: 'no limited room was checked' }
