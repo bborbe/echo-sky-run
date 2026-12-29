@@ -127,6 +127,8 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
     invuln: 0,
     checkpointClaimed: false,
     respawnX: 0,
+    superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: false,
     // The still carries the level's boss, so its own goal hide applies; the preview has no fight.
     hideGoal: rules.boss?.hidesGoal === true,
     pose: 'idle',
@@ -195,6 +197,8 @@ export function worldStateOf(
     invuln: sim.invuln,
     checkpointClaimed: false,
     respawnX: sim.respawn.x,
+    superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     hideGoal,
     bossSprites: boss?.sprites,
     fistsEntrance: boss?.entrance === true,

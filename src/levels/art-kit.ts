@@ -260,11 +260,6 @@ export interface PrismKit {
    * Absent: every lit well keeps the base rose look, as every older room draws it.
    */
   readonly warmWells?: readonly number[]
-  /**
-   * Gate columns of this room's glow wells that show the light climbing back to the rim after a warp.
-   * Absent: no wake cue, as every older room draws it.
-   */
-  readonly wakeWells?: readonly number[]
   /** Show the short `SUPER` sign when the midpoint flag makes Pip Super. Absent: no sign. */
   readonly superSign?: boolean
   /**
