@@ -31,9 +31,11 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     expect(rules.updrafts).toBeUndefined()
     expect(rules.wells).toBeUndefined()
     expect(LEVEL_META.echoRooms.map((r) => r.echoes)).toEqual([1, 1, 1, null, 2, 1, 1])
-    // Each picture says what solves its room: the ghost as a step, running ahead, warping to the plate,
-    // the way up the stair (rises — no ghost solves it), warping back to the ghost left at the exit, drifting.
-    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stands', 'moves', 'warps', 'rises', 'warps', 'drifts', 'stands'])
+    // Each picture says what solves its room: step 1's wide sign shows the stomp with the Jump key held and
+    // the still Echo with the Echo key and the arrow to the far bank (stompStep), then running ahead, warping
+    // to the plate, the way up the stair (rises — no ghost solves it), warping back to the ghost left at the
+    // exit, drifting, and the crown's still Echo step.
+    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stompStep', 'moves', 'warps', 'rises', 'warps', 'drifts', 'stands'])
     // The plain pictures of steps 3 and 4: the slime's ring at cols 76..79, its mark on the plate, and
     // the wires from the plate and the switch to their gates.
     expect(LEVEL_META.roomPictures).toEqual([
@@ -127,7 +129,8 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     ])
     expect(LEVEL_META.echoRooms[5]!.lamp).toEqual({ col: 147, row: 24 })
     expect(LEVEL_META.echoRooms[6]!.lamp).toEqual({ col: 177, row: 17 })
-    expect(LEVEL_META.echoRooms[0]!.won[0]).toEqual({ col: 42, row: 0, cols: 2, rows: 52 })
+    // Step 1's won box on the far bank: cols 41..43, the first landing tiles behind the lip.
+    expect(LEVEL_META.echoRooms[0]!.won[0]).toEqual({ col: 41, row: 0, cols: 3, rows: 52 })
     expect(LEVEL_META.echoRooms[1]!.won[0]).toEqual({ col: 63, row: 0, cols: 4, rows: 34 })
     expect(LEVEL_META.echoRooms[2]!.won[0]).toEqual({ col: 95, row: 0, cols: 8, rows: 52 })
     expect(LEVEL_META.echoRooms[4]!.won[0]).toEqual({ col: 140, row: 6, cols: 8, rows: 26 })

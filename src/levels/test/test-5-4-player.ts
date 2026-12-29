@@ -170,7 +170,7 @@ export function clearRoom0(o: { grown?: boolean; rideF?: number; echoAfterStomp?
     watch: (s, f) => {
       if (echoAt < 0 && s.field.echoes.length > 0) echoAt = f
       if (stompedAt < 0 && s.stomped.length > 0) stompedAt = f
-      if (bankAt < 0 && s.player.grounded && s.player.x >= 42 * TILE) bankAt = f
+      if (bankAt < 0 && s.player.grounded && s.player.x >= C.bank1First * TILE) bankAt = f
     },
   })
   return { ok: sim.echoRoom >= 1, deaths: sim.deaths, frames, room: sim.echoRoom, ghostToBank: bankAt - echoAt }

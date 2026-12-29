@@ -150,16 +150,13 @@ describe('the shipped 5-4 draws what the plain room draws', () => {
 })
 
 describe('the looks of level 5-4', () => {
-  it('is the room’s own looks, never copied, and the 3b board clears its lamps and flag', () => {
+  it('is the room’s own looks, never copied, and the four flags beside a board are drawn 13 px right', () => {
     expect(LEVEL_META.looks).toBe(ROOM_META.looks)
     expect(LEVEL_META.looks).toHaveLength(5)
-    // 3b's sign board (col 109) is drawn 18 px right so it clears the front lamp at col 107 and the flag at col 106;
-    // the four flags beside a board are drawn 13 px right so they clear it.
+    // 5-4 has no `i` board tiles: its signs are the rooms' own, drawn by `drawEchoRoomSigns`, so `boardDx`
+    // (which shifts an `i` board) had nothing to move and is gone.
     const kit = LEVEL_META.artKit
-    expect(kit.boardDx).toEqual([
-      { col: C.sign0.col, dx: -1 },
-      { col: C.sign3b.col, dx: 18 },
-    ])
+    expect(kit.boardDx).toBeUndefined()
     expect(kit.flagDx?.map((f) => f.dx)).toEqual([13, 13, 13, 13])
   })
 })
