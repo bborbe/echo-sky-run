@@ -278,6 +278,20 @@ export interface SimRules {
    */
   readonly wallSignOnGround?: boolean
   /**
+   * A shut Echo gate refuses a new Echo the way a wall does: a placement whose Echo box overlaps a
+   * shut switch door is refused with reason `'wall'` and the overlap as its part (B-4), so the belt
+   * cannot carry him through a shut gate. Placing only: movement, the warp and every other rule are
+   * untouched. Off by default, so every other level keeps the shipped placement.
+   */
+  readonly shutGateRefusesEcho?: boolean
+  /**
+   * In a one-tile mouth between two stone shoulders (a gear hole) a grounded Echo press says NO ROOM
+   * and flashes the two ends that stick into the shoulders, instead of JUMP THEN C (B-4). Display
+   * only: the placement is refused either way, and only the reason and the wall sign change. Off by
+   * default, so every other level keeps the shipped refusal.
+   */
+  readonly gearHoleNoRoom?: boolean
+  /**
    * A shut Echo door that stands on a floor pushes a Pip below that floor out of the door's column
    * to its left (5-4 step 4: the stream under the gate), so he is never left inside the shut gate
    * and can walk back. Off by default, so every other level's doors are untouched.
@@ -331,6 +345,13 @@ const BOSS_SOLIDS: Box[] = []
 export function bossSolidsInto(sim: SimState): readonly Box[] {
   BOSS_SOLIDS.length = 0
   sim.boss?.solidsFor?.(sim.player, BOSS_SOLIDS)
+  // B-4: a shut Echo gate is a wall to a new Echo, so the belt cannot carry him through it.
+  if (sim.rules.shutGateRefusesEcho === true) {
+    for (let i = 0; i < sim.switches.doors.length; i++) {
+      const door = sim.switches.doors[i]!
+      if (!door.open) BOSS_SOLIDS.push(door)
+    }
+  }
   return BOSS_SOLIDS
 }
 
@@ -2966,6 +2987,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         climbing: sim.player.climb,
         grounded: sim.player.grounded,
         wallSignOnGround: sim.rules.wallSignOnGround === true,
+        gearHoleNoRoom: sim.rules.gearHoleNoRoom === true,
       })
       sim.placingHold = placement.placed
       if (sim.placingHold) sim.echoPlacedThisStep = true

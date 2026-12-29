@@ -226,6 +226,18 @@ export interface LevelMeta {
    */
   readonly wallSignOnGround?: boolean
   /**
+   * A shut Echo gate refuses a new Echo the way a wall does (B-4): a placement whose Echo box overlaps
+   * a shut switch door is refused with reason `'wall'`. Placing only. Off by default, so no other
+   * level's placement changes.
+   */
+  readonly shutGateRefusesEcho?: boolean
+  /**
+   * In a one-tile mouth between stone shoulders (a gear hole) a grounded Echo press says NO ROOM and
+   * flashes the two ends that stick (B-4). Display only: the placement is refused either way. Off by
+   * default, so every other level keeps the shipped refusal.
+   */
+  readonly gearHoleNoRoom?: boolean
+  /**
    * A shut Echo door that stands on a floor pushes a Pip below that floor out of its column to the
    * left (5-4 step 4: the stream under the gate). Off by default, so no other level's doors change.
    */
