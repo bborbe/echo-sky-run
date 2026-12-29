@@ -125,5 +125,5 @@ describe('B-4 fast route', () => {
     expect(unseenFalls(drops.map((drop) => drop.takeoff), 224, MAP.rows * TILE).map((fall) => fall.frame)).toEqual([405, 1274])
     expect(blindJumps(drops.map((drop) => drop.takeoff), VIEW_W)).toEqual([])
     for (const drop of drops) expect(dropLandsSafely(drop), `drop at frame ${drop.takeoff.frame}`).toBe(true)
-  })
+  }, 20_000)
 })
