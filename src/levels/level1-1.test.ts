@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { medalFor } from '../game/medals.ts'
-import { METER_MAX, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
+import { METER_MAX, PLAYER_W, SMALL_H, SUPER_H, TILE } from '../physics/constants.ts'
 import { CHECKPOINT_AT_HEIGHT, GOAL, isSolid, parseLevel, SPAWN, tileAt } from '../physics/tilemap.ts'
 import { isDecorIndex, meadowGrid } from '../render/art/meadow.ts'
 import { Camera, CAMERA_REST_LINE_Y, logicalViewWidth, lookInAir, lookRight, lookTop, lookTopDown, VIEW_H } from '../render/camera.ts'
@@ -22,6 +22,7 @@ import {
   WELL,
 } from './level1-1.level.ts'
 import { LEVEL_ROWS as LEVEL_1_2_ROWS } from './level1-2.level.ts'
+import { WELL_BANK } from './level1-1.spec.ts'
 import { LEVEL_1_1_FIXTURE_FRAMES, LEVEL_1_1_MEDAL_TIMES } from './level1-1.times.ts'
 import { level11RouteInputs } from './level1-1.route.ts'
 import { searchWithoutEcho } from './test/bot-search.ts'
@@ -184,15 +185,19 @@ describe('First Flight', () => {
       // The full search, at three grains and from the gallery too, is `level1-1.well.slow.test.ts`.
       it(`has no way out of the well at a run without an Echo (${who})`, () => {
         const room = parseLevel(LEVEL_ROWS.map((row) => '#'.repeat(26) + row.slice(26, 44) + '#'))
+        // The same target as the level spec's well beat: the bank tile beside the plank.
+        const goal = (p: SimState['player']): boolean =>
+          p.x + PLAYER_W > WELL_BANK.x && p.x < WELL_BANK.x + WELL_BANK.w && p.y + p.h > WELL_BANK.y && p.y < WELL_BANK.y + WELL_BANK.h
         const found = searchWithoutEcho(room, {
           from: { col: WELL.fromCol, row: WELL.perchRow, h },
-          goal: (p) => onPlank(p) && p.y > CATCH_ROW * TILE,
+          goal,
           hold: 4,
         })
         expect(found).toEqual({ found: false, exhausted: true, frames: 0 })
-        // The control: without the lowest rows of the lip the same search gets out.
+        // The control: without the lowest rows of the lip the same search gets out and reaches the same
+        // target, so the target hides no way out.
         const open = parseLevel(LEVEL_ROWS.map((row, r) => '#'.repeat(26) + (r >= WELL.plankRow - 3 && r < WELL.plankRow ? `${row.slice(26, 34)}..${row.slice(36, 44)}` : row.slice(26, 44)) + '#'))
-        expect(searchWithoutEcho(open, { from: { col: WELL.fromCol, row: WELL.perchRow, h }, goal: (p) => onPlank(p) && p.y > CATCH_ROW * TILE, hold: 4 }).found).toBe(true)
+        expect(searchWithoutEcho(open, { from: { col: WELL.fromCol, row: WELL.perchRow, h }, goal, hold: 4 }).found).toBe(true)
       })
 
       it(`lets him out with an Echo left in the fall off the perch, on seven frames in a row and more (${who})`, () => {
