@@ -407,7 +407,7 @@ export function createEchoHoldPlan(spots: readonly number[]): EchoHoldPlan {
       const p = sim.player
       if (p.x < x || sim.field.echoes.length === 0) return false
       // A press that places an Echo is spent on the placement and never warps: wait until it cannot.
-      if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))) {
+      if (canPlaceEcho(sim.field, { x: p.x, y: p.y, w: PLAYER_W, h: p.h }, sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim), sim.rules.echoMouths)) {
         return false
       }
       started = true

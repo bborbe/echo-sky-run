@@ -9,8 +9,9 @@ import { Pixels } from '../../render/pixel-canvas.ts'
 import { paintClockmakerRoom4, type PlainBox } from '../../render/clockmaker-plain.ts'
 import { Camera, logicalViewWidth } from '../../render/camera.ts'
 import { stepSim, type SimState } from '../../game/sim.ts'
-import { CM_FLOOR_Y, CM4_SLIT } from '../../boss/clockmaker.ts'
-import { TILE } from '../../physics/constants.ts'
+import { CM_FLOOR_Y, CM4_BLOW_H, CM4_MOUTH_ZONE, CM4_SLIT } from '../../boss/clockmaker.ts'
+import { ECHO_LIFE_F, ECHO_W } from '../../echo/echo.ts'
+import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { clockmakerField, key, ROOM4_PLACE_FRAME, startClockmakerRoom } from './test-clockmaker-player.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 
@@ -82,6 +83,33 @@ function boxOf(sim: SimState): PlainBox {
   return { x: p.x, y: p.y, w: 12, h: p.h }
 }
 
+/** Where C would place the ghost, the same box the game's own `gold` test reads. */
+function echoBoxOf(sim: SimState): PlainBox {
+  const p = sim.player
+  return { x: p.x - (ECHO_W - PLAYER_W) / 2, y: p.y + p.h, w: ECHO_W, h: 0 }
+}
+
+/** Whether the carried ghost would work from where Pip is now (the game's gold condition). */
+function wouldWork(sim: SimState): boolean {
+  if (sim.lampGhost !== 'carried' || sim.field.echoes.length > 0 || sim.player.grounded) return false
+  const b = echoBoxOf(sim)
+  return b.x >= CM4_MOUTH_ZONE.x && b.x <= CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w && b.y >= CM4_MOUTH_ZONE.y && b.y <= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
+}
+
+/** Step a room start on the ledge until its clock reaches `cycleF` (no keys pressed). */
+function toCycle(cycleF: number): SimState {
+  const sim = startClockmakerRoom(4, false)
+  for (let f = 0; f < 960 && clockmakerField(sim).view.cycleF !== cycleF; f++) stepSim(sim, key(0))
+  if (clockmakerField(sim).view.cycleF !== cycleF) throw new Error(`the room never reached cycle frame ${cycleF}`)
+  return sim
+}
+
+/** The ghost's life fraction 0..1, for the shrinking ring on the red column. */
+function ghostLifeOf(sim: SimState): number | undefined {
+  const e = sim.field.echoes[0]
+  return e === undefined ? undefined : e.life / (e.maxLife ?? ECHO_LIFE_F)
+}
+
 /** Walk left to the wall at the slit, jump and place the ghost at ROOM4_PLACE_FRAME. */
 function toSlitSim(): { sim: SimState; placeF: number } {
   const sim = startClockmakerRoom(4, false, 180)
@@ -126,6 +154,7 @@ export function paintDuctPictures(): PictureResult[] {
     view: clockmakerField(slit.sim).view,
     player: boxOf(slit.sim),
     echoes: slit.sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h })),
+    lampGhost: slit.sim.lampGhost,
   }
   let after: typeof before | null = null
   for (let f = 0; f < 60; f++) {
@@ -135,6 +164,7 @@ export function paintDuctPictures(): PictureResult[] {
         view: clockmakerField(slit.sim).view,
         player: boxOf(slit.sim),
         echoes: slit.sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h })),
+        lampGhost: slit.sim.lampGhost,
       }
       break
     }
@@ -163,5 +193,56 @@ export function paintDuctPictures(): PictureResult[] {
   const viewW = logicalViewWidth(1920, 1080)
   const tleft = cameraLeftFor(boxOf(tap), viewW)
   shot('beat4-lift-16x9', { view: tv, player: boxOf(tap), echoes: [], cameraLeft: tleft, cameraWidth: viewW }, `beat 4 tap at cycle ${tv.cycleF}: leverClick ${tv.leverClick}, shutter lift ${tv.shutter?.liftPx ?? 0}, shutter open ${tv.shutter?.open === true}, wire lit ${tv.wire?.lit === true}`)
+  // 4. The five moments of version A, exactly 960x540.
+  const W960 = 960
+  const H960 = 540
+  const viewW960 = logicalViewWidth(W960, H960)
+  const moment = (
+    name: string,
+    sim: SimState,
+    extra: { gold?: boolean; ghostLife?: number; echoes?: PlainBox[] },
+    note: string,
+  ): void => {
+    const player = boxOf(sim)
+    const left = cameraLeftFor(player, viewW960)
+    shot(
+      name,
+      {
+        view: clockmakerField(sim).view,
+        player,
+        echoes: extra.echoes ?? sim.field.echoes.map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h })),
+        lampGhost: sim.lampGhost,
+        cameraLeft: left,
+        cameraWidth: viewW960,
+        outWidth: W960,
+        outHeight: H960,
+        gold: extra.gold,
+        ghostLife: extra.ghostLife,
+      },
+      note,
+    )
+  }
+  const warn = toCycle(20)
+  moment('warning-960x540', warn, {}, `warning line at cycle 20, Pip safe on the ledge; warning line grows from the rabbit's end to the wall`)
+  const blow = toCycle(42)
+  moment('blow-960x540', blow, {}, `blow 1 at cycle 42: wave at true height ${CM4_BLOW_H[0]} px on the floor, Pip safe on the ledge`)
+  const calm = toCycle(200)
+  moment('calm-960x540', calm, {}, `calm at cycle 200: all three lamps green, floor clear, the bird at the lever`)
+  // Mouth gold: Pip in the air at the mouth with the ghost carried and no ghost out, where C would work.
+  const goldSim = startClockmakerRoom(4, false, 180)
+  for (let f = 0; f < 400; f++) {
+    const p = goldSim.player
+    if (p.grounded && p.x <= CM4_SLIT.x + CM4_SLIT.w + 0.01 && goldSim.lampGhost === 'carried' && Math.abs(p.y + p.h - CM_FLOOR_Y) < 0.01) break
+    stepSim(goldSim, key(goldSim.lampGhost === 'carried' ? -1 : 1))
+  }
+  for (let f = 0; f < 80 && !wouldWork(goldSim); f++) stepSim(goldSim, key(-1, f < 45, f === 0, false, false))
+  if (!wouldWork(goldSim)) throw new Error('Pip never reached the gold mouth position in the mouth-gold picture run')
+  moment('mouth-gold-960x540', goldSim, { gold: true, echoes: [] }, `mouth box gold at cycle ${clockmakerField(goldSim).view.cycleF}: the ghost is carried and C would work here`)
+  // Lever held: the ghost on the lever, the clock standing at 240, Pip running for the key; the ring shows the ghost's time.
+  for (let f = 0; f < 45 && clockmakerField(slit.sim).view.leverHeld; f++) stepSim(slit.sim, key(1))
+  if (!clockmakerField(slit.sim).view.leverHeld) throw new Error('the lever was not held while the lever-held picture ran on')
+  const heldLife = ghostLifeOf(slit.sim)
+  if (heldLife === undefined) throw new Error('no ghost was on the lever in the lever-held picture')
+  moment('lever-held-960x540', slit.sim, { ghostLife: heldLife }, `lever held at cycle ${clockmakerField(slit.sim).view.cycleF}: ghost on the lever, shrinking ring on the column (life ${(heldLife * 100).toFixed(0)}%), key golden, shutter open`)
   return out
 }

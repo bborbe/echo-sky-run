@@ -136,6 +136,7 @@ const SHELL_FIELDS: Readonly<Record<string, string>> = {
   ribbon: 'boss only',
   bossShows: 'boss only',
   clockmaker: 'Clockmaker boss only',
+  echoMouths: '5-B room 4 duct mouth only',
   pendulumFrame: 'Clockmaker boss only: his third room swings on the fight clock',
   viewAt: 'boss only',
   viewShare: 'boss only',
