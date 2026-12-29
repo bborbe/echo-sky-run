@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.79.0
 
 - feat: 5-B room 4 (the bellows duct) rebuilt for the Clockmaker fight: the ledge is safe and the room starts at cycle frame 0 so the three waves, the show and the bird play from the balcony; the blow spares the ledge; the duct mouth pulls a ghost left within 16 px of the slit and up to 24 px in front into it, with the same rule behind the press's refusal and wall sign; the wind slides a ghost out from under Pip; and while a ghost holds the lever the wind, blows and clock stand at frame 240 (the key out), running on from 240 when it goes. Only 5-B and its plain test room switch the mouth on, and only room 4 switches the wind slip on; 5-B's best time starts afresh (revision 2, the old time stays in the save), and its recorded browser run is recorded again. Picture and sound (version A): the warning line and raised hammer, the blow wave at its true height for the 18 frames that hurt with dust and a small shake, three lamps over the column going out with the blows and turning red one by one in the last 60 frames, the lamp pulse and wind streaks, the mouth box solid gold while C would work, higher/lower/closer miss arrows, the rabbit pulling while the ghost holds the lever, the shrinking ring on the column, and the higher tick, deep boom and wind sounds (reduced motion and flashing respected)
 
