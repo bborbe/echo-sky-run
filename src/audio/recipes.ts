@@ -1191,11 +1191,11 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'square', at: 0, dur: 0.02, freq: 700, freqEnd: 480, gain: 0.12, duty: 0.3, attack: 0.001, decay: 0.02, sustain: 0, lowpass: 2600 },
     { wave: 'triangle', at: 0.07, dur: 0.07, freq: 210, freqEnd: 150, gain: 0.2, attack: 0.002, decay: 0.07, sustain: 0 },
   ],
-  // A bob passing through an airborne Pip and nothing taking hold: a soft, short breath of air, quieter
-  // than any blow — no thud, no clang, no hurt in it.
+  // A bob touching an airborne Pip: only pushed sideways, never lifted. A dull, short dull tap — low,
+  // muted and quick, softer than any blow and with no hurt in it.
   'bob-pass': [
-    { wave: 'sine', at: 0, dur: 0.2, freq: 940, freqEnd: 500, gain: 0.15, attack: 0.03, decay: 0.16, sustain: 0, release: 0.02 },
-    { wave: 'noise', at: 0.01, dur: 0.17, freq: 520, freqEnd: 2400, gain: 0.09, attack: 0.04, decay: 0.12, sustain: 0, release: 0.02, lowpass: 2400, seed: 271 },
+    { wave: 'triangle', at: 0, dur: 0.08, freq: 190, freqEnd: 130, gain: 0.17, attack: 0.002, decay: 0.08, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.06, freq: 0, gain: 0.11, attack: 0.002, decay: 0.06, sustain: 0, lowpass: 480, seed: 271 },
   ],
   // Taking the ghost from the lamp: a short bright step up, glass and a small fifth.
   'lamp-take': [

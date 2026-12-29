@@ -392,7 +392,12 @@ function drawState(
     frames: sim.frames,
     bobPass:
       sim.pendulumPassF > 0
-        ? { x: sim.pendulumPassX, y: sim.pendulumPassY, t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F }
+        ? {
+            x: sim.pendulumPassX,
+            y: sim.pendulumPassY,
+            dir: sim.pendulumPassDir,
+            t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F,
+          }
         : undefined,
     usedBlocks: sim.usedBlocks,
     tick,

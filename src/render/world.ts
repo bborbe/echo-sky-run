@@ -172,7 +172,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, nimbusGlideText } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, STAND_ON_GHOST_TEXT, nimbusGlideText } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawLeapStepSign, leapStepSignBox, type LeapStepSignArt } from './leap-step-sign.ts'
@@ -362,10 +362,11 @@ export interface WorldState {
    */
   readonly echoMiss?: { readonly x: number; readonly y: number; readonly t: number }
   /**
-   * Display-only: a pendulum bob passed through an airborne Pip and nothing took hold — the bob's
-   * centre and t 0..1 over the cue's life. A pale, soft puff; never a hit, never red, never a shake.
+   * Display-only: a pendulum bob touched an airborne Pip and only pushed him sideways (never lifted) —
+   * the bob's centre, the way it was going (-1 left, 1 right) and t 0..1 over the cue's life. A flat
+   * streak in the push's way and a short drop, dull; never a ring, never red, never a shake.
    */
-  readonly bobPass?: { readonly x: number; readonly y: number; readonly t: number }
+  readonly bobPass?: { readonly x: number; readonly y: number; readonly dir: number; readonly t: number }
   /**
    * Display-only: the lamp hint applies — the room's lamp holds its ghost again and Pip has made no
    * progress for a few seconds: a bright pulsing ring is drawn round the current room's lit lamp.
@@ -2851,6 +2852,8 @@ export class WorldPainter {
   private leadSign: LeadSignArt | null = null
   /** The wide step-2 sign's Echo key layout, kept per bound key name so a frame allocates nothing. */
   private leadSignKey: { readonly name: string; readonly layout: KeyLayout } | null = null
+  /** 5-4 step 3's sign Echo key layout, kept per bound key name so a frame allocates nothing. */
+  private leapStepKey: { readonly name: string; readonly layout: KeyLayout } | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
   /** 5-3's wide thrown-left sign art: its glyphs and mini Pip, baked on first use. */
@@ -3857,7 +3860,9 @@ export class WorldPainter {
     if (room.picture === 'leapStep') {
       // 5-4 step 3: the slime leaps to the place Pip warps away from — Pip stands on the gear plate and
       // warps back to the Echo at the door, the Echo key on its keycap (see `leap-step-sign.ts`).
-      drawLeapStepSign(ctx, left + 5, top + 3, this.leapStepSignArt(), this.palette, state.echoKey ?? DEFAULT_ECHO_KEY)
+      const echoKey = state.echoKey ?? DEFAULT_ECHO_KEY
+      if (this.leapStepKey === null || this.leapStepKey.name !== echoKey) this.leapStepKey = { name: echoKey, layout: keyLayout(echoKey) }
+      drawLeapStepSign(ctx, left + 5, top + 3, this.leapStepSignArt(), this.palette, this.leapStepKey.layout)
       return
     }
     if (room.picture === 'thrownStand') {
@@ -4228,9 +4233,14 @@ export class WorldPainter {
           if (echo.pendulumSide !== undefined && echo.pendulumPivotX === p.x && echo.pendulumPivotY === p.y) selected = echo.pendulumSide
         }
         const drops = pendulumDropPoints(p)
-        for (const drop of [drops.left, drops.right]) {
-          if (!this.dropIsClear(state.map, drop.x, drop.y)) continue
-          this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, pframe)
+        // A room that declares `dropMarksOff` (5-3 3b's both chambers) shows no drop-point brackets:
+        // they mark the turning points, which players read as a place to stand; the carry stays visible.
+        const dropMarks = state.echoRooms?.[state.echoRoom ?? 0]?.dropMarksOff !== true
+        if (dropMarks) {
+          for (const drop of [drops.left, drops.right]) {
+            if (!this.dropIsClear(state.map, drop.x, drop.y)) continue
+            this.drawDropMarker(ctx, drop.x, drop.y, selected === drop.side, pframe)
+          }
         }
       }
       // Rod: a dark bar with a thin steel highlight.
@@ -4399,9 +4409,9 @@ export class WorldPainter {
   }
 
   /**
-   * A bob passing through an airborne Pip: nothing took hold. A soft, pale cyan ring spreading from
-   * the contact with a few white motes drifting out and fading — no red, no shake, nothing that reads
-   * as a hit. `t` runs 0..1 over the cue's life.
+   * A bob touching an airborne Pip: he is pushed sideways, never lifted. A flat dull streak in the
+   * way of the push and a short drop under the contact — no ring (a ring reads as a hit that counted),
+   * no red, no shake. `t` runs 0..1 over the cue's life.
    */
   private drawBobPass(ctx: CanvasRenderingContext2D, state: WorldState): void {
     const pass = state.bobPass
@@ -4409,23 +4419,23 @@ export class WorldPainter {
     const pal = this.palette
     const cx = Math.round(pass.x)
     const cy = Math.round(pass.y)
+    const dir = pass.dir < 0 ? -1 : 1
     const fade = 1 - pass.t
-    // The ring: a 2 px pale cyan circle spreading from the contact.
-    const r = 10 + Math.round(14 * pass.t)
+    // The flat streak beside the bob (its edge is 16 px from its centre), in the push's way: three dull
+    // bars at the contact's height, the middle one longest.
+    const reach = 10 + Math.round(18 * pass.t)
+    const start = cx + dir * 14
     ctx.globalAlpha = 0.75 * fade
-    ctx.strokeStyle = pal.echoRim
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.stroke()
-    // Four white motes drifting out on the diagonals, away from the bob.
-    ctx.globalAlpha = 0.85 * fade
-    ctx.fillStyle = pal.white
-    const d = 6 + Math.round(16 * pass.t)
-    ctx.fillRect(cx - d, cy - d, 2, 2)
-    ctx.fillRect(cx + d - 1, cy - d, 2, 2)
-    ctx.fillRect(cx - d, cy + d - 1, 2, 2)
-    ctx.fillRect(cx + d - 1, cy + d - 1, 2, 2)
+    ctx.fillStyle = pal.steelPale
+    ctx.fillRect(dir > 0 ? start : start - reach, cy - 3, reach, 2)
+    ctx.fillRect(dir > 0 ? start : start - reach - 4, cy, reach + 4, 2)
+    ctx.fillRect(dir > 0 ? start : start - Math.round(reach * 0.6), cy + 3, Math.round(reach * 0.6), 2)
+    // A short drop under the bob's lower edge: two dull dashes falling, no lift.
+    ctx.globalAlpha = 0.75 * fade
+    ctx.fillStyle = pal.steel
+    const drop = 6 + Math.round(10 * pass.t)
+    ctx.fillRect(cx - 1, cy + 18, 2, 4)
+    ctx.fillRect(cx - 1, cy + 18 + drop, 2, 3)
     ctx.globalAlpha = 1
   }
 
@@ -4841,7 +4851,11 @@ export class WorldPainter {
       if (j.liftSpentCue > 0 && j.refusedCharge && j.refusedJoinedLift) {
         this.refusalBox = this.drawLiftSpentBubble(ctx, px, py, j.refusedText, j.liftSpentCue, viewW, camX, camY)
       } else {
-        this.refusalBox = this.drawBubble(ctx, j.refusedText, ECHO_REFUSED_F - j.refusedCue, j.refusedCue, px, py, 'refuse', viewW, camX, camY, false)
+        // STAND ON YOUR GHOST (5-3 3b's air touch) goes above the ball when the ball is close, so it
+        // never covers the ball or Pip, as far as the view allows; every other line stays above Pip.
+        const ballTop = state.bobPass === undefined ? null : Math.round(state.bobPass.y) - PENDULUM.box / 2
+        const bubblePy = j.refusedText === STAND_ON_GHOST_TEXT && ballTop !== null ? Math.min(py, ballTop) : py
+        this.refusalBox = this.drawBubble(ctx, j.refusedText, ECHO_REFUSED_F - j.refusedCue, j.refusedCue, px, bubblePy, 'refuse', viewW, camX, camY, false)
       }
       return
     }

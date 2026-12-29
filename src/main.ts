@@ -1870,6 +1870,9 @@ function advance(input: SimInput): void {
     echoLimitRefused: noWarp.limitRefused,
     roomRestarted: sim.roomRestarts > roomRestartsBefore,
     lampBurns: sim.lampGhosts.includes('home'),
+    // A bob touching an airborne Pip in 5-3 3b's chambers: pushed sideways, never lifted — the short line.
+    standOnGhost:
+      pendulumPassBefore === 0 && sim.pendulumPassF > 0 && sim.rules.echoRooms?.[sim.echoRoom]?.standOnGhostCue === true,
     plateRefused: sim.plateRefused,
     ghostHint: bossAfter?.ghostHint === true,
     // World 3's refused warp carries its own words: an Echo that is gone wants "jump then C", an
@@ -3460,7 +3463,12 @@ function frame(now: number): void {
         : { x: echoMissState.echoMiss.x, y: echoMissState.echoMiss.y, t: echoMissState.echoMiss.frames / ECHO_MISS_F },
     bobPass:
       sim.pendulumPassF > 0
-        ? { x: sim.pendulumPassX, y: sim.pendulumPassY, t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F }
+        ? {
+            x: sim.pendulumPassX,
+            y: sim.pendulumPassY,
+            dir: sim.pendulumPassDir,
+            t: (PENDULUM_PASS_F - sim.pendulumPassF) / PENDULUM_PASS_F,
+          }
         : undefined,
     lampHint: sim.lampHint,
     timedDoors: sim.timedDoors,
@@ -3635,6 +3643,10 @@ function snapshot() {
     /** The pose being drawn, so the browser check can assert what Pip looks like. */
     pose: animator.pose,
     poseFrame: animator.frame,
+    /** Frames left on the air-touch cue, and where it is drawn: the browser check reads the cue. */
+    pendulumPassF: sim.pendulumPassF,
+    pendulumPassX: sim.pendulumPassX,
+    pendulumPassY: sim.pendulumPassY,
   }
 }
 

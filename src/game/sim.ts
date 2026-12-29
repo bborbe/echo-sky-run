@@ -1085,16 +1085,19 @@ export interface SimState {
   /** Frames until a pendulum may blow Pip again: 40 after a blow, 40 after a warp. */
   blowCooldownF: number
   /**
-   * Observation only: frames left on the pass-through cue after a bob touched an airborne Pip and
-   * nothing took hold (0 when none). Drawing and sound read it; no rule reads it.
+   * Observation only: frames left on the air-touch cue after a bob touched an airborne Pip (0 when
+   * none). An airborne Pip is pushed sideways and never lifted; drawing, text and sound read this,
+   * no rule reads it.
    */
   pendulumPassF: number
-  /** Where the bob was when it passed through an airborne Pip (its centre), for the cue's spot. */
+  /** Where the bob was when it touched an airborne Pip (its centre), for the cue's spot. */
   pendulumPassX: number
   pendulumPassY: number
+  /** The way the bob was going at an airborne touch (-1 left, 1 right): the way Pip is pushed. */
+  pendulumPassDir: number
 }
 
-/** Frames the pass-through cue lasts after a bob touches an airborne Pip (a third of a second). */
+/** Frames the air-touch cue lasts after a bob touches an airborne Pip (a third of a second). */
 export const PENDULUM_PASS_F = 18
 
 /** No stomps yet: the value before the first step. */
@@ -1465,6 +1468,7 @@ export function createSim(map: TileMap, assists: Assists = NO_ASSISTS, rules: Si
     pendulumPassF: 0,
     pendulumPassX: 0,
     pendulumPassY: 0,
+    pendulumPassDir: 0,
   }
 }
 
@@ -2683,10 +2687,12 @@ function stepPendulumBlow(sim: SimState): void {
       player.vy = PENDULUM_BLOW_VY
       sim.thrown = true
     } else {
-      // In the air nothing took hold: a cue for drawing and sound only, never a hit and never a rule.
+      // In the air he is only pushed sideways (vx above), never lifted: a cue for drawing, text and
+      // sound only, never a hit and never a rule.
       sim.pendulumPassF = PENDULUM_PASS_F
       sim.pendulumPassX = PENDULUM_BOB.x + PENDULUM_BOB.w / 2
       sim.pendulumPassY = PENDULUM_BOB.y + PENDULUM_BOB.h / 2
+      sim.pendulumPassDir = pendulumDirection(frame)
     }
     player.grounded = false
     player.onPlatform = false

@@ -26,7 +26,7 @@ export interface SlimeRingPicture {
   readonly row: number
 }
 
-/** The Mirror-Slime's own mark on the plate it has to land on: a small rose blob on the plate's face. */
+/** The Mirror-Slime's own mark on the plate it has to land on: a rose blob on the plate's face inside a bright rose-light frame on the tile. */
 export interface SlimeMarkPicture {
   readonly kind: 'slime-mark'
   readonly col: number
@@ -116,7 +116,8 @@ const MARK_CORNERS: readonly (readonly [number, number])[] = [[1, 1], [TILE - 2,
 
 /**
  * The slime's mark on the plate: the rose blob on the gear, inside a bright rose-light frame on the
- * tile — the room's strongest mark, so Pip's place on the gear reads from across the room.
+ * tile — the strongest mark in the room, so the gear reads from across it as the place the slime
+ * lands on its second leap.
  */
 function drawSlimeMark(ctx: CanvasRenderingContext2D, p: SlimeMarkPicture, palette: Palette): void {
   const x0 = p.col * TILE

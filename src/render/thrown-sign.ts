@@ -113,7 +113,7 @@ function drawKeycap(
 }
 
 /** A left-pointing arrowhead `2 * half + 1` rows tall, its base at `cx + half`, centred on `cy`. */
-function drawLeftArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
+export function drawLeftArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
   ctx.fillStyle = colour
   for (let r = 0; r <= 2 * half; r++) {
     const w = 2 * half + 1 - Math.abs(half - r) * 2
@@ -122,7 +122,7 @@ function drawLeftArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: nu
 }
 
 /** A right-pointing arrowhead `2 * half + 1` rows tall, its base at `cx - half`, centred on `cy`. */
-function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
+export function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
   ctx.fillStyle = colour
   for (let r = 0; r <= 2 * half; r++) {
     const w = 2 * half + 1 - Math.abs(half - r) * 2
@@ -131,7 +131,7 @@ function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: n
 }
 
 /** A brass bob with a dark outline and a bright highlight; `r` is its outer radius. */
-function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, r: number): void {
+export function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, r: number): void {
   ctx.fillStyle = palette.outline
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, Math.PI * 2)
@@ -146,7 +146,7 @@ function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy
 }
 
 /** The bob's arrow: a white arrowhead inside a dark outline, pointing left or right. */
-function drawBobArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, dir: 1 | -1): void {
+export function drawBobArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, dir: 1 | -1): void {
   if (dir > 0) {
     drawRightArrowhead(ctx, palette.outline, cx, cy, 4)
     drawRightArrowhead(ctx, palette.white, cx, cy, 3)

@@ -230,7 +230,7 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
     expect(sim.power).toBe('small')
   })
 
-  it('an airborne Pip keeps his own vertical speed and is nudged sideways once: vx 2 along the bob, vy untouched, and the pass cue says nothing took hold', () => {
+  it('an airborne Pip keeps his own vertical speed and is nudged sideways once: vx 2 along the bob, vy untouched (never lifted), and the air-touch cue names the way of the push', () => {
     const sim = createSim(SAFE_MAP, NO_ASSISTS, {})
     walkTo(sim, 194)
     // Jump into the bob near its lowest pass: he is in the air when it touches him.
@@ -246,9 +246,12 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
         expect(sim.player.vy).toBeLessThan(0)
         expect(Math.abs(sim.player.vy - (vyBefore + 0.1875))).toBeLessThan(1e-9)
         expect(sim.thrown).toBe(false)
-        // Nothing took hold: the cue is up for its whole life, at the contact, and never as a hit.
+        // Pushed sideways, never lifted: the cue is up for its whole life, at the contact, and its
+        // direction is the bob's (the push's way); the throw's -8 is never applied.
         expect(sim.pendulumPassF).toBe(PENDULUM_PASS_F)
         expect(sim.pendulumPassX).toBeGreaterThan(0)
+        expect(Math.abs(sim.pendulumPassDir)).toBe(1)
+        expect(sim.player.vy).not.toBe(PENDULUM_BLOW_VY)
         expect(sim.deaths).toBe(0)
       }
     }

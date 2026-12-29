@@ -1,19 +1,21 @@
-// 5-3 3b's left chamber sign: in the air it passes through you; standing on something it throws you.
-// Two dark scenes stacked on the board's own face:
+// 5-3 3b's left chamber sign: in the air the ball pushes you flat against the wall; standing on your
+// ghost it throws you high over the wall. Two dark scenes stacked on the board's own face:
 //
-//   when (top)     Pip at the top of his jump (a small dotted arc, nothing under his feet) and the
-//                  room's own pendulum ball — brass bob on its chain — passing behind him, faint:
-//                  nothing happens;
-//   what (bottom)  Pip standing on his Echo, the ball at him (bright, its arrow to the right), and a
-//                  dotted arc with an arrowhead over the wall at the right, through its bright-framed
-//                  window.
+//   when (top)     Pip in his jump (a small dotted arc, nothing under his feet), the room's own
+//                  pendulum ball at him (bright, its arrow to the right) and a short flat arrow into
+//                  the wall at the right: pushed sideways, no lift;
+//   what (bottom)  Pip standing on his Echo (both feet on it), the ball at him (its arrow to the
+//                  right too), and a big dotted arc with an arrowhead high over the wall, through its
+//                  bright-framed window.
 //
+// The ball's arrow points right in both pictures, so nobody reads "left bad, right good".
 // No ghost row and no Echo key: the way back is the throw of a standing Pip, not a warp.
-// Drawing only: the sim never reads it. 64 x 58, its foot 4 px above the floor row, its left edge on
-// the chamber's wall (clear of the flag one tile right of the sign, and clear of the ball's swing).
+// Drawing only: the sim never reads it. 64 x 58, its foot 26 px above the floor row (clear of the glow
+// seed in its tile), its left edge on the chamber's wall (clear of the flag one tile right).
 
 import { TILE } from '../physics/constants.ts'
 import type { Palette } from './art/palette.ts'
+import { drawBob, drawBobArrow, drawRightArrowhead } from './thrown-sign.ts'
 
 /** The board: the when scene (top) and what happens (bottom), one above the other. */
 export const THROWN_STAND_SIGN_W = 64
@@ -47,28 +49,11 @@ export function thrownStandSignBox(col: number, row: number): ThrownStandSignBox
   return { x: cellX - 24, y: bottom - THROWN_STAND_SIGN_H, w: THROWN_STAND_SIGN_W, h: THROWN_STAND_SIGN_H }
 }
 
-/** A left-pointing arrowhead `2 * half + 1` rows tall, its base at `cx + half`, centred on `cy`. */
-function drawLeftArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
-  ctx.fillStyle = colour
-  for (let r = 0; r <= 2 * half; r++) {
-    const w = 2 * half + 1 - Math.abs(half - r) * 2
-    ctx.fillRect(cx + half - w + 1, cy - half + r, w, 1)
-  }
-}
-
-/** A right-pointing arrowhead `2 * half + 1` rows tall, its base at `cx - half`, centred on `cy`. */
-function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
-  ctx.fillStyle = colour
-  for (let r = 0; r <= 2 * half; r++) {
-    const w = 2 * half + 1 - Math.abs(half - r) * 2
-    ctx.fillRect(cx - half, cy - half + r, w, 1)
-  }
-}
-
 /**
  * The room's own pendulum ball, its chain running up to the pivot at (rodX, rodY): the dark iron rod
  * with its steel highlight, the round brass bob with a dark outline and a highlight, and the white
- * arrow on its face — the way the bob is going. `alpha` fades it for the pass that does nothing.
+ * arrow on its face — the way the bob is going. `alpha` is its opacity (1 here: the ball at Pip is
+ * always bright in both scenes of this board).
  */
 function drawBall(
   ctx: CanvasRenderingContext2D,
@@ -108,35 +93,21 @@ function drawBall(
     if (rx < clipX0 || rx > clipX1 || ry < clipY0 || ry > clipY1) continue
     ctx.fillRect(rx, ry, 1, 1)
   }
-  // The bob: dark outline, brass body, bright highlight.
-  ctx.fillStyle = palette.outline
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = palette.brass
-  ctx.beginPath()
-  ctx.arc(cx, cy, r - 1, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = palette.brassLight
-  ctx.fillRect(cx - r + 3, cy - r + 2, 3, 2)
-  ctx.fillRect(cx - r + 2, cy - r + 4, 2, 2)
-  // The white arrow on its face, in a dark outline: the way the bob is going.
-  if (dir > 0) {
-    drawRightArrowhead(ctx, palette.outline, cx, cy, 4)
-    drawRightArrowhead(ctx, palette.white, cx, cy, 3)
-  } else {
-    drawLeftArrowhead(ctx, palette.outline, cx, cy, 4)
-    drawLeftArrowhead(ctx, palette.white, cx, cy, 3)
-  }
+  // The bob and its white arrow, from the thrown-left sign's own helpers: the way the bob is going.
+  drawBob(ctx, palette, cx, cy, r)
+  drawBobArrow(ctx, palette, cx, cy, dir)
   ctx.globalAlpha = 1
 }
 
-/** The two dotted arcs, fixed once: the draw path builds no arrays per frame. */
+/** The dotted arcs and the flat arrow, fixed once: the draw path builds no arrays per frame. */
 const JUMP_ARC: readonly (readonly [number, number])[] = [
-  [1, 22], [2, 20], [4, 17], [6, 14], [9, 11], [12, 9], [15, 10], [18, 12], [21, 16], [23, 20], [24, 22],
+  [1, 22], [2, 20], [4, 17], [6, 14], [8, 12], [10, 11], [12, 12], [14, 14], [16, 17], [18, 20], [19, 22],
 ]
+/** The short flat arrow into the wall: a straight horizontal run, no lift. */
+const FLAT_ARC: readonly (readonly [number, number])[] = [[29, 14], [32, 14], [35, 14], [38, 14]]
+/** The big arc high over the wall, through the window. */
 const THROW_ARC: readonly (readonly [number, number])[] = [
-  [14, 3], [18, 2], [22, 1], [26, 1], [30, 1], [34, 1], [38, 1], [42, 1], [46, 1], [49, 2],
+  [16, 3], [20, 2], [24, 1], [28, 1], [32, 1], [36, 1], [40, 1], [44, 1], [48, 2],
 ]
 
 /** A dotted arc in one ink: `arc` entries are panel coordinates, 1 x 1 each. */
@@ -163,8 +134,8 @@ function drawMiniPlatform(ctx: CanvasRenderingContext2D, palette: Palette, x: nu
  * is drawn by the caller (`drawEchoSign`), these are the pictures on its dark face.
  */
 export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number, top: number, art: ThrownStandSignArt, palette: Palette): void {
-  // When (top): Pip at the top of his jump — nothing under his feet — and the ball passing behind
-  // him, faint: nothing happens.
+  // When (top): Pip in the jump, the ball at him (arrow right) and a short flat arrow into the wall:
+  // pushed sideways, no lift.
   {
     const x = left
     const y = top
@@ -174,12 +145,19 @@ export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number,
     }
     rect(palette.grassLip, 0, 24, THROWN_STAND_PANEL_W, 1)
     rect(palette.earthLight, 0, 25, THROWN_STAND_PANEL_W, 1)
-    // The small jump arc, dotted, from the floor up and down again.
+    // The wall at the right: plain earth, the thing he is pushed flat against.
+    rect(palette.outline, 42, 2, 12, 22)
+    rect(palette.earthLight, 43, 3, 10, 20)
+    rect(palette.earthPale, 44, 4, 8, 4)
+    // The small jump arc, dotted, from the floor up and down again: Pip is in the air.
     drawArc(ctx, palette.echoRim, x, y, JUMP_ARC)
-    // The ball behind Pip, faint (drawn first so Pip is in front): it passes through him and nothing happens.
-    drawBall(ctx, palette, x + 24, y + 12, 6, x + 44, y, -1, 0.6, x, y, x + THROWN_STAND_PANEL_W - 1, y + THROWN_STAND_WHEN_H - 1)
-    // Pip at the top of his jump, nothing under his feet.
-    art.pip(ctx, x + 8, y + 4)
+    // The ball at him, bright, its arrow to the right, its chain up to the pivot (clipped at the panel).
+    drawBall(ctx, palette, x + 22, y + 14, 6, x + 34, y, 1, 1, x, y, x + THROWN_STAND_PANEL_W - 1, y + THROWN_STAND_WHEN_H - 1)
+    // The short flat arrow from the ball into the wall: horizontal, no lift.
+    drawArc(ctx, palette.echoRim, x, y, FLAT_ARC)
+    drawRightArrowhead(ctx, palette.echoRim, x + 41, y + 14, 2)
+    // Pip in the jump, nothing under his feet.
+    art.pip(ctx, x + 4, y + 6)
   }
   // What happens (bottom): Pip standing on his Echo, the ball at him, and the arc with an arrowhead
   // over the wall through its bright-framed window.

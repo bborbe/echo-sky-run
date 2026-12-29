@@ -98,7 +98,7 @@ describe('the plain pictures of steps 3 and 4', () => {
     const dabs = over([{ kind: 'slime-mark', col: C.plate3.col, row: C.plate3.row }])
     const rose = dabs.filter((d) => d.fill === INK.rose || d.fill === INK.roseDark)
     expect(rose.length, 'rose pixels of the mark').toBeGreaterThan(10)
-    // The bright frame round the tile, at full alpha: brighter than the half-faded ring.
+    // The bright frame round the tile, at full alpha — the ring stays at full alpha too.
     const bright = dabs.filter((d) => d.fill === INK.roseLight && d.alpha === 1)
     expect(bright.length, 'the bright frame').toBeGreaterThanOrEqual(4)
     expect(dabs.every((d) => d.alpha === 1), 'the mark is at full alpha').toBe(true)

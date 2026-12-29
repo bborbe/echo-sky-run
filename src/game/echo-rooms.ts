@@ -113,6 +113,18 @@ export interface EchoRoomRule {
    */
   readonly warpOffCue?: boolean
   /**
+   * A pendulum bob touching an airborne Pip in this room shows the short line STAND ON YOUR GHOST
+   * (5-3 3b's both chambers): an airborne Pip is only pushed sideways, never lifted; standing on his
+   * Echo is the throw. Text only: the sim never reads it.
+   */
+  readonly standOnGhostCue?: boolean
+  /**
+   * This room shows no drop-point brackets of a carrier bob (5-3 3b's both chambers): the brackets
+   * mark the turning points where a carried ghost is set down, and players read them as a place to
+   * stand; the bob's carry itself is unchanged and still visible. Drawing only: the sim never reads it.
+   */
+  readonly dropMarksOff?: boolean
+  /**
    * The tile the room's sign stands on (bottom on the ground). Put it two tiles before the checkpoint
    * that begins the room (or, for the first room, within the first screen), so the sign is read
    * before the room begins.

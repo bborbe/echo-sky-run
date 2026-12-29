@@ -4,37 +4,44 @@
 //
 //   1  step 1, the ring: the slime on its shelf leaps into the ring (rose dots, arrowhead at the ring);
 //      a pale cyan outline of Pip stands where he warped away, in the ring, and the real Pip stands on
-//      the Echo platform at the door side with the Echo keycap above; cyan dots with an arrowhead run
-//      from the outline to the Echo: warp from the ring and be away at the door;
+//      the Echo platform at the door side with the Echo keycap above him; cyan dots with an arrowhead
+//      run from the outline to the Echo: warp from the ring and be away at the door;
 //   2  step 2, the gear: the slime sits in the ring and leaps from there onto the gear plate (rose dots,
 //      arrowhead at the gear), where a pale cyan outline of Pip stands where he warped away; the real
-//      Pip stands on the Echo platform at the door side with the Echo keycap; cyan dots with an
-//      arrowhead run from the outline on the gear to the Echo: stand on the gear, press the Echo key,
-//      warp back;
+//      Pip stands on the Echo platform at the door side with the Echo keycap above him; cyan dots with
+//      an arrowhead run from the outline on the gear to the Echo: stand on the gear, press the Echo
+//      key, warp back;
 //   3  what happens: the slime sits on the gear, the wire to the gate is lit, the gate stands open and
 //      the real Pip stands at the Echo platform at the door side — away from the gear when it lands.
 //
-// Drawing only: the sim never reads it. 74 x 94 like the other dark boards, its foot 4 px over the floor,
-// left of the flag at the room's door (it grows upward and leftward from the sign cell's centre).
+// The Echo keycap sits above the real Pip's head, never over him: the panels are tall enough for the
+// cap (up to two wrapped lines, 22 px) above the 14 px Pip on his platform. Its layout is the shared
+// one of the king's board (`keyLayout` in `sign-keycap.ts`), so a rebound key such as RIGHT CTRL or
+// BACKSPACE wraps into lines inside the panel, and the layout is cached per key name by the painter
+// (`world.ts`): a frame allocates nothing here.
+//
+// Drawing only: the sim never reads it. 99 x 136, its foot 4 px over the floor, left of the flag at
+// the room's door (it grows upward and leftward from the sign cell's centre): top y 308 is 4 px below
+// the view's top at the rest line (y 304) and its left edge x 983 is still in view at 299 px with the
+// full sprint lead (cam.x 978.5) from the flag.
 
 import { TILE } from '../physics/constants.ts'
-import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import type { InkName, Palette } from './art/palette.ts'
+import { drawKeycap, type KeyLayout } from './sign-keycap.ts'
 
 /** The board: three stacked scenes inside its frame. */
-export const LEAP_STEP_SIGN_W = 74
-export const LEAP_STEP_SIGN_H = 94
-export const LEAP_STEP_PANEL_W = 64
-export const LEAP_STEP_PANEL_H = 28
+export const LEAP_STEP_SIGN_W = 99
+export const LEAP_STEP_SIGN_H = 136
+export const LEAP_STEP_PANEL_W = 89
+export const LEAP_STEP_PANEL_H = 42
 /** The gap between two scenes (the board's dark face shows through). */
 export const LEAP_STEP_GAP = 2
 /** The board's foot hangs this many px above the floor row under the sign, on the sign's own post. */
 export const LEAP_STEP_SIGN_LIFT = 4
-/** A keycap's height for one line, and the extra for each wrapped line. */
-const CAP_H = 13
-const CAP_LINE_H = 7
-/** The most characters one keycap line holds: the cap stays inside the board's face. */
-const CAP_MAX_CHARS = 7
+/** The Echo platform at the door side (right) and the real Pip standing on it, in every scene. */
+export const LEAP_STEP_ECHO = { platformX: 71, platformY: 36, pipX: 73, pipY: 22 } as const
+/** The floor's top row inside each panel: a bright grass lip over earth. */
+const FLOOR_Y = 40
 
 export interface LeapStepSignArt {
   /** A glyph in the keycap's ink. */
@@ -60,74 +67,6 @@ export function leapStepSignBox(col: number, row: number): LeapStepSignBox {
   const cellX = Math.round(col * TILE + TILE / 2)
   const bottom = (row + 1) * TILE - LEAP_STEP_SIGN_LIFT
   return { x: cellX - LEAP_STEP_SIGN_W + 34, y: bottom - LEAP_STEP_SIGN_H, w: LEAP_STEP_SIGN_W, h: LEAP_STEP_SIGN_H }
-}
-
-/** Split a key name into lines of at most `max` characters, at a '+' where one falls inside the line. */
-function wrapKey(label: string, max: number): string[] {
-  const lines: string[] = []
-  let rest = label
-  while (rest.length > max) {
-    let cut = max
-    const plus = rest.lastIndexOf('+', max - 1)
-    if (plus >= 0) cut = plus + 1
-    lines.push(rest.slice(0, cut))
-    rest = rest.slice(cut)
-  }
-  lines.push(rest)
-  return lines
-}
-
-interface KeyLayout {
-  readonly lines: readonly string[]
-  readonly w: number
-  readonly h: number
-}
-
-/**
- * One key name's cap layout, made once and kept: the draw path is per frame and must not allocate, so
- * the wrapped lines and the cap's size are cached per key name (a rebound key is a new entry).
- */
-const KEY_LAYOUTS = new Map<string, KeyLayout>()
-
-function keyLayout(label: string): KeyLayout {
-  let layout = KEY_LAYOUTS.get(label)
-  if (layout === undefined) {
-    const lines = wrapKey(label, CAP_MAX_CHARS)
-    let widest = 0
-    for (const line of lines) widest = Math.max(widest, textWidth(line))
-    layout = { lines, w: Math.max(15, widest + 6), h: CAP_H + (lines.length - 1) * CAP_LINE_H }
-    KEY_LAYOUTS.set(label, layout)
-  }
-  return layout
-}
-
-/**
- * The Echo keycap, its top-left at (x, top): dark rim, white face, the key's name in the outline ink,
- * its underside in the Echo's deep cyan.
- */
-function drawKeycap(
-  ctx: CanvasRenderingContext2D,
-  art: LeapStepSignArt,
-  palette: Palette,
-  label: string,
-  x: number,
-  top: number,
-): void {
-  const { lines, w, h } = keyLayout(label)
-  ctx.fillStyle = '#4A5878'
-  ctx.fillRect(x, top, w, h)
-  ctx.fillStyle = '#FFFFFF'
-  ctx.fillRect(x + 1, top + 1, w - 2, 12)
-  ctx.fillStyle = palette.echoDeep
-  ctx.fillRect(x + 1, top + 13, w - 2, h - 14)
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    let gx = Math.round(x + Math.floor((w - textWidth(line)) / 2))
-    for (let k = 0; k < line.length; k++) {
-      ctx.drawImage(art.glyph(line[k]!), gx, top + 2 + i * CAP_LINE_H)
-      gx += GLYPH_W + GLYPH_GAP
-    }
-  }
 }
 
 /** A filled pixel disc of radius `r`, centred on (cx, cy), in `colour`. */
@@ -242,11 +181,11 @@ function dots(ctx: CanvasRenderingContext2D, colour: string, x: number, y: numbe
   }
 }
 
-/** The boards' dot tables and jump arc, fixed once: the draw path builds no arrays per frame. */
-const LEAP_1_SLIME: readonly (readonly [number, number])[] = [[20, 18], [18, 20], [17, 22]]
-const LEAP_1_WARP: readonly (readonly [number, number])[] = [[24, 23], [28, 22], [32, 21], [36, 20], [40, 20]]
-const LEAP_2_SLIME: readonly (readonly [number, number])[] = [[22, 18], [24, 15], [27, 13], [30, 11]]
-const LEAP_2_WARP: readonly (readonly [number, number])[] = [[42, 12], [45, 13], [47, 16]]
+/** The boards' dot tables, fixed once: the draw path builds no arrays per frame. */
+const LEAP_1_SLIME: readonly (readonly [number, number])[] = [[19, 19], [19, 22], [18, 25], [18, 28], [18, 31], [18, 34]]
+const LEAP_1_WARP: readonly (readonly [number, number])[] = [[22, 33], [27, 34], [32, 35], [37, 35], [42, 36], [47, 36], [52, 37], [57, 37], [62, 37], [66, 37]]
+const LEAP_2_SLIME: readonly (readonly [number, number])[] = [[22, 31], [24, 28], [27, 26], [30, 24]]
+const LEAP_2_WARP: readonly (readonly [number, number])[] = [[45, 29], [50, 31], [55, 33], [60, 35], [65, 36]]
 
 /**
  * Draw the sign's three scenes with the top-left corner of the first at (left, top): the board's
@@ -258,9 +197,18 @@ export function drawLeapStepSign(
   top: number,
   art: LeapStepSignArt,
   palette: Palette,
-  echoKey: string,
+  echo: KeyLayout,
 ): void {
   const panelTop = (i: number): number => top + i * (LEAP_STEP_PANEL_H + LEAP_STEP_GAP)
+  // The Echo keycap above the real Pip's head, right of everything the scenes draw in the top rows:
+  // its layout is the painter's cached one (the bound key's name), so a frame allocates nothing here.
+  const capX = (x: number): number => x + Math.max(1, Math.min(LEAP_STEP_PANEL_W - 1 - echo.w, LEAP_STEP_ECHO.platformX + Math.floor((16 - echo.w) / 2)))
+  // The door side, shared by all three scenes: the Echo platform, the real Pip on it, the keycap above.
+  const drawDoor = (x: number, y: number, withKey: boolean): void => {
+    drawMiniPlatform(ctx, palette, x + LEAP_STEP_ECHO.platformX, y + LEAP_STEP_ECHO.platformY)
+    art.pip(ctx, x + LEAP_STEP_ECHO.pipX, y + LEAP_STEP_ECHO.pipY)
+    if (withKey) drawKeycap(ctx, palette, echo, capX(x), y, true, 0, art.glyph)
+  }
 
   // 1 — step 1, the ring: the slime leaps from its shelf into the ring; a pale outline of Pip stands
   // in the ring where he warped away, the real Pip stands on the Echo at the door side.
@@ -271,26 +219,23 @@ export function drawLeapStepSign(
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
-    rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
-    // The shelf the slime sits on: a short earth ledge above the ring, left of the Echo.
-    rect('grassLip', 20, 15, 24, 1)
-    rect('earthLight', 21, 16, 23, 3)
-    ctx.drawImage(art.slime, x + 20, y + 0)
+    rect('grassLip', 0, FLOOR_Y, LEAP_STEP_PANEL_W, 1)
+    rect('earthLight', 0, FLOOR_Y + 1, LEAP_STEP_PANEL_W, 1)
+    // The shelf the slime sits on at the upper left: a short earth ledge above the ring.
+    rect('grassLip', 0, 15, 24, 1)
+    rect('earthLight', 1, 16, 23, 3)
+    ctx.drawImage(art.slime, x + 0, y + 0)
     // The ring on the floor where the leap lands; the pale outline of Pip where he warped away, in it.
-    drawRing(ctx, palette, x + 12, y + 25, 8, 2)
-    drawPipGhost(ctx, palette, x + 6, y + 12)
+    drawRing(ctx, palette, x + 12, y + 39, 8, 2)
+    drawPipGhost(ctx, palette, x + 6, y + 26)
     // The rose dotted leap from the slime down into the ring, its arrowhead at the ring.
     dots(ctx, palette.roseLight, x, y, LEAP_1_SLIME)
-    arrowHead(ctx, palette.roseLight, x + 16, y + 24, 'down')
-    // The Echo platform at the door side, the real Pip standing on it, the Echo keycap above it.
-    drawMiniPlatform(ctx, palette, x + 44, y + 20)
-    art.pip(ctx, x + 46, y + 6)
-    const keyW = keyLayout(echoKey).w
-    drawKeycap(ctx, art, palette, echoKey, x + 44 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
+    arrowHead(ctx, palette.roseLight, x + 18, y + 36, 'down')
+    // The Echo platform at the door side, the real Pip on it, the Echo keycap above him.
+    drawDoor(x, y, true)
     // The cyan dotted warp from the outline in the ring to the Echo, its arrowhead at the Echo.
     dots(ctx, palette.echoRim, x, y, LEAP_1_WARP)
-    arrowHead(ctx, palette.echoRim, x + 43, y + 21, 'right')
+    arrowHead(ctx, palette.echoRim, x + 70, y + 37, 'right')
   }
 
   // 2 — step 2, the gear: the slime sits in the ring and leaps from there onto the gear plate where a
@@ -302,25 +247,22 @@ export function drawLeapStepSign(
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
-    rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
+    rect('grassLip', 0, FLOOR_Y, LEAP_STEP_PANEL_W, 1)
+    rect('earthLight', 0, FLOOR_Y + 1, LEAP_STEP_PANEL_W, 1)
     // The ring at the far left with the slime sitting in it (the same slime as panel 1).
-    drawRing(ctx, palette, x + 11, y + 25, 7, 2)
-    ctx.drawImage(art.slime, x - 1, y + 11)
+    drawRing(ctx, palette, x + 11, y + 39, 7, 2)
+    ctx.drawImage(art.slime, x - 1, y + 25)
     // The rose dotted leap from the ring onto the gear, its arrowhead at the gear.
     dots(ctx, palette.roseLight, x, y, LEAP_2_SLIME)
-    arrowHead(ctx, palette.roseLight, x + 33, y + 10, 'right')
+    arrowHead(ctx, palette.roseLight, x + 33, y + 23, 'right')
     // The gear plate with the pale outline of Pip where he warped away.
-    drawGear(ctx, palette, x + 36, y + 20, 6)
-    drawPipGhost(ctx, palette, x + 30, y + 6)
+    drawGear(ctx, palette, x + 36, y + 33, 5)
+    drawPipGhost(ctx, palette, x + 30, y + 19)
     // The Echo platform at the door side with its keycap, the real Pip standing on it.
-    drawMiniPlatform(ctx, palette, x + 48, y + 20)
-    art.pip(ctx, x + 50, y + 6)
-    const keyW = keyLayout(echoKey).w
-    drawKeycap(ctx, art, palette, echoKey, x + 48 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
+    drawDoor(x, y, true)
     // The cyan dotted warp from the outline on the gear to the Echo, its arrowhead at the Echo.
     dots(ctx, palette.echoRim, x, y, LEAP_2_WARP)
-    arrowHead(ctx, palette.echoRim, x + 48, y + 20, 'down')
+    arrowHead(ctx, palette.echoRim, x + 70, y + 37, 'right')
   }
 
   // 3 — what happens: the slime sits on the gear, the wire to the gate is lit, the gate stands open and
@@ -332,27 +274,26 @@ export function drawLeapStepSign(
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
-    rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
-    drawGear(ctx, palette, x + 12, y + 20, 5)
-    ctx.drawImage(art.slime, x + 0, y + 1)
+    rect('grassLip', 0, FLOOR_Y, LEAP_STEP_PANEL_W, 1)
+    rect('earthLight', 0, FLOOR_Y + 1, LEAP_STEP_PANEL_W, 1)
+    drawGear(ctx, palette, x + 14, y + 33, 5)
+    ctx.drawImage(art.slime, x + 0, y + 13)
     // The lit wire from the gear to the gate.
-    rect('outline', 18, 21, 16, 4)
-    rect('brassLight', 19, 22, 14, 2)
-    rect('white', 21, 22, 8, 1)
+    rect('outline', 20, 35, 36, 4)
+    rect('brassLight', 21, 36, 34, 2)
+    rect('white', 23, 36, 8, 1)
     // The gate: two brass posts and a lintel, its shutter raised clear of the bright passage.
-    rect('outline', 32, 6, 14, 3)
-    rect('brass', 33, 7, 12, 1)
-    rect('outline', 32, 9, 4, 18)
-    rect('brass', 33, 9, 2, 18)
-    rect('outline', 42, 9, 4, 18)
-    rect('brass', 43, 9, 2, 18)
-    rect('outline', 36, 9, 6, 4)
-    rect('brass', 37, 10, 4, 2)
-    rect('echoRim', 37, 14, 4, 12)
-    rect('white', 38, 15, 2, 10)
+    rect('outline', 54, 20, 14, 3)
+    rect('brass', 55, 21, 12, 1)
+    rect('outline', 54, 23, 4, 18)
+    rect('brass', 55, 23, 2, 18)
+    rect('outline', 64, 23, 4, 18)
+    rect('brass', 65, 23, 2, 18)
+    rect('outline', 58, 23, 6, 4)
+    rect('brass', 59, 24, 4, 2)
+    rect('echoRim', 59, 28, 4, 12)
+    rect('white', 60, 29, 2, 10)
     // The real Pip stands at the Echo platform at the door side, away from the gear where the slime lands.
-    drawMiniPlatform(ctx, palette, x + 48, y + 20)
-    art.pip(ctx, x + 50, y + 6)
+    drawDoor(x, y, false)
   }
 }

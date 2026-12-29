@@ -451,6 +451,10 @@ export const LEVEL_META = {
       sign: ROOM_5_3_COLS.sign3b,
       won: [{ col: ROOM_5_3_COLS.right3bFirst, row: ROOM_5_3_COLS.right3bTopRow, cols: 15, rows: 12 }],
       lamp: ROOM_5_3_COLS.lamp3b,
+      // An airborne touch by the bob shows STAND ON YOUR GHOST (it pushes sideways, never lifts).
+      standOnGhostCue: true,
+      // No drop-point brackets: they mark the turning points, read as a place to stand.
+      dropMarksOff: true,
     },
     {
       // 3b's second room: the left chamber, where the way back is the ball's throw: only a standing Pip
@@ -460,6 +464,8 @@ export const LEVEL_META = {
       sign: ROOM_5_3_COLS.sign3b2,
       won: [{ col: ROOM_5_3_COLS.exit3bFirst, row: 33, cols: 15, rows: 19 }],
       lamp: ROOM_5_3_COLS.lamp3b,
+      standOnGhostCue: true,
+      dropMarksOff: true,
     },
     {
       echoes: 1,

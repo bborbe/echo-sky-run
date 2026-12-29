@@ -114,6 +114,12 @@ export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 export const NO_WARP_TEXT = 'NO WARP HERE'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
 export const FETCH_LAMP_TEXT = 'TOUCH THE LAMP'
+/**
+ * A pendulum bob touching an airborne Pip (5-3 3b's both chambers): he is only pushed sideways, never
+ * lifted — the throw takes a Pip standing on his Echo. One short line, 1.5 s, in the refusal bubble.
+ */
+export const STAND_ON_GHOST_TEXT = 'STAND ON YOUR GHOST'
+export const STAND_ON_GHOST_F = 90
 /** The slime-only plate's refusal: the plate wears the slime's mark and answers the Mirror-Slime alone. */
 export const SLIME_PLATE_TEXT = 'ONLY THE SLIME'
 /**
@@ -252,6 +258,11 @@ export interface StepFacts {
   readonly echoLimitRefused?: boolean
   /** A lamp of the room still burns, so an empty press has a fix: touch it. */
   readonly lampBurns?: boolean
+  /**
+   * A pendulum bob touched an airborne Pip this step, in a room that declares `standOnGhostCue`: he was
+   * pushed sideways, never lifted, so the short line says what the throw takes.
+   */
+  readonly standOnGhost?: boolean
   /** An Echo sits on a slime-only plate: the plate refuses the ghost (the bubble says why). */
   readonly plateRefused?: boolean
   /**
@@ -771,6 +782,11 @@ export class Juice {
       this.wallSignF = WALL_SIGN_F
     }
 
+    if (f.standOnGhost === true) {
+      // An airborne touch by the bob: pushed sideways, never lifted. One short line for 1.5 s; it takes
+      // the bubble and hides the warp hint for that time.
+      refuse(STAND_ON_GHOST_TEXT, STAND_ON_GHOST_F)
+    }
     if (f.plateRefused === true) {
       // A ghost left on a slime-only plate: the plate answers the Mirror-Slime alone and refuses it,
       // with the same bubble and fizzle as every other refusal, held while the ghost sits there. Aged
