@@ -98,6 +98,8 @@ export interface Door {
    * or a room restart never flashes or speaks for a gate that closed with the reset.
    */
   shutF?: number
+  /** The frame the door last opened from a shut state (`stepSwitches`): the cable flash of a level that declares `gateFlashOnPress` (B-3). */
+  openF?: number
 }
 
 export interface SwitchField {
@@ -361,6 +363,7 @@ export function stepSwitches(
     for (let d = 0; d < field.doors.length; d++) {
       const door = field.doors[d]
       if (WAS_OPEN[d] === true && !door.open) door.shutF = frame
+      if (WAS_OPEN[d] === false && door.open) door.openF = frame
     }
   }
 }

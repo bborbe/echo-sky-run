@@ -229,6 +229,7 @@ describe('a test room keeps every rule it declares', () => {
       id: 'test-every-rule',
       name: 'EVERY RULE',
       echoMomentum: true,
+      echoStillBelowPxF: 1,
       echoByRunKey: true,
       gullGuards: true,
       beetleWaitWide: true,

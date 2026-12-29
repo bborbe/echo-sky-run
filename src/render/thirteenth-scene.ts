@@ -309,3 +309,164 @@ function paintClockFace(c: CanvasRenderingContext2D, size: number, maxR: number)
   c.arc(cx, cy, Math.max(1, r * 0.035), 0, Math.PI * 2)
   c.fill()
 }
+
+// ---------------------------------------------------------------------------------------------------
+// The Clockmaker's Yard: the level's own sky picture, the snowy yard behind the great clock (B-3)
+// ---------------------------------------------------------------------------------------------------
+
+/** The yard picture's paint scale: baked once at 3 px per logical px, drawn at its logical size. */
+const YARD_SCALE = 3
+
+/**
+ * The yard's colours: the sleeping town's own darks, its snow in shade, the clock's rim and hand, and
+ * one lit workshop window. Calmer and darker than anything the player plays with (the snow lip and
+ * the Echo's rim are brighter than every ink here).
+ */
+const YARD = {
+  snow: P.nearSnow,
+  snowLit: P.nearSnowLit,
+  wall: P.town,
+  wallLit: P.townLit,
+  wood: P.townLit,
+  woodLit: P.hillFarLit,
+  face: CLOCK_FACE,
+  faceLit: CLOCK_FACE_LIT,
+  rim: CLOCK_RIM,
+  mark: CLOCK_MARK,
+  hand: CLOCK_HAND,
+  window: P.window,
+  windowLit: P.windowLit,
+  wheel: P.hillMid,
+  wheelLit: P.roofSnowShade,
+  wheelSpoke: P.town,
+  snowCap: P.roofSnowShade,
+  snowCapLit: P.roofSnow,
+} as const
+
+/** A big wheel at rest: a dark cog with its teeth, a pale rim, a cross of spokes, a hub and snow on its crown. */
+function yardWheel(c: Ctx, x: number, y: number, r: number): void {
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4 + Math.PI / 8
+    rect(c, YARD.wheel, Math.round(x + Math.cos(a) * (r + 1) - 1.5), Math.round(y + Math.sin(a) * (r + 1) - 1.5), 3, 3)
+  }
+  blob(c, YARD.wheel, x, y, r)
+  c.strokeStyle = YARD.wheelLit
+  c.lineWidth = 1.2
+  c.beginPath()
+  c.arc(x, y, Math.max(1, r - 0.6), 0, Math.PI * 2)
+  c.stroke()
+  c.strokeStyle = YARD.wheelSpoke
+  c.lineWidth = 1.4
+  for (const a of [0, Math.PI / 2]) {
+    c.beginPath()
+    c.moveTo(x - Math.cos(a) * Math.max(1, r - 1.6), y - Math.sin(a) * Math.max(1, r - 1.6))
+    c.lineTo(x + Math.cos(a) * Math.max(1, r - 1.6), y + Math.sin(a) * Math.max(1, r - 1.6))
+    c.stroke()
+  }
+  blob(c, YARD.wheelLit, x, y, Math.max(1.2, r * 0.24))
+  blob(c, YARD.snowCap, x, y - r + 1, Math.max(1.6, r * 0.55), 1.4)
+}
+
+/** The great clock's dial: thirteen marks, the thirteenth longer, thicker and amber, the hand stopped on it. */
+function yardDial(c: Ctx, cx: number, cy: number, r: number): void {
+  blob(c, YARD.face, cx, cy, r)
+  blob(c, YARD.faceLit, cx, cy, r * 0.86)
+  c.strokeStyle = YARD.rim
+  c.lineWidth = Math.max(1.4, r * 0.06)
+  c.beginPath()
+  c.arc(cx, cy, r - c.lineWidth / 2, 0, Math.PI * 2)
+  c.stroke()
+  const step = (Math.PI * 2) / 13
+  for (let k = 0; k < 13; k++) {
+    const a = k * step
+    const thirteenth = k === 0
+    const inner = thirteenth ? r * 0.38 : r * 0.56
+    const outer = thirteenth ? r * 0.88 : r * 0.8
+    const width = thirteenth ? Math.max(2, r * 0.085) : Math.max(1.1, r * 0.04)
+    c.strokeStyle = thirteenth ? YARD.window : YARD.mark
+    c.lineWidth = width
+    c.lineCap = thirteenth ? 'square' : 'round'
+    c.beginPath()
+    c.moveTo(cx + Math.sin(a) * inner, cy - Math.cos(a) * inner)
+    c.lineTo(cx + Math.sin(a) * outer, cy - Math.cos(a) * outer)
+    c.stroke()
+  }
+  c.strokeStyle = YARD.hand
+  c.lineWidth = Math.max(1.6, r * 0.07)
+  c.lineCap = 'round'
+  c.beginPath()
+  c.moveTo(cx, cy + r * 0.16)
+  c.lineTo(cx, cy - r * 0.72)
+  c.stroke()
+  blob(c, YARD.window, cx, cy, Math.max(1.6, r * 0.09))
+  blob(c, YARD.windowLit, cx, cy, Math.max(0.8, r * 0.04))
+}
+
+/**
+ * The Clockmaker's Yard (B-3), the level's own sky picture (120 x 64): the great clock on its stone
+ * pier, a timber crane with a wheel on its rope, a row of big wheels at rest and the workshop's one lit
+ * window, on the yard's snow. Painted once through the art store at YARD_SCALE, drawn at its logical size.
+ */
+export function paintThirteenthYard(w: number, h: number): HTMLCanvasElement {
+  return artCanvas(Math.round(w * YARD_SCALE), Math.round(h * YARD_SCALE), (c) => paintYard(c, w, h))
+}
+
+/** The yard's recipe: the whole picture from a blank canvas, in logical px. */
+function paintYard(c: Ctx, w: number, h: number): void {
+  c.setTransform(YARD_SCALE, 0, 0, YARD_SCALE, 0, 0)
+  const ground = h - 10
+  // The yard's snow: a low drift across the bottom, darker than the snow the player runs on.
+  const drift: readonly (readonly [number, number])[] = [[0, ground + 2], [10, ground], [26, ground + 1], [42, ground - 1], [60, ground + 1], [76, ground], [92, ground + 1], [108, ground], [w, ground + 2]]
+  poly(c, YARD.snow, ...drift, [w, h], [0, h])
+  c.strokeStyle = YARD.snowLit
+  c.lineWidth = 1
+  c.beginPath()
+  drift.forEach(([x, y], i) => (i === 0 ? c.moveTo(x, y) : c.lineTo(x, y)))
+  c.stroke()
+  // The workshop: a timber wall under a snow-laden roof, a chimney, and its one lit window.
+  rect(c, YARD.wall, 108, 18, 5, 12)
+  rect(c, YARD.snowCap, 107, 16, 7, 3)
+  rect(c, YARD.wall, 88, 34, 30, h - 34)
+  rect(c, YARD.wallLit, 88, 34, 3, h - 34)
+  poly(c, YARD.snowCap, [84, 36], [102, 24], [122, 36])
+  c.strokeStyle = YARD.snowCapLit
+  c.lineWidth = 1.2
+  c.beginPath()
+  c.moveTo(102, 24)
+  c.lineTo(86, 36)
+  c.stroke()
+  c.globalAlpha = 0.16
+  blob(c, YARD.window, 101, 47, 10, 8)
+  c.globalAlpha = 1
+  rect(c, YARD.window, 97, 43, 8, 8)
+  rect(c, YARD.windowLit, 99, 45, 4, 4)
+  rect(c, YARD.wall, 100, 43, 2, 8)
+  rect(c, YARD.wall, 97, 46, 8, 2)
+  // The crane: a timber mast and jib, a rope and the wheel hanging from it.
+  rect(c, YARD.wood, 42, 6, 3, h - 6)
+  rect(c, YARD.woodLit, 42, 6, 1, h - 6)
+  c.strokeStyle = YARD.wood
+  c.lineWidth = 2.4
+  c.beginPath()
+  c.moveTo(43.5, 7.5)
+  c.lineTo(70, 14.5)
+  c.stroke()
+  c.strokeStyle = YARD.snowCap
+  c.lineWidth = 1
+  c.beginPath()
+  c.moveTo(43.5, 6.2)
+  c.lineTo(70, 13.2)
+  c.stroke()
+  rect(c, YARD.snowCap, 69, 15, 1, 12)
+  yardWheel(c, 70, 30, 4)
+  // The row of big wheels at rest, standing on the yard's snow in front of the workshop.
+  yardWheel(c, 54, 46, 8)
+  yardWheel(c, 68, 47, 7)
+  yardWheel(c, 82, 45, 9)
+  // The great clock: its stone pier, a snow cap and the dial.
+  rect(c, YARD.wall, 10, 35, 20, h - 35)
+  rect(c, YARD.wallLit, 10, 35, 3, h - 35)
+  rect(c, YARD.snowCap, 8, 33, 24, 3)
+  rect(c, YARD.snowCapLit, 8, 33, 24, 1)
+  yardDial(c, 20, 20, 15)
+}

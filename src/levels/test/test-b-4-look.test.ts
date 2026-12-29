@@ -68,7 +68,7 @@ beforeAll(() => {
 })
 
 describe('B-4 drawing metadata: the lamps, the plank outline, the cables and the warning outline are this room\'s alone', () => {
-  it('reaches the draw meta, the map preview and the room list; no other level or room declares the lamps or the warning outline', () => {
+  it('reaches the draw meta, the map preview and the room list; no other level or room declares the lamps, and only B-3 the warning outline', () => {
     const meta = levelDrawMeta('test-b-4')
     expect(meta.holeLamps).toEqual(HOLE_LAMPS)
     expect(meta.sawWarningOutline).toBe(true)
@@ -77,7 +77,8 @@ describe('B-4 drawing metadata: the lamps, the plank outline, the cables and the
       if (level.id === 'test-b-4' || level.id === 'B-4') continue
       const m = levelDrawMeta(level.id)
       expect(m.holeLamps, `${level.id} declares no shoulder lamps`).toBeUndefined()
-      expect(m.sawWarningOutline, `${level.id} declares no warning outline`).toBeUndefined()
+      // B-3 wears the same blade warning outline as B-4; no other level or room declares it.
+      if (level.id !== 'test-b-3') expect(m.sawWarningOutline, `${level.id} declares no warning outline`).toBeUndefined()
     }
     const mapSource = levelMapSource('test-b-4')!
     expect(mapSource.state.holeLamps).toEqual(HOLE_LAMPS)

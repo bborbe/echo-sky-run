@@ -59,6 +59,8 @@ export function previewSource(level: LevelEntry): PreviewSource {
       returnPuff: level.returnPuff === true,
       glassCases: level.glassCases,
       doorRattle: level.doorRattle === true,
+      gateFlashOnPress: level.gateFlashOnPress === true,
+      echoSpeedLines: level.echoSpeedLines === true,
       signs: level.signs,
       roomPictures: level.roomPictures,
       holeLamps: level.holeLamps,
@@ -73,6 +75,8 @@ export interface PreviewDraw {
   readonly returnPuff?: boolean
   readonly glassCases?: readonly GlassCase[]
   readonly doorRattle?: boolean
+  readonly gateFlashOnPress?: boolean
+  readonly echoSpeedLines?: boolean
   /** The level's own sign boards (B-2), from its draw metadata. */
   readonly signs?: readonly LevelSign[]
   /** The plain look's pictures beyond the tiles (`roomPictures`). */
@@ -120,6 +124,8 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
     returnPuff: draw.returnPuff === true ? true : undefined,
     glassCases: draw.glassCases,
     doorRattle: draw.doorRattle === true ? true : undefined,
+    gateFlashOnPress: draw.gateFlashOnPress === true ? true : undefined,
+    echoSpeedLines: draw.echoSpeedLines === true ? true : undefined,
     frames: 0,
     usedBlocks: sim.usedBlocks,
     tick: 0,
@@ -190,6 +196,8 @@ export function worldStateOf(
     returnPuff: draw.returnPuff === true ? true : undefined,
     glassCases: draw.glassCases,
     doorRattle: draw.doorRattle === true ? true : undefined,
+    gateFlashOnPress: draw.gateFlashOnPress === true ? true : undefined,
+    echoSpeedLines: draw.echoSpeedLines === true ? true : undefined,
     frames: sim.frames,
     usedBlocks: sim.usedBlocks,
     tick: sim.frames,

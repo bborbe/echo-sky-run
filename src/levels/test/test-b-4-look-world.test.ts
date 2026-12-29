@@ -70,10 +70,10 @@ describe('B-4 wears the bonus world\'s look and its music', () => {
     expect((B2_META.artKit as ThirteenthHourKit).clockFace).toBeUndefined()
     expect((B2_META.artKit as ThirteenthHourKit).sounds).toBeUndefined()
     expect(roomSoundsOf(B2_META.artKit)).toEqual({})
-    // The pale cable edge is B-4's alone: every other level and test room keeps the dark outline.
+    // The pale cable edge is B-4's and B-3's (the same night look): every other level and test room keeps the dark outline.
     expect(LEVEL_META.cableEdge).toBe(true)
     for (const level of LEVEL_CATALOGUE) if (level.id !== 'B-4') expect(level.cableEdge, `${level.id} declares no pale cable edge`).toBeUndefined()
-    for (const room of TEST_ROOMS) if (room.id !== 'test-b-4') expect(room.cableEdge, `${room.id} declares no pale cable edge`).toBeUndefined()
+    for (const room of TEST_ROOMS) if (room.id !== 'test-b-4' && room.id !== 'test-b-3') expect(room.cableEdge, `${room.id} declares no pale cable edge`).toBeUndefined()
   })
 
   it('draws with the look\'s palette and sky: the navy night, the snow lip, the slate brass, no moon layer', () => {

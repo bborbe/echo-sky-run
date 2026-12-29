@@ -29,6 +29,7 @@ export const LEVEL_META = {
   name: 'THE THIRTEENTH HOUR',
   set: 'BONUS WORLD',
   role: ROOM_META.role,
+  echoes: ROOM_META.echoes,
   hero: LEVEL_B_4_HERO,
   sectionBounds: LEVEL_B_4_SECTION_BOUNDS,
   artKit: ROOM_META.artKit,

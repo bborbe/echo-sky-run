@@ -12,7 +12,7 @@ import type { ProfileRules } from '../toolkit/level.ts'
 /** The fields of a level's or test room's metadata that change how its sim runs. */
 export type RuleMeta = Pick<
   LevelMeta,
-  'id' | 'echoMomentum' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGateRefusesEcho' | 'pairedLatch' | 'gearHoleNoRoom' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
+  'id' | 'echoMomentum' | 'echoStillBelowPxF' | 'echoByRunKey' | 'gullGuards' | 'beetleWaitWide' | 'gateCues' | 'cargo' | 'warp' | 'oneEcho' | 'wells' | 'updrafts' | 'smoothPendulums' | 'plates' | 'echoLimit' | 'echoRooms' | 'wholeGhostPresses' | 'goggles' | 'wallSignOnGround' | 'shutGateRefusesEcho' | 'pairedLatch' | 'gearHoleNoRoom' | 'shutGatePush' | 'lampHint' | 'superFlagCol' | 'boss' | 'bossId' | 'windZones'
 >
 /** Every declared rule except the boss: the values a level can hand to any number of runs. */
 export function flagRules(meta: RuleMeta): ProfileRules {
@@ -22,6 +22,7 @@ export function flagRules(meta: RuleMeta): ProfileRules {
   return {
     // The world 2 momentum Echo.
     ...(meta.echoMomentum === true ? { momentumEcho: true } : {}),
+    ...(meta.echoStillBelowPxF !== undefined ? { echoStillBelowPxF: meta.echoStillBelowPxF } : {}),
     // The run key picks that Echo's speed.
     ...(meta.echoByRunKey === true ? { echoByRunKey: true } : {}),
     // The hovering Hook-Gull that hurts.
