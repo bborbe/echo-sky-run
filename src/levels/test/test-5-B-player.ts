@@ -95,11 +95,11 @@ export function startJoinedCorridor(grown = false): SimState {
   const origin = field.originOf(4)
   const x = origin + CM4_SLIT.x + CM4_SLIT.w - 12
   const y = CM4_LEDGE.y - 14
-  // The room 4 rules already apply on its corridor (its lamp, its supply and no warp): the last echo
-  // room is the one the corridor belongs to, while the respawn stays at room 3's flag until the room
-  // 4 flag is claimed.
-  const prior = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, origin - 1)
-  sim.echoRoom = Math.max(0, (sim.rules.echoRooms?.length ?? 1) - 1)
+  // The room 4 rules already apply on its corridor (its lamp, its supply and no warp): the game's own
+  // room lookup puts the corridor in room 4 from its first column, while the respawn stays at room 3's
+  // flag until the room 4 flag is claimed.
+  const prior = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, origin - TILE)
+  sim.echoRoom = echoRoomAtColumn(sim.rules.echoRooms ?? [], sim.checkpoints, x)
   sim.echoesLeft = roomStartSupply(sim.rules.echoRooms, sim.echoRoom)
   sim.lampGhosts = roomLamps(sim.rules.echoRooms, sim.echoRoom).map(() => 'home')
   sim.lampClears = sim.lampGhosts.map(() => true)

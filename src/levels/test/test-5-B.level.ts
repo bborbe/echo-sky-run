@@ -172,6 +172,7 @@ function roomRule(room: 1 | 2 | 3 | 4) {
     picture: room === 2 ? ('under' as const) : room === 3 ? ('carried' as const) : room === 4 ? ('duct' as const) : ('stands' as const),
     sign: { col: e.col + boardCol(room), row: boardRow(room) },
     won: [{ col: e.col, row: 0, cols: e.cols, rows: CM_JOINED_LAYOUT.rows }],
+    ...(room === 4 ? { startsAtCol: e.col } : {}),
     lamp: { col: e.col + spec.lamp.col, row: spec.lamp.row },
     ...(room === 2 ? { momentumEcho: true, echoByRunKey: true, echoRunSpeed: 3.0 } : {}),
     ...(room === 3 ? { warp: true } : {}),

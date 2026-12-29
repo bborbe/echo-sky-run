@@ -65,6 +65,13 @@ export interface Echo {
   /** Frames of life left. Reaching 0 removes the Echo. */
   life: number
   /**
+   * The box the Echo was pressed at, when a declared duct mouth pulled it into its slit (5-B room 4).
+   * The wind streaks read it for the first frames after the capture, from where the ghost really was;
+   * absent on a ghost that was not pulled (a miss keeps no streaks).
+   */
+  pullFromX?: number
+  pullFromY?: number
+  /**
    * The life it was placed with. The renderer reads it for the spawn flash window, so a 360 f Echo
    * flashes for its first frames rather than for the first 120 of them. Absent on a fixture that
    * predates the assist, and then `ECHO_LIFE_F` is assumed.
@@ -185,6 +192,21 @@ function mouthLineFree(box: Box, mouth: EchoMouthSpec, map: TileMap, solids: rea
 }
 
 /**
+ * True when an Echo's top-left (x, y) lies in a mouth's capture bounds: from the lever's right edge to
+ * `frontPx` in front of the wall face, and `reachY` above or below the slit's reach. One shared rule
+ * for the pull itself, the miss advice and the gold mouth box in the finished picture.
+ */
+export function echoMouthReach(x: number, y: number, mouth: EchoMouthSpec): boolean {
+  const face = mouth.slit.x + mouth.slit.w
+  return (
+    x >= mouth.minX &&
+    x <= face + mouth.frontPx &&
+    y >= mouth.slit.y - mouth.reachY &&
+    y <= mouth.slit.y + mouth.slit.h - ECHO_H + mouth.reachY
+  )
+}
+
+/**
  * The Echo box as it would be left, after any declared mouth pulls it into its slit. Uses the box of
  * the ghost as it would be left (`echoBoxAt(player)`): a ghost left within the mouth's reach and with a
  * free straight line to the slit is set at the slit's height and `inset` px inside the mouth.
@@ -194,8 +216,7 @@ export function echoMouthBox(box: Box, mouths: readonly EchoMouthSpec[] | undefi
   for (let i = 0; i < mouths.length; i++) {
     const m = mouths[i]!
     const face = m.slit.x + m.slit.w
-    if (box.x < m.minX || box.x > face + m.frontPx) continue
-    if (box.y < m.slit.y - m.reachY || box.y > m.slit.y + m.slit.h - ECHO_H + m.reachY) continue
+    if (!echoMouthReach(box.x, box.y, m)) continue
     if (!mouthLineFree(box, m, map, solids)) continue
     return {
       x: Math.min(box.x, face - m.inset),
@@ -361,7 +382,8 @@ export function echoPlacement(
   options: EchoPlacementOptions = {},
 ): EchoPlacement {
   // The mouth is asked once per press: the same pulled box decides the placement and is the box placed.
-  const box = echoMouthBox(echoBoxAt(player), options.echoMouths, map, options.solids)
+  const raw = echoBoxAt(player)
+  const box = echoMouthBox(raw, options.echoMouths, map, options.solids)
   const decision = decideEcho(field, player, map, options, box)
   if (!decision.placed) return decision
   const { lifeFrames = ECHO_LIFE_F, momentumVx = null, maxEchoes = Infinity } = options
@@ -371,6 +393,10 @@ export function echoPlacement(
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
+  if (box.x !== raw.x || box.y !== raw.y) {
+    echo.pullFromX = raw.x
+    echo.pullFromY = raw.y
+  }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)
   field.airCharges -= 1

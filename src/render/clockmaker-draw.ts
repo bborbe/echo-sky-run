@@ -15,8 +15,8 @@ import {
   CM2_TROLLEY_W,
   CM4_BLOW_H,
   CM4_BOTTOM_FILLER,
-  CM4_LEVER,
   CM4_MOUTH_ZONE,
+  CM4_PULL_STREAK_F,
   CM4_SLIT,
   CM4_TOP_FILLER,
   CM_BEAT_F,
@@ -118,7 +118,16 @@ export interface ClockmakerLook {
   /** Room 4's ghost lamp: home (pulse and arrow), carried or out. */
   readonly lampGhost?: 'home' | 'carried' | 'out'
   /** The live Echoes, for the wind streaks that reach for a ghost and the lever's shrinking ring. */
-  readonly echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly life?: number; readonly maxLife?: number }[]
+  readonly echoes: readonly {
+    readonly x: number
+    readonly y: number
+    readonly w: number
+    readonly h: number
+    readonly life?: number
+    readonly maxLife?: number
+    readonly pullFromX?: number
+    readonly pullFromY?: number
+  }[]
   /** True when C would work right now: the dashed mouth box turns gold and solid. */
   readonly gold: boolean
 }
@@ -221,6 +230,14 @@ function pixelText(ctx: Ctx, text: string, x: number, y: number, color: string):
   }
 }
 
+function pixelTextOutlined(ctx: Ctx, text: string, x: number, y: number, color: string): void {
+  pixelText(ctx, text, x - 1, y, INK)
+  pixelText(ctx, text, x + 1, y, INK)
+  pixelText(ctx, text, x, y - 1, INK)
+  pixelText(ctx, text, x, y + 1, INK)
+  pixelText(ctx, text, x, y, color)
+}
+
 const textW = (text: string): number => text.length * (GLYPH_W + GLYPH_GAP) - GLYPH_GAP
 
 /** The room 4 blow beat (1..3) while its 18 hurting frames run, else 0. */
@@ -254,15 +271,16 @@ function room4LampKind(v: ClockmakerDraw, lamp: number): 0 | 1 | 2 | 3 {
 }
 
 /** The shrinking ring on the red column: a frame whose height shrinks with the ghost's life left. */
-function drawHeldColumnRing(ctx: Ctx, box: Box, t: number): void {
+function drawHeldColumnRing(ctx: Ctx, x: number, w: number, t: number): void {
   if (t <= 0) return
   const m = 3
-  const cx = box.x + box.w / 2
-  const cy = box.y + box.h / 2
-  const halfW = box.w / 2 + m
-  const halfH = Math.max(2, (box.h / 2 + m) * t)
-  frame(ctx, INK, cx - halfW - 1, cy - halfH - 1, 2 * halfW + 2, 2 * halfH + 2, 1)
-  frame(ctx, GOLD_LIGHT, cx - halfW, cy - halfH, 2 * halfW, 2 * halfH, 2)
+  const cx = x + w / 2
+  const cy = CM_FLOOR_Y / 2
+  const halfW = w / 2 + m
+  const halfH = Math.max(2, (CM_FLOOR_Y / 2 + m) * t)
+  rect(ctx, INK, cx - halfW, cy - halfH, 2 * halfW, 2 * halfH, 0.18)
+  frame(ctx, INK, cx - halfW - 2, cy - halfH - 2, 2 * halfW + 4, 2 * halfH + 4, 2)
+  frame(ctx, GOLD, cx - halfW, cy - halfH, 2 * halfW, 2 * halfH, 2)
 }
 
 /** A closed gate at a room's barrier: the way past him stays shut until the key is stomped. */
@@ -315,40 +333,54 @@ function drawSweep(ctx: Ctx, b: Box, frames: number): void {
 
 /** The outline that stays where the stool, tray or parcel was, until the key goes in. */
 function drawOutline(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
-  const b = v.outline
-  if (b === null) return
-  rect(ctx, ECHO, b.x, b.y, b.w, b.h, 0.12)
+  let bx: number
+  let by: number
+  let bw: number
+  let bh: number
+  if (v.outline !== null) {
+    bx = v.outline.x
+    by = v.outline.y
+    bw = v.outline.w
+    bh = v.outline.h
+  } else if (v.room === 4 && !v.preview && !v.roomWon && look.lampGhost === 'carried') {
+    // The mouth's box is there whenever C works (the ghost is carried), also in the waves and after 420.
+    bx = v.originX + CM4_MOUTH_ZONE.x
+    by = CM4_MOUTH_ZONE.y
+    bw = CM4_MOUTH_ZONE.w
+    bh = CM4_MOUTH_ZONE.h
+  } else return
+  rect(ctx, ECHO, bx, by, bw, bh, 0.12)
   // A faint silhouette of the tool he showed, inside the dashed box.
   if (v.room === 1) {
     const top = CM_FLOOR_Y - CM1_STOOL_TOP
-    rect(ctx, ECHO, b.x + 4, top, 24, 5, 0.3)
-    rect(ctx, ECHO, b.x + 7, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
-    rect(ctx, ECHO, b.x + 21, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
+    rect(ctx, ECHO, bx + 4, top, 24, 5, 0.3)
+    rect(ctx, ECHO, bx + 7, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
+    rect(ctx, ECHO, bx + 21, top + 5, 4, CM_FLOOR_Y - top - 5, 0.3)
   } else if (v.room === 2) {
-    rect(ctx, ECHO, b.x, b.y, 32, 4, 0.35)
-    rect(ctx, ECHO, b.x + 10, b.y - 12, 12, 12, 0.3)
+    rect(ctx, ECHO, bx, by, 32, 4, 0.35)
+    rect(ctx, ECHO, bx + 10, by - 12, 12, 12, 0.3)
   } else if (v.room === 3) {
-    const px = b.x + b.w / 2 - 7
-    const py = b.y + b.h / 2 - 7
+    const px = bx + bw / 2 - 7
+    const py = by + bh / 2 - 7
     rect(ctx, ECHO, px, py, 14, 14, 0.3)
   }
   // Room 4's outline marks the real duct mouth (the pull's own reach): dashed cyan, or solid gold
   // with a small C while C would work. The solid frame and the letter tell it beside the colour.
   if (v.room === 4) {
     if (look.gold) {
-      frame(ctx, INK, b.x - 2, b.y - 2, b.w + 4, b.h + 4, 2)
-      frame(ctx, GOLD, b.x - 1, b.y - 1, b.w + 2, b.h + 2, 2)
-      pixelText(ctx, 'C', b.x + b.w - 10, b.y + 4, GOLD_LIGHT)
+      frame(ctx, INK, bx - 2, by - 2, bw + 4, bh + 4, 2)
+      frame(ctx, GOLD, bx - 1, by - 1, bw + 2, bh + 2, 2)
+      pixelTextOutlined(ctx, 'C', bx + bw - 10, by + 4, GOLD_LIGHT)
       return
     }
     ctx.save()
     ctx.setLineDash([4, 3])
     ctx.lineWidth = 3
     ctx.strokeStyle = INK
-    ctx.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2)
+    ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2)
     ctx.lineWidth = 2
     ctx.strokeStyle = ECHO_RIM
-    ctx.strokeRect(b.x - 0.5, b.y - 0.5, b.w + 1, b.h + 1)
+    ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1)
     ctx.restore()
     return
   }
@@ -356,23 +388,23 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
   ctx.setLineDash([4, 3])
   ctx.lineWidth = 3
   ctx.strokeStyle = INK
-  ctx.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2)
+  ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2)
   ctx.lineWidth = 2
   ctx.strokeStyle = ECHO_RIM
-  ctx.strokeRect(b.x - 0.5, b.y - 0.5, b.w + 1, b.h + 1)
+  ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1)
   ctx.restore()
 }
 
 /** Room 4's miss arrow: the word and an arrow saying which way the missed ghost needs to go. */
 function drawMissHint(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
   const hint = v.echoMissHint
-  if (hint === null || v.room !== 4) return
+  if (hint === null || v.room !== 4 || v.outline === null) return
   const text = hint === 'higher' ? 'HIGHER' : hint === 'lower' ? 'LOWER' : 'CLOSER'
-  const b = v.outline ?? CM4_LEVER
+  const b = v.outline
   const bob = look.reducedMotion ? 0 : Math.round(Math.sin(v.frames / 5))
   const cx = b.x + Math.round(b.w / 2)
   const ty = b.y - 24 - bob
-  pixelText(ctx, text, cx - Math.round(textW(text) / 2), ty, WARN_LIGHT)
+  pixelTextOutlined(ctx, text, cx - Math.round(textW(text) / 2), ty, WARN_LIGHT)
   const ax = cx - 4
   const ay = ty + 10
   if (hint === 'higher') {
@@ -522,11 +554,13 @@ function drawParcel(ctx: Ctx, b: Box): void {
 }
 
 /** The hammer on the player's side of him, clear of the golden gate: raised through the wind-up, down on the floor when the blow lands. */
-function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw): void {
+function drawHammer(ctx: Ctx, body: Box, v: ClockmakerDraw, reducedMotion = false): void {
   const pose = harePoseOf(v)
-  const x = body.x - HAMMER_DX - 13
-  if (pose === 'hammerUp') sprite(ctx, 'hammer-up', () => hareHammer(false), x + Math.round(Math.sin(v.cycleF * 1.4)), body.y - 24)
-  else if (pose === 'hammerDown') sprite(ctx, 'hammer-down', () => hareHammer(true), x, CM_FLOOR_Y - 41)
+  const x = body.x - HAMMER_DX - 13 + besideOf(v.room)
+  if (pose === 'hammerUp') {
+    const tremble = reducedMotion ? 0 : Math.round(Math.sin(v.cycleF * 1.4))
+    sprite(ctx, 'hammer-up', () => hareHammer(false), x + tremble, body.y - 24)
+  } else if (pose === 'hammerDown') sprite(ctx, 'hammer-down', () => hareHammer(true), x, CM_FLOOR_Y - 41)
   else if (pose !== 'hit' && pose !== 'beaten') sprite(ctx, 'hammer-down', () => hareHammer(true), x, CM_FLOOR_Y - 41)
 }
 
@@ -786,15 +820,15 @@ export function drawClockmaker(ctx: Ctx, v: ClockmakerDraw, crown = false, look:
   if (v.room === 4) {
     // Room 4: the Clockmaker stands behind the key, so the key with its ring and red arrow stays clear.
     drawFigure(ctx, v)
-    if (!v.preview && v.farewell === null) drawHammer(ctx, v.body, v)
+    if (!v.preview && v.farewell === null) drawHammer(ctx, v.body, v, look.reducedMotion)
     drawKeys()
   } else {
     drawKeys()
     drawFigure(ctx, v)
-    if (v.room === 1 && !v.preview && v.farewell === null) drawHammer(ctx, v.body, v)
+    if (v.room === 1 && !v.preview && v.farewell === null) drawHammer(ctx, v.body, v, look.reducedMotion)
   }
   // Room 4: while the ghost holds the lever its own time is a shrinking ring on the red column.
-  if (held && v.shutter !== null) drawHeldColumnRing(ctx, { x: v.shutter.box.x, y: 0, w: v.shutter.box.w, h: CM_FLOOR_Y }, lifeFrac)
+  if (held && v.shutter !== null) drawHeldColumnRing(ctx, v.shutter.box.x, v.shutter.box.w, lifeFrac)
   if (shake !== 0) ctx.restore()
 }
 
@@ -889,29 +923,31 @@ function drawRoom4LampPulse(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): 
   for (let row = 0; row < 4; row++) rect(ctx, LAMP_GLOW, cx - 3 + row, ay + 1 + row, 7 - 2 * row, 1)
 }
 
-/** Room 4's wind streaks reaching out of the mouth for a ghost near it, and visibly taking it. */
+/** Room 4's wind streaks: for a few frames after the mouth captures a ghost, from where it was pressed. */
 function drawRoom4WindPull(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
   if (v.room !== 4 || v.preview || v.roomWon) return
   const origin = v.ductOriginX ?? v.originX
   const face = origin + CM4_SLIT.x + CM4_SLIT.w
   for (let i = 0; i < look.echoes.length; i++) {
     const e = look.echoes[i]!
-    const ex = e.x - origin
-    if (e.y + e.h <= CM4_MOUTH_ZONE.y || e.y >= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h) continue
-    if (ex + e.w <= CM4_MOUTH_ZONE.x || ex >= CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w) continue
+    const fromX = e.pullFromX
+    const fromY = e.pullFromY
+    if (fromX === undefined || fromY === undefined) continue
+    const age = (e.maxLife ?? 240) - (e.life ?? 0)
+    if (age < 0 || age >= CM4_PULL_STREAK_F) continue
+    if (fromX <= face) continue
+    const fade = 1 - age / CM4_PULL_STREAK_F
     const shift = look.reducedMotion ? 0 : Math.floor(v.frames / 2) % 8
-    if (e.x > face) {
-      const len = Math.max(4, Math.round(e.x - face))
-      for (let k = 0; k < 3; k++) {
-        const y = Math.round(e.y) + k
-        rect(ctx, STREAK, face, y, len, 1)
-        rect(ctx, ECHO_RIM, face + ((len - shift + 16) % Math.max(1, len)), y, 4, 1)
-      }
-      for (let k = 0; k < 2; k++) {
-        const ax = Math.min(e.x - 3, face + 6 + k * 7)
-        rect(ctx, ECHO_RIM, ax, Math.round(e.y) + 1, 1, 3)
-        rect(ctx, ECHO_RIM, ax + 1, Math.round(e.y) + 2, 1, 1)
-      }
+    const len = Math.max(4, Math.round(fromX - face))
+    for (let k = 0; k < 3; k++) {
+      const y = Math.round(fromY) + k
+      rect(ctx, STREAK, face, y, len, 1, 0.45 + 0.55 * fade)
+      rect(ctx, ECHO_RIM, face + ((len - shift + 16) % Math.max(1, len)), y, 4, 1, 0.55 + 0.45 * fade)
+    }
+    for (let k = 0; k < 2; k++) {
+      const ax = Math.min(fromX - 3, face + 6 + k * 7)
+      rect(ctx, ECHO_RIM, ax, Math.round(fromY) + 1, 1, 3, 0.6 + 0.4 * fade)
+      rect(ctx, ECHO_RIM, ax + 1, Math.round(fromY) + 2, 1, 1, 0.6 + 0.4 * fade)
     }
   }
 }

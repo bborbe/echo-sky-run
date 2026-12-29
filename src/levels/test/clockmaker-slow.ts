@@ -43,6 +43,13 @@ export const WRONG_PLACES: Record<1 | 2 | 4, readonly (readonly [number, number]
   2: [[60, 150], [200, 100], [400, 100]],
   4: [[179, 112], [160, 93], [160, 136]],
 }
+// The working seed beside each of room 4's three wrong places: one pixel inside the duct mouth's
+// right, top and bottom edges (player coordinates, as WRONG_PLACES). Each is pulled into the slit.
+export const WORKING_SEEDS: Record<1 | 2 | 4, readonly (readonly [number, number])[]> = {
+  1: [],
+  2: [],
+  4: [[177, 112], [160, 94], [160, 135]],
+}
 
 /** The plan for a room acting 36 f (0.6 s) late after its first cue at or after the start phase. */
 export function latePlan(room: ClockmakerRoomId, phase: number): (sim: SimState, f: number) => SimInput | null {

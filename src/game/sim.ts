@@ -2844,6 +2844,30 @@ export function roomLampsOut(sim: SimState): boolean {
 }
 
 /**
+ * A room whose Echo rules begin before its flag (5-B room 4's corridor, `startsAtCol`) takes over as
+ * soon as Pip reaches that column, so walking in gives the room's own lamp, supply and no warp before
+ * the flag is claimed. The checkpoint and respawn stay at the previous room until the flag itself.
+ */
+function enterEchoRoomAtColumn(sim: SimState): void {
+  const rooms = sim.rules.echoRooms
+  if (rooms === undefined) return
+  let target = sim.echoRoom
+  while (target + 1 < rooms.length) {
+    const next = rooms[target + 1]!
+    if (next.startsAtCol === undefined || sim.player.x + PLAYER_W < next.startsAtCol * TILE) break
+    target += 1
+  }
+  if (target === sim.echoRoom) return
+  sim.field.echoes.length = 0
+  sim.echoRoom = target
+  sim.echoesLeft = roomStartSupply(rooms, target)
+  resetLampGhosts(sim)
+  sim.restartHold = 0
+  sim.echoLampFlashF = 0
+  sim.echoRelightF = -1
+}
+
+/**
  * Claim the next flag once Pip has reached it. A checkpoint claims the respawn point the first time he
  * passes its column and keeps it thereafter, one at a time in level order: passing a later flag without the
  * earlier one does not skip ahead.
@@ -3420,6 +3444,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   // A level that passes below a flag before it reaches it opts that one flag out (`claimsCheckpoint`).
   // Only the midpoint flag grants Super — the spec's rule, so the second half of the level is played
   // with the tier the first half earned, while an earlier respawn point stays a pure respawn.
+  enterEchoRoomAtColumn(sim)
   claimNextCheckpoint(sim)
 
   // The midpoint flag grants Super whenever Pip stands on its tile — not once, and not only while it

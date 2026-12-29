@@ -1762,45 +1762,48 @@ describe('the open key rattles while Pip is in it without having come down on it
   }
 })
 
-describe('room 4 in the joined 5-B: the lever outline reads the Echo as the room sees it', () => {
-  const lever = (origin: number): { x: number; y: number; w: number; h: number } => ({ x: origin + 96, y: 124, w: 16, h: 13 })
+describe('room 4 in the joined 5-B: the mouth outline reads the Echo as the room sees it', () => {
+  const mouth = (origin: number): { x: number; y: number; w: number; h: number } => ({ x: origin + 112, y: 108, w: 56, h: 41 })
   it('passes vx and prevX on (room coordinates): a resting Echo beside the mouth is a miss, a moving one is not', () => {
     const sim = startJoinedRoom(4, false)
     const origin = joinedField(sim).originOf(4)
-    // A resting Echo beside the duct mouth, right of the wall face and out of the wind: the lever is outlined.
+    // A resting Echo beside the duct mouth, right of the wall face and out of the wind: the mouth is outlined
+    // and the miss advice shows.
     const echo: { x: number; y: number; w: number; h: number; life: number; prevX: number; prevY: number; vx?: number } = {
-      x: origin + 148,
+      x: origin + 169,
       y: 140,
       w: 32,
       h: 4,
       life: 200,
-      prevX: origin + 148,
+      prevX: origin + 169,
       prevY: 140,
     }
     sim.field.echoes.push(echo as never)
     stepSim(sim, key(0))
-    expect(sim.boss!.status().clockmaker?.outline, 'resting beside the mouth: the lever').toEqual(lever(origin))
+    expect(sim.boss!.status().clockmaker?.outline, 'resting beside the mouth: the mouth').toEqual(mouth(origin))
+    expect(sim.boss!.status().clockmaker?.echoMissHint, 'resting beside the mouth: advice').not.toBeNull()
     // In the duct wind (its left end sticks into cols 1..8, inside the slit rows): the wind blows it left this
     // step (a laid Echo has no vx, so the wind moves it by position), so prevX differs from x in room
-    // coordinates and it is no miss — never the lever outline while it is still flying in.
+    // coordinates and it is no miss — no advice while it is still flying in.
     echo.x = origin + 128
     echo.y = 126
     echo.prevX = origin + 128
     echo.vx = undefined
     stepSim(sim, key(0))
     expect(echo.prevX, 'the wind moved it this step').not.toBe(echo.x)
-    expect(sim.boss!.status().clockmaker?.outline, 'blown in: no lever outline').not.toEqual(lever(origin))
+    expect(sim.boss!.status().clockmaker?.echoMissHint, 'blown in: no advice').toBeNull()
     // Back beside the mouth with its own momentum (vx): no miss either.
-    echo.x = origin + 148
+    echo.x = origin + 169
     echo.y = 140
-    echo.prevX = origin + 148
+    echo.prevX = origin + 169
     echo.vx = 2.25
     stepSim(sim, key(0))
-    expect(sim.boss!.status().clockmaker?.outline, 'flying in: no lever outline').not.toEqual(lever(origin))
-    // Resting again with no momentum: the miss is back.
-    echo.prevX = origin + 148
+    expect(sim.boss!.status().clockmaker?.echoMissHint, 'flying in: no advice').toBeNull()
+    // Resting again with no momentum: the miss is back, and the outline is still the mouth.
+    echo.prevX = origin + 169
     echo.vx = undefined
     stepSim(sim, key(0))
-    expect(sim.boss!.status().clockmaker?.outline, 'resting again: the lever').toEqual(lever(origin))
+    expect(sim.boss!.status().clockmaker?.outline, 'resting again: the mouth').toEqual(mouth(origin))
+    expect(sim.boss!.status().clockmaker?.echoMissHint, 'resting again: advice').not.toBeNull()
   })
 })

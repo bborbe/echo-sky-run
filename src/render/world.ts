@@ -6,7 +6,7 @@
 // It owns no canvas of its own: every method draws into the context and camera it is handed, so the
 // live renderer and the preview cache share one painter and one set of baked art.
 
-import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, type Echo } from '../echo/echo.ts'
+import { ECHO_BLINK_F, ECHO_H, ECHO_LIFE_F, ECHO_W, echoMouthReach, type Echo, type EchoMouthSpec } from '../echo/echo.ts'
 import type { GlowWell } from '../game/glow-well.ts'
 import { type LaunchStrip,
   PENDULUM,
@@ -55,7 +55,6 @@ import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTrave
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
-import { CM4_MOUTH_ZONE } from '../boss/clockmaker.ts'
 import { drawClockmaker, drawClockmakerFloor, type ClockmakerLook } from './clockmaker-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
@@ -402,6 +401,8 @@ export interface WorldState {
   readonly ox?: OxView
   /** The Clockmaker's joined fight in plain shapes: figure, dial, key, tool, warnings and outline. Absent on every other room. */
   readonly clockmaker?: ClockmakerDraw
+  /** The level's duct mouths (`SimRules.echoMouths`): the gold mouth box reads the same reach rule. */
+  readonly echoMouths?: readonly EchoMouthSpec[]
   /** The frame a boss's pendulum swings on (the Clockmaker's room 3 clock); absent is the level clock. */
   readonly pendulumFrame?: number
   /** The level's moving cargo, as the sim holds it. */
@@ -2867,15 +2868,11 @@ export class WorldPainter {
       this.clockLook.lampGhost = state.lampGhost
       this.clockLook.echoes = state.echoes
       let gold = false
-      if (cm.room === 4 && !cm.preview && !cm.roomWon && state.lampGhost === 'carried' && state.echoes.length === 0 && !state.player.grounded) {
-        const origin = cm.ductOriginX ?? 0
+      const mouth = state.echoMouths?.[0]
+      if (mouth !== undefined && cm.room === 4 && !cm.preview && !cm.roomWon && state.lampGhost === 'carried' && state.echoes.length === 0 && !state.player.grounded) {
         const bx = state.player.x - (ECHO_W - PLAYER_W) / 2
         const by = state.player.y + state.player.h
-        gold =
-          bx >= origin + CM4_MOUTH_ZONE.x &&
-          bx <= origin + CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w &&
-          by >= CM4_MOUTH_ZONE.y &&
-          by <= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
+        gold = echoMouthReach(bx, by, mouth)
       }
       this.clockLook.gold = gold
       drawClockmaker(ctx, cm, this.crown !== null && this.crown !== undefined, this.clockLook as ClockmakerLook)

@@ -393,6 +393,8 @@ export const CM4_MOUTH_REACH_Y = 16
 export const CM4_MOUTH_FRONT = 24
 /** How far inside the mouth the pulled ghost is set, px (10 px of its 32 px box is inside the slit). */
 export const CM4_MOUTH_INSET = 10
+/** Frames the wind streaks show after the mouth captures a ghost, from where it was pressed. */
+export const CM4_PULL_STREAK_F = 24
 
 /**
  * A shut shutter never holds Pip inside its column: a Pip inside the red column when it shuts (the
@@ -556,11 +558,19 @@ export function cm4EchoHoldsLever(
   return false
 }
 
+/** How far around the mouth's capture bounds a missed ghost still gets advice, px. */
+export const CM4_MISS_BAND = 24
+
 /**
- * The duct mouth zone beside the slit, where an Echo that has missed hangs: from the lever's right edge to
- * 32 px past the wall face (the mouth), 12 px above and below the slit rows.
+ * The band around the duct mouth where an Echo that has missed gets advice: the capture bounds
+ * (`CM4_MOUTH_ZONE`) grown by `CM4_MISS_BAND` on every side.
  */
-export const CM4_MISS_ZONE: Box = CM4_MOUTH_ZONE
+export const CM4_MISS_ZONE: Box = {
+  x: CM4_MOUTH_ZONE.x - CM4_MISS_BAND,
+  y: CM4_MOUTH_ZONE.y - CM4_MISS_BAND,
+  w: CM4_MOUTH_ZONE.w + 2 * CM4_MISS_BAND,
+  h: CM4_MOUTH_ZONE.h + 2 * CM4_MISS_BAND,
+}
 
 /**
  * True when a living Echo hangs beside the duct mouth and has missed: it is not on the lever, it is not
@@ -573,10 +583,16 @@ export function cm4EchoMisses(echoes: readonly CmEchoLike[]): boolean {
 }
 
 /**
- * What a missed Echo beside the duct mouth needs to move: 'higher' when it lies below the slit, 'lower'
- * when it lies above it, 'closer' when its height already fits but it is too far from the mouth.
+ * What a missed Echo beside the duct mouth needs to move, read from the ghost's top-left against the
+ * mouth's capture bounds and the nearest edge of them: 'higher' below the capture bounds, 'lower' above
+ * them, 'closer' when the horizontal edge is the nearest one. The advice covers a band
+ * `CM4_MISS_BAND` px around the capture bounds, so a ghost just outside the pull still hears it.
  */
 export function cm4EchoMissHint(echoes: readonly CmEchoLike[]): 'higher' | 'lower' | 'closer' | null {
+  const left = CM4_MOUTH_ZONE.x
+  const right = CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w
+  const top = CM4_MOUTH_ZONE.y
+  const bottom = CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
   for (let i = 0; i < echoes.length; i++) {
     const e = echoes[i]!
     if (e.life !== undefined && e.life <= 1) continue
@@ -584,12 +600,12 @@ export function cm4EchoMissHint(echoes: readonly CmEchoLike[]): 'higher' | 'lowe
     if (e.prevX !== undefined && e.prevX !== e.x) continue
     // On the lever is the lever's own job, never a miss.
     if (e.x + e.w > CM4_LEVER.x && e.x < CM4_LEVER.x + CM4_LEVER.w && e.y + e.h > CM4_LEVER.y && e.y < CM4_LEVER.y + CM4_LEVER.h) continue
-    // Beside the mouth: its box overlaps the mouth zone right of the lever.
-    if (e.x + e.w > CM4_MISS_ZONE.x && e.x < CM4_MISS_ZONE.x + CM4_MISS_ZONE.w && e.y + e.h > CM4_MISS_ZONE.y && e.y < CM4_MISS_ZONE.y + CM4_MISS_ZONE.h) {
-      if (e.y < CM4_SLIT.y) return 'lower'
-      if (e.y > CM4_SLIT.y + CM4_SLIT.h - 4) return 'higher'
-      return 'closer'
-    }
+    if (e.x < left - CM4_MISS_BAND || e.x > right + CM4_MISS_BAND || e.y < top - CM4_MISS_BAND || e.y > bottom + CM4_MISS_BAND) continue
+    const dx = e.x < left ? left - e.x : e.x > right ? e.x - right : 0
+    const dy = e.y < top ? top - e.y : e.y > bottom ? e.y - bottom : 0
+    if (dx === 0 && dy === 0) continue
+    if (dy > 0 && (dx === 0 || dy <= dx)) return e.y < top ? 'lower' : 'higher'
+    return 'closer'
   }
   return null
 }
@@ -803,10 +819,9 @@ export function clockmakerTells(room: ClockmakerRoomId, cycleF: number, pipX = 0
 export function clockmakerOutline(s: ClockmakerState): CmMark | null {
   if (s.roomWon) return null
   if (s.room === 4) {
-    // An Echo that misses the lever: the dashed outline marks the lever, where it belongs; otherwise the
-    // bird's show, or the entry hint before the first blow, marks the slit's mouth.
-    if (s.echoMiss) return { kind: 'outline', box: CM4_LEVER, beat: 0 }
-    return s.outlineShown || s.entryHint ? { kind: 'outline', box: CM_ROOM4.mark, beat: 0 } : null
+    // The outline always marks the duct mouth, also when an Echo has missed: the advice says which way
+    // to move it, and the box stays where C works.
+    return s.echoMiss || s.outlineShown || s.entryHint ? { kind: 'outline', box: CM_ROOM4.mark, beat: 0 } : null
   }
   if (!s.outlineShown) return null
   if (s.room === 1) return { kind: 'outline', box: CM_ROOM1.mark, beat: 0 }

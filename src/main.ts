@@ -3198,6 +3198,7 @@ function frame(now: number): void {
     echoLimit:
       sim.rules.echoLimit !== undefined ? sim.rules.echoLimit : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom),
     echoRooms: sim.rules.echoRooms,
+    echoMouths: sim.rules.echoMouths,
     signs: drawMeta.signs,
     echoFlashF: sim.echoLampFlashF,
     echoRelightF: sim.echoRelightF,
