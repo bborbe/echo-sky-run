@@ -73,6 +73,8 @@ export const LEVEL_META = {
   id: 'test-b-3',
   name: "B-3 THE CLOCKMAKER'S YARD",
   role: 'develop',
+  // The bonus world's Echo combination (SC1, the plan page's pair): the Echo Goggles and the momentum Echo.
+  echoes: ['goggles', 'momentum'],
   // The Echo Goggles: two Echoes at once, 6 s each.
   goggles: { maxEchoes: 2, lifeF: 360 },
   // World 2's momentum Echo, and NOT echoByRunKey: the Echo keeps Pip's own speed (no SHIFT anywhere).

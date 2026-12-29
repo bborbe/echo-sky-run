@@ -119,6 +119,8 @@ export const LEVEL_META = {
   // the sleeping town behind the play layer.
   artKit: ART_KIT,
   music: 'thirteenth-hour',
+  // The bonus world's Echo combination (SC1, the plan page's pair): two ghost lamps and the conveyor.
+  echoes: ['two-lamps', 'conveyor'],
   echoRooms: ECHO_ROOMS,
   plates: PLATES,
   looks: LOOKS,

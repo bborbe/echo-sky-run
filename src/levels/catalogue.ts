@@ -299,6 +299,12 @@ export interface LevelMeta {
    */
   readonly combines?: readonly EchoUse[]
   /**
+   * The bonus world's Echo combination (SC1): the Echo properties the level is built on, named as the
+   * bonus plan page lists them (`two-lamps`, `goggles`, `conveyor`, `water`, `momentum`, `warp`,
+   * `saw`). Read by the bonus combination test; the sim never reads it.
+   */
+  readonly echoes?: readonly string[]
+  /**
    * A level in the catalogue that the tile view does not offer — an unfinished world's levels that can
    * still be opened by link (`?level=4-1`) for testing. Absent (the default) lists the level as usual.
    */

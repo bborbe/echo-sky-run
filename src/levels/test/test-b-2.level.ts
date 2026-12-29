@@ -103,6 +103,8 @@ export const LEVEL_META = {
   // the sleeping town and the sleeping fountain behind the play layer.
   artKit: ART_KIT,
   music: 'thirteenth-hour',
+  // The bonus world's Echo combination (SC1, the plan page's pair): the Echo Goggles and the water.
+  echoes: ['goggles', 'water'],
   // The Echo Goggles: two Echoes at once, 6 s each, a third replaces the oldest (the puzzle of steps 4
   // and 6 is the order of leaving them).
   goggles: { maxEchoes: 2, lifeF: 360 },

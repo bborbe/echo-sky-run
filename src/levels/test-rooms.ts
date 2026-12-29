@@ -146,6 +146,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly hintGoneAtEnemy?: EnemyKind
   /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
   readonly looks?: readonly CameraLook[]
+  /** The room's Echo combination (SC1): the Echo properties it is built on, as `LevelMeta.echoes`; descriptive only. */
+  readonly echoes?: readonly string[]
 }
 
 export interface TestRoomModule {
