@@ -77,18 +77,31 @@ describe('B-2 loads', () => {
 // ---------------------------------------------------------------------------------------------------
 // 2. Signs
 // ---------------------------------------------------------------------------------------------------
-describe('B-2 signs: the high jump (step 5) and the fall over the pit (step 7)', () => {
-  it('two boards stand two tiles before flags 117 and 178, each on a free tile with floor below, no key', () => {
+describe('B-2 signs: the high jump (step 5), the ghost over the stone (step 6) and the fall over the pit (step 7)', () => {
+  it('three boards stand two tiles before flags 117 and 178 and at step 6 col 150, each on a free tile with floor below, no key', () => {
     expect(SIGNS.map((s) => s.sign)).toEqual([
       { col: 115, row: 13 },
+      { col: 150, row: 13 },
       { col: 176, row: 13 },
     ])
     for (const s of SIGNS) {
       expect(tileAt(map, s.sign.col, s.sign.row), `sign tile ${s.sign.col},${s.sign.row}`).toBe('.')
       expect(tileAt(map, s.sign.col, s.sign.row + 1), `floor under ${s.sign.col}`).toBe('#')
     }
-    expect(SIGNS.map((s) => s.picture)).toEqual(['leaps', 'falls'])
-    expect(SIGNS.map((s) => s.key)).toEqual([undefined, undefined])
+    expect(SIGNS.map((s) => s.picture)).toEqual(['leaps', 'overstone', 'falls'])
+    expect(SIGNS.map((s) => s.key)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('step 6\'s board stands between flag 147 and the stream at 153, clear of the flag and of gate 143', () => {
+    const cell = 150 * TILE + TILE / 2
+    const left = cell - 22
+    const right = cell + 22
+    expect(left, 'clear of gate 143').toBeGreaterThan((143 + 1) * TILE)
+    expect(left, 'clear of flag 147').toBeGreaterThan((147 + 1) * TILE)
+    expect(right, 'the board ends before the stream at 153').toBeLessThan(153 * TILE)
+    expect(tileAt(map, 150, 14), 'floor under the post').toBe('#')
+    expect(tileAt(map, 150, 13), 'open air at the board').toBe('.')
+    expect(tileAt(map, 151, 13), 'open air at the board').toBe('.')
   })
 
   it('reaches the draw meta, the map and the preview; no live level declares a sign', () => {
@@ -185,8 +198,42 @@ describe('B-2 signs: the high jump (step 5) and the fall over the pit (step 7)',
     const dots = falls.rects.filter((q) => q.style === INK.white && q.w === 1 && q.h === 1 && q.x >= fx && q.x < fx + 36 && q.y >= fy && q.y < fy + 20)
     expect(dots.length, 'the dotted line over the edge and up to the far bank').toBe(14)
 
-    // The three pictures are different drawings: the falls board is not the leap board, the stream's
-    // drifts board or the crates board, and the leap board is not drifts either.
+    // The overstone board (step 6): no keycap, the stream across the bottom, the first ghost platform
+    // on it at the left end, faint ghost platforms along the way, the stone in the water, the last
+    // ghost platform beyond it, one white arrow to the right above it.
+    const over = paintSign(150)
+    const overBoard = boardAt(over, 150)
+    expect(overBoard, 'the overstone sign board is drawn').toBeDefined()
+    expect(over.rects.some((q) => q.style === '#FFFFFF' && q.w > 1 && q.h > 1), 'no keycap on the overstone sign').toBe(false)
+    expect(over.draws.filter((d) => inCap(d, overBoard!)).length, 'no keycap glyphs on the overstone sign').toBe(0)
+    const ox = overBoard!.x + 4
+    const oy = top + 4
+    expect(has(over, INK.echoDeep, ox, oy + 9, 36, 5), 'the stream across the bottom').toBe(true)
+    expect(has(over, INK.echoRim, ox, oy + 9, 36, 1), 'the water surface').toBe(true)
+    expect(has(over, INK.earthLight, ox, oy + 14, 36, 6), 'the stream bed').toBe(true)
+    expect(has(over, INK.echoEdge, ox + 2, oy + 8, 10, 3), 'the first ghost platform at the left end').toBe(true)
+    expect(has(over, INK.echo, ox + 3, oy + 8, 8, 2), 'the first ghost platform body').toBe(true)
+    expect(has(over, INK.echoRim, ox + 3, oy + 8, 8, 1), 'the first ghost platform rim').toBe(true)
+    for (const [x, w] of [[13, 3], [16, 1], [23, 3], [25, 1]] as const) {
+      expect(has(over, INK.echoRim, ox + x, oy + 7, w, 1), `a faint ghost platform at ${x}`).toBe(true)
+    }
+    expect(has(over, INK.outline, ox + 17, oy + 3, 6, 10), 'the stone outline').toBe(true)
+    expect(has(over, INK.earth, ox + 18, oy + 4, 4, 8), 'the stone body').toBe(true)
+    expect(has(over, INK.earthLight, ox + 18, oy + 4, 4, 2), 'the stone top light').toBe(true)
+    expect(has(over, INK.earthPale, ox + 18, oy + 4, 2, 1), 'the stone highlight').toBe(true)
+    expect(has(over, INK.echoEdge, ox + 26, oy + 8, 9, 3), 'the last ghost platform beyond the stone').toBe(true)
+    expect(has(over, INK.echo, ox + 27, oy + 8, 7, 2), 'the last ghost platform body').toBe(true)
+    expect(has(over, INK.echoRim, ox + 27, oy + 8, 7, 1), 'the last ghost platform rim').toBe(true)
+    expect(has(over, INK.white, ox + 24, oy + 2, 7, 1), 'the white arrow shaft').toBe(true)
+    expect(has(over, INK.white, ox + 31, oy + 1, 1, 1), 'the arrow head top').toBe(true)
+    expect(has(over, INK.white, ox + 32, oy + 2, 1, 1), 'the arrow head point').toBe(true)
+    expect(has(over, INK.white, ox + 31, oy + 3, 1, 1), 'the arrow head bottom').toBe(true)
+    // No mini Pip on this board: the ghost platforms and the stone tell it.
+    expect(has(over, INK.fur, ox + 5, oy + 3, 4, 4), 'no Pip on the overstone board').toBe(false)
+
+    // The pictures are different drawings: the falls board is not the leap board, the stream's
+    // drifts board or the crates board, and the leap board is not drifts either; the overstone board
+    // is none of them.
     const shape = (p: { rects: Rect[] }, b: Rect): string =>
       p.rects
         .filter((q) => q.y >= b.y + 8 && q.y < b.y + 28 && q.x >= b.x && q.x < b.x + b.w)
@@ -200,6 +247,11 @@ describe('B-2 signs: the high jump (step 5) and the fall over the pit (step 7)',
     expect(shape(falls, fallsBoard!)).not.toBe(shape(drifts, boardAt(drifts, 176)!))
     expect(shape(falls, fallsBoard!)).not.toBe(shape(crates, boardAt(crates, 176)!))
     expect(shape(leap, leapBoard!)).not.toBe(shape(drifts, boardAt(drifts, 176)!))
+    expect(shape(over, overBoard!).length).toBeGreaterThan(100)
+    expect(shape(over, overBoard!)).not.toBe(shape(leap, leapBoard!))
+    expect(shape(over, overBoard!)).not.toBe(shape(falls, fallsBoard!))
+    expect(shape(over, overBoard!)).not.toBe(shape(drifts, boardAt(drifts, 176)!))
+    expect(shape(over, overBoard!)).not.toBe(shape(crates, boardAt(crates, 176)!))
   })
 })
 
@@ -606,6 +658,7 @@ describe('B-2 gates: no pass by body, jump or around; no shut-in behind any gate
         frames++
       }
       expect(s.field.echoes.length, `${name}: the Echo expired`).toBe(0)
+      expect(s.deaths, `${name}: nobody died while the Echo ran out`).toBe(0)
       // He drops to his floor (or the water, under gear 134) from the vanished Echo that stood under his
       // feet at the cast: a few frames settle him, then his body is clear of the gear.
       for (let i = 0; i < 30; i++) stepSim(s, IDLE)
@@ -629,6 +682,117 @@ describe('B-2 gates: no pass by body, jump or around; no shut-in behind any gate
       }
       expect(left.deaths, `${name}: no death on the way back`).toBe(0)
       expect(minX, `${name}: he walks back to the step's flag ${prevFlag}`).toBeLessThanOrEqual(prevFlag * TILE)
+    }
+  })
+
+  it('no shut-in after a replaced or an eaten Echo: the gate shuts with the Echo gone and the way back is open', () => {
+    // Replaced: three casts on the goggles' two-Echo budget (the third evicts the oldest): the first
+    // holds gate 76 from gear 61; the second and third are placed away from the gear, and the third
+    // evicts the first, so the gate shuts. Eaten: an Echo cast low over gear 157 (gate 172) holds it
+    // until the Dream-Eater on the deck closes its ring and eats it (the Echo was gone in 29 frames,
+    // not at its 360-frame expiry). From each state, small Pip: nobody died; holding right never
+    // crosses the gate and the gate stays shut; holding left reaches the step's flag.
+    const check = (name: string, s: any, gate: number, prevFlag: number): void => {
+      for (let i = 0; i < 30; i++) stepSim(s, IDLE)
+      expect(s.deaths, `${name}: nobody died`).toBe(0)
+      expect(bodyPresses(s, gate), `${name}: his body is clear of the gear`).toBe(false)
+      expect(doorAt(s, gate).open, `${name}: the gate shut with the Echo gone`).toBe(false)
+      const right = cloneSim(s) as any
+      let maxX = right.player.x
+      for (let i = 0; i < 300 && right.deaths === 0; i++) {
+        stepSim(right, { ...IDLE, right: true, sprint: true })
+        maxX = Math.max(maxX, right.player.x)
+      }
+      expect(maxX + PLAYER_W, `${name}: the gate blocks the way forward`).toBeLessThanOrEqual(gate * TILE)
+      expect(doorAt(right, gate).open, `${name}: the gate stays shut`).toBe(false)
+      const left = cloneSim(s) as any
+      let minX = left.player.x
+      for (let i = 0; i < 400 && left.deaths === 0; i++) {
+        stepSim(left, { ...IDLE, left: true })
+        minX = Math.min(minX, left.player.x)
+      }
+      expect(left.deaths, `${name}: no death on the way back`).toBe(0)
+      expect(minX, `${name}: he walks back to the step's flag ${prevFlag}`).toBeLessThanOrEqual(prevFlag * TILE)
+    }
+    // Replaced (gear 61 -> gate 76): the first Echo on the gear, then two casts away from it.
+    {
+      const s = mk(61, false) as any
+      s.enemies.enemies = []
+      s.player.x = 61 * TILE + 2
+      s.player.y = 224 - s.player.h
+      s.player.vx = 0
+      s.player.grounded = true
+      s.player.meter = 0
+      for (let i = 0; i < 8; i++) stepSim(s, IDLE)
+      const hopCast = (): void => {
+        for (let i = 0; i < 5; i++) stepSim(s, { ...IDLE, jump: i < 1, jumpPressed: i === 0 })
+        stepSim(s, { ...IDLE, jump: false, echoPressed: true })
+      }
+      const settleLeft = (x: number): void => {
+        for (let i = 0; i < 200 && !(s.player.grounded && s.field.airCharges > 0 && s.player.x <= x); i++) stepSim(s, { ...IDLE, left: true })
+      }
+      hopCast()
+      expect(doorAt(s, 76).open, 'replaced: the first Echo holds gate 76').toBe(true)
+      settleLeft(59 * TILE)
+      hopCast()
+      expect(s.field.echoes.length, 'replaced: two Echoes live after the second cast').toBe(2)
+      expect(doorAt(s, 76).open, 'replaced: gate 76 still open while the first Echo lives').toBe(true)
+      settleLeft(56.5 * TILE)
+      hopCast()
+      expect(s.field.echoes.length, 'replaced: the third cast evicted the oldest (two live)').toBe(2)
+      expect(doorAt(s, 76).open, 'replaced: gate 76 shuts when the oldest Echo is evicted').toBe(false)
+      check('replaced Echo', s, 76, 56)
+    }
+    // Eaten (gear 157 -> gate 172): the Echo cast low over the gear is eaten by the Dream-Eater.
+    {
+      const s = mk(147, false) as any
+      s.player.x = 157 * TILE + 2
+      s.player.y = 192 - s.player.h
+      s.player.vx = 0
+      s.player.grounded = true
+      s.player.meter = 0
+      for (let i = 0; i < 8; i++) stepSim(s, IDLE)
+      for (let i = 0; i < 4; i++) stepSim(s, { ...IDLE, jump: i < 1, jumpPressed: i === 0 })
+      stepSim(s, { ...IDLE, jump: false, echoPressed: true })
+      expect(s.echoPlacedThisStep, 'eaten: the cast placed an Echo').toBe(true)
+      expect(doorAt(s, 172).open, 'eaten: the Echo holds gate 172').toBe(true)
+      let f = 0
+      for (; f < 400 && s.field.echoes.length > 0; f++) stepSim(s, { ...IDLE, left: f < 20 })
+      expect(s.field.echoes.length, 'eaten: the Echo is gone').toBe(0)
+      expect(f, `eaten: the Echo was eaten, not expired (${f} frames)`).toBeLessThan(200)
+      expect(s.deaths, 'eaten: nobody died').toBe(0)
+      expect(doorAt(s, 172).open, 'eaten: gate 172 shuts when the Echo is eaten').toBe(false)
+      // He walks left off the deck, into the stream and ashore on the bank (142-152), clear of the
+      // eater on the deck; then the same checks from there.
+      for (let i = 0; i < 400 && !(s.player.grounded && s.player.x + PLAYER_W <= 153 * TILE); i++) stepSim(s, { ...IDLE, left: true })
+      expect(s.player.x + PLAYER_W, 'eaten: ashore on the bank left of the stream').toBeLessThanOrEqual(153 * TILE)
+      check('eaten Echo', s, 172, 147)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5b. Step 6's sign board: whole in 960x540 and 640x480 when Pip stands at the flag
+// ---------------------------------------------------------------------------------------------------
+describe('B-2 step 6 sign: the overstone board is whole in the picture at the flag', () => {
+  it('standing at flag 147, the board at col 150 is whole in 960x540 (16:9) and 640x480 (4:3), small and Super', () => {
+    setSH(35)
+    for (const big of [false, true]) {
+      const q = new Pilot(mk(147, big), big)
+      q.pause = 0
+      for (let i = 0; i < 90; i++) q.step()
+      const cell = 150 * TILE + TILE / 2
+      const left = cell - 22
+      const right = cell + 22
+      const top = 14 * TILE - 6 - 28
+      const bottom = top + 28 + 6
+      for (const cam of q.cams) {
+        const name = cam.width === 299 ? '4:3' : '16:9'
+        expect(cam.x, `${name} ${big ? 'Super' : 'small'}: board left in view`).toBeLessThanOrEqual(left)
+        expect(cam.x + cam.width, `${name} ${big ? 'Super' : 'small'}: board right in view`).toBeGreaterThanOrEqual(right)
+        expect(cam.y, `${name} ${big ? 'Super' : 'small'}: board top in view`).toBeLessThanOrEqual(top)
+        expect(cam.y + VIEW_H, `${name} ${big ? 'Super' : 'small'}: board post in view`).toBeGreaterThanOrEqual(bottom)
+      }
     }
   })
 })

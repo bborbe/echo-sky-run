@@ -3183,6 +3183,40 @@ export class WorldPainter {
   }
 
   /**
+   * B-2 step 6's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): the
+   * stream across the bottom; on its surface the first blue ghost platform at the left end, faint
+   * ghost platforms along the way, a stone standing in the water, the last ghost platform beyond the
+   * stone, and one white arrow to the right above it. No key, no words: start here, the ghost drifts
+   * over the stone.
+   */
+  private drawOverstonePicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream across the bottom, its bright surface and its bed.
+    rect('echoDeep', 0, 9, 36, 5)
+    rect('echoRim', 0, 9, 36, 1)
+    rect('earthLight', 0, 14, 36, 6)
+    // The first ghost platform on the water at the left end.
+    this.drawMiniPlatform(ctx, x + 2, y + 8, 10)
+    // Faint ghost platforms along the way, a step above the water surface.
+    rect('echoRim', 13, 7, 3, 1)
+    rect('echoRim', 16, 7, 1, 1)
+    rect('echoRim', 23, 7, 3, 1)
+    rect('echoRim', 25, 7, 1, 1)
+    // The stone standing in the water.
+    rect('outline', 17, 3, 6, 10)
+    rect('earth', 18, 4, 4, 8)
+    rect('earthLight', 18, 4, 4, 2)
+    rect('earthPale', 18, 4, 2, 1)
+    // The last ghost platform beyond the stone.
+    this.drawMiniPlatform(ctx, x + 26, y + 8, 9)
+    // One white arrow to the right, above it.
+    rect('white', 24, 2, 7, 1)
+    rect('white', 31, 1, 1, 1)
+    rect('white', 32, 2, 1, 1)
+    rect('white', 31, 3, 1, 1)
+  }
+
+  /**
    * The pendulum room's sign picture, two panels one above the other (24 x 22 px, the same 24 px wide
    * as every other sign picture so the board keeps its place):
    *   top — the bob throws Pip up: a bright brass ball on a short rod, motion marks, an up-right arrow
@@ -3431,6 +3465,9 @@ export class WorldPainter {
     } else if (room.picture === 'falls') {
       // B-2 step 7's sign: the whole move, no key, fills the board (36 x 20 px, as crates).
       this.drawFallsPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'overstone') {
+      // B-2 step 6's sign: the ghost on the stream drifting over the stone, no key (36 x 20 px).
+      this.drawOverstonePicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)

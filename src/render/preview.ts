@@ -23,7 +23,6 @@ import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
 import type { LevelSign } from '../game/echo-rooms.ts'
-import { levelDrawMeta } from './draw-meta.ts'
 import type { GlassCase } from './glass-case.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
@@ -57,7 +56,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
       returnPuff: level.returnPuff === true,
       glassCases: level.glassCases,
       doorRattle: level.doorRattle === true,
-      signs: levelDrawMeta(level.id).signs,
+      signs: level.signs,
     }),
   }
 }

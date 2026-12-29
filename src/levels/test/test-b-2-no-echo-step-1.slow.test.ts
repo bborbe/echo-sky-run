@@ -1,7 +1,7 @@
 // B-2 step 1 without an Echo: from the step's start (the map's own spawn for step 1, its flag for the
-// others), the Echo key never pressed, on the populated map, small and Super, a search over rounded
-// states (src/toolkit/no-echo-ways.ts; a move holds 6 frames) empties its frontier without reaching the
-// next flag (the bell in step 7). A found way or an unfinished search fails the test. Controls and the
+// others), the Echo key never pressed, on the populated map, small and Super, a search over sampled inputs and rounded
+// states (src/toolkit/no-echo-ways.ts; inputs of 1, 2 and 6 frames, the sprint meter kept full) empties
+// its frontier without reaching the next flag (the bell in step 7). A found way or an unfinished search fails the test. Controls and the
 // seed assertion live in test-b-2-no-echo.slow.test.ts.
 
 import { describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { expectSeedsClear, stepSearch, world } from './test-b-2-no-echo-shared.t
 const ROOM = 0
 const LABEL = 'step 1'
 
-describe(`B-2 ${LABEL} without an Echo: a search over rounded states`, () => {
+describe(`B-2 ${LABEL} without an Echo: a search over sampled inputs and rounded states`, () => {
   it('every seed stands clear of solid ground on his floor, small and Super', () => {
     expectSeedsClear(world, ROOM, LABEL)
   })

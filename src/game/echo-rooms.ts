@@ -26,11 +26,12 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
  * crossing on two crates with no Echo in the room (5-2 step 2). `turns` is the gear: the Echo sits on a
  * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6). `leaps` is the high jump to a gear
- * over the stream (B-2 step 5) and `falls` the whole move over B-2 step 7's pit: the stream at its edge
+ * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
  * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
- * dotted line up to the far bank.
+ * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
+ * the stone to the platform beyond (B-2 step 6).
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a

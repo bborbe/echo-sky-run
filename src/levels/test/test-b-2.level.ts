@@ -56,11 +56,14 @@ export const LOOKS: readonly CameraLook[] = [
 /**
  * The sign boards, each two tiles before the flag that begins its step:
  * - step 5 (col 115): the high jump to the gear over the stream (a tap hop places nothing there);
+ * - step 6 (col 150, between flag 147 and the stream at 153): the ghost on the stream at its left end
+ *   drifting over the stone to the platform beyond, one arrow to the right, no key: start here;
  * - step 7 (col 176): the whole move, without a key: the stream at its edge with the arrow left, the
  *   dotted line over the edge and down, Pip on the ghost low in the gap, the dotted line up to the far bank.
  */
 export const SIGNS: readonly LevelSign[] = [
   { sign: { col: 115, row: 13 }, picture: 'leaps' },
+  { sign: { col: 150, row: 13 }, picture: 'overstone' },
   { sign: { col: 176, row: 13 }, picture: 'falls' },
 ]
 

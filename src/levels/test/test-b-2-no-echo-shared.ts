@@ -1,5 +1,6 @@
 // Shared pieces of B-2's no-Echo slow tests (one file per step, so the nightly's slow shards spread
-// them): the world, the step's exit target, the search and the seed assertion. See
+// them): the world, the step's exit target, the search (a search over sampled inputs and rounded
+// states: inputs of 1, 2 and 6 frames, the sprint meter kept full) and the seed assertion. See
 // src/toolkit/no-echo-ways.ts for the search itself.
 
 import { expect } from 'vitest'
@@ -11,10 +12,11 @@ import { noEchoWorld, searchNoEcho, startsAtFlag, type NoEchoWorld, type SearchN
 
 export const rules = flagRules(LEVEL_META as never)
 export const world = noEchoWorld(LEVEL_ROWS, rules, [])
-/** One move holds its input 6 frames (water drifts a fraction of a pixel a frame: a 1-frame move never crosses the 2 px state bucket). */
-export const HOLD = 6
+/** The move lengths offered at every expansion: 1, 2 and 6 frames, so taps and releases off the 6-frame grid exist. */
+export const HOLDS: readonly number[] = [1, 2, 6]
 export const MAX_STATES = 2_000_000
-export const MAX_MS = 15 * 60_000
+/** The search's wall-clock limit: step 6 Super alone takes about 7 minutes on a loaded laptop (1.9M states), so 18 min leaves room under the test's 20-minute timeout. */
+export const MAX_MS = 18 * 60_000
 export const MAX_FRAMES = 400
 
 /** The step's exit: the next flag claimed (the respawn moved to it), or the bell in step 7. */
@@ -26,10 +28,11 @@ export function targetFor(w: NoEchoWorld, room: number): (s: { respawn: { x: num
 /**
  * The step's search: from the step's start (the map's spawn for step 1, its flag for the others), the
  * Echo key never pressed, on the populated map (the Dream-Eater patrols its deck), every door's open
- * bit in the state key. The enemies and the sprint meter are simulated but not in the key: the eater's
- * patrol phase and the meter's bands multiplied step 6's state space past what the slow tier can
- * exhaust (step 6 big, the eater keyed: over 2,000,000 states in 20 moves; the meter keyed: 829k
- * states small, over 2M big; neither keyed: 195k small, 536k big).
+ * bit in the state key, inputs of 1, 2 and 6 frames at every expansion, the sprint meter kept full for
+ * the whole search (more than the game allows, so it can only find more ways). The enemies are
+ * simulated but not in the key: the eater's patrol phase multiplied step 6's state space past what the
+ * slow tier can exhaust (step 6 big with the eater keyed: over 2,000,000 states in 20 moves). It is a
+ * search over sampled inputs and rounded states.
  */
 export function stepSearch(w: NoEchoWorld, room: number, big: boolean): SearchNoEchoResult {
   return searchNoEcho({
@@ -37,7 +40,8 @@ export function stepSearch(w: NoEchoWorld, room: number, big: boolean): SearchNo
     target: targetFor(w, room),
     keyEnemies: () => false,
     keyMeter: false,
-    holdFrames: HOLD,
+    fullMeter: true,
+    holdFrames: HOLDS,
     maxStates: MAX_STATES,
     maxMs: MAX_MS,
     maxFrames: MAX_FRAMES,
