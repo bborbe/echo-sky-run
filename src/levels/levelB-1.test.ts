@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { bestTimeFor, freshSave, recordLevelBest, type Save } from '../save/save.ts'
+import { bestTimeFor, freshSave, hasClearTime, recordLevelBest, type Save } from '../save/save.ts'
+import { openBehindFinished } from './open-finished.ts'
 import { findLevel } from './catalogue.ts'
 import { LEVEL_META, LEVEL_B_1_HERO, LEVEL_B_1_SECTION_BOUNDS, LEVEL_ROWS } from './levelB-1.level.ts'
 import { LEVEL_B_1_MEDAL_TIMES } from './levelB-1.times.ts'
@@ -66,5 +67,15 @@ describe('level B-1 is the accepted room as a real level', () => {
     expect(slower.bestTimes?.['test-b-1']).toBe(44.2)
     // A level with no old room key is unchanged: its own time alone.
     expect(bestTimeFor({ ...freshSave(), bestTimes: { 'test-b-1': 44.2 } }, '1-1')).toBeNull()
+  })
+
+  it('shows the old room time as a best time only: it is not a clear and opens nothing', () => {
+    const old: Save = { ...freshSave(), bestTimes: { 'test-b-1': 44.2 } }
+    expect(bestTimeFor(old, 'B-1')).toBe(44.2)
+    expect(hasClearTime(old, 'B-1')).toBe(false)
+    // The boot pass that opens what a finished level opens writes no unlock from the old key.
+    const after = openBehindFinished(old)
+    expect(after.unlockedLevels).toEqual(old.unlockedLevels)
+    expect(after.unlockedLevels?.includes('B-2')).toBe(false)
   })
 })

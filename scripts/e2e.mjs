@@ -5916,6 +5916,84 @@ try {
     'right from World 5’s last node opens the bonus area on the map, and left from B-1 goes back',
     JSON.stringify({ mapBase: mapBase.items, mapBonus, mapBack }),
   )
+  // The step arrow at the panel's edge does the same, by mouse click and by tap (a click event with no
+  // pressed row): right of 5-B enters the bonus area, left of B-1 goes back.
+  const mapPoint = (box) => ({ x: (box.x + box.w / 2) * (960 / 398), y: (box.y + box.h / 2) * (540 / 224) })
+  const mapTap = async (box) => {
+    const p = mapPoint(box)
+    await page.evaluate(
+      ({ x, y }) => {
+        document.querySelector('#game').dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }))
+      },
+      p,
+    )
+    await page.waitForTimeout(250)
+  }
+  const mapClick = async (box) => {
+    const p = mapPoint(box)
+    await page.mouse.click(p.x, p.y)
+    await page.waitForTimeout(250)
+  }
+  const stepIn = await page.evaluate(() => window.__echoSkyRun.mapStep())
+  await mapClick(stepIn)
+  const afterArrowIn = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], step: window.__echoSkyRun.mapStep() }))
+  await mapTap(afterArrowIn.step)
+  const afterTapOut = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], index: window.__echoSkyRun.menu()?.index, step: window.__echoSkyRun.mapStep() }))
+  await mapClick(afterTapOut.step)
+  const afterArrowIn2 = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], step: window.__echoSkyRun.mapStep() }))
+  await mapClick(afterArrowIn2.step)
+  const afterArrowOut = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], index: window.__echoSkyRun.menu()?.index }))
+  check(
+    stepIn?.dir === 'in' &&
+      afterArrowIn.items.join() === 'B-1,B-2,B-3,B-4' &&
+      afterArrowIn.step?.dir === 'out' &&
+      afterTapOut.items.includes('5-B') &&
+      afterTapOut.index === 4 &&
+      afterTapOut.step?.dir === 'in' &&
+      afterArrowIn2.items.join() === 'B-1,B-2,B-3,B-4' &&
+      afterArrowOut.items.includes('5-B') &&
+      afterArrowOut.index === 4,
+    'the map’s step arrow enters the bonus area by click and goes back by tap, and the other way by click',
+    JSON.stringify({ stepIn, afterArrowIn: afterArrowIn.items, afterTapOut: afterTapOut.items, afterArrowOut: afterArrowOut.items }),
+  )
+  // Settings opened on World 5's map and closed come back to World 5's map with 5-B still selected,
+  // even after a bonus level was played in this visit (the area follows the node the settings were
+  // opened on, never the level that was last played).
+  await mapClick(await page.evaluate(() => window.__echoSkyRun.mapStep()))
+  await page.waitForTimeout(200)
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  const playedBonus = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await page.waitForTimeout(250)
+  const backOnBonusMap = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(250)
+  const onWorld5 = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], index: window.__echoSkyRun.menu()?.index }))
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(250)
+  const inSettings = await page.evaluate(() => window.__echoSkyRun.screen())
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(250)
+  const afterSettings = await page.evaluate(() => ({ screen: window.__echoSkyRun.screen(), items: window.__echoSkyRun.menu()?.items ?? [], index: window.__echoSkyRun.menu()?.index }))
+  check(
+    playedBonus === 'B-1' &&
+      backOnBonusMap.join() === 'B-1,B-2,B-3,B-4' &&
+      onWorld5.items.includes('5-B') &&
+      onWorld5.index === 4 &&
+      inSettings === 'settings' &&
+      afterSettings.screen === 'tiles' &&
+      afterSettings.items.includes('5-B') &&
+      afterSettings.items.includes('5-1') &&
+      afterSettings.index === 4,
+    'closing settings opened on World 5’s map after playing B-1 returns to World 5’s map with 5-B selected',
+    JSON.stringify({ playedBonus, backOnBonusMap, onWorld5, inSettings, afterSettings }),
+  )
   // An old save holding only the room's `test-b-1` time shows it on B-1's node, and keeps the old key.
   const OLD_ROOM_TIME_SAVE = { ...BONUS_SAVE, bestTimes: { ...BONUS_SAVE.bestTimes, 'test-b-1': 40.5, 'test-b-2': 55.2 } }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), OLD_ROOM_TIME_SAVE)
@@ -5977,9 +6055,21 @@ try {
     previewLevel === 'B-1' &&
       previewAfter.lines.includes('PRACTICE START - NOT SAVED') &&
       !previewAfter.lines.some((l) => l.startsWith('MEDAL ')) &&
-      previewAfter.raw === previewBefore.raw,
-    'playing B-1 to its end under ?bonus=1 is practice: PRACTICE START - NOT SAVED, no medal, localStorage byte for byte the same',
-    JSON.stringify({ previewLevel, lines: previewAfter.lines.filter((l) => /PRACTICE|MEDAL|BEST|TIME/.test(l)), same: previewAfter.raw === previewBefore.raw }),
+      previewAfter.raw === previewBefore.raw &&
+      previewAfter.writes === 0,
+    'playing B-1 to its end under ?bonus=1 is practice: PRACTICE START - NOT SAVED, no medal, localStorage byte for byte the same, no write',
+    JSON.stringify({ previewLevel, lines: previewAfter.lines.filter((l) => /PRACTICE|MEDAL|BEST|TIME/.test(l)), same: previewAfter.raw === previewBefore.raw, writes: previewAfter.writes }),
+  )
+  // Within the preview visit clearing B-1 opens B-2 in memory only, so CONTINUE leads on.
+  const previewItems = await page.evaluate(() => window.__echoSkyRun.menu()?.items ?? [])
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(250)
+  const previewNext = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(
+    previewItems[0] === 'CONTINUE' && previewNext === 'B-2',
+    'in the preview clearing B-1 opens B-2 in memory only: CONTINUE leads to B-2',
+    JSON.stringify({ previewItems, previewNext }),
   )
   // The map under the preview: the bonus area opens from the base area's last node, save untouched.
   await page.goto(`${BONUS_PREVIEW_URL}&map=1`, { waitUntil: 'load' })
@@ -5992,6 +6082,67 @@ try {
     previewMap.lines.includes('B-3 NOT BUILT YET') && previewMap.raw === previewBefore.raw,
     '?bonus=1&map=1 opens the bonus area from the world map, and writes nothing to the save',
     JSON.stringify({ lines: previewMap.lines.filter((l) => l.startsWith('B-')), same: previewMap.raw === previewBefore.raw }),
+  )
+  // The read-only visit covers the WHOLE localStorage and every write path — the boot seed, a legacy
+  // migration, an "earned" unlock and a settings change — each with the write counter at 0.
+  const wholeStorage = () =>
+    page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])))
+  const previewOpen = async () => {
+    await page.goto(BONUS_PREVIEW_URL, { waitUntil: 'load' })
+    await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await page.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+    await page.waitForTimeout(250)
+  }
+  // (a) an empty storage: no fresh-save seed is written.
+  await page.evaluate(() => localStorage.clear())
+  const emptyBefore = await wholeStorage()
+  await previewOpen()
+  const emptyAfter = await wholeStorage()
+  const emptyWrites = await page.evaluate(() => window.__saveWrites)
+  check(
+    emptyBefore === '[]' && emptyAfter === '[]' && emptyWrites === 0,
+    '?bonus=1 on an empty storage writes nothing: no seed, whole localStorage empty, 0 writes',
+    JSON.stringify({ emptyBefore, emptyAfter, emptyWrites }),
+  )
+  // (b) a save of an older version: it is migrated in memory only, the stored payload is untouched.
+  const OLD_VERSION_SAVE = { version: 2, bestSeconds: null, unlockedLevels: ['1-1'], relics: {}, bestTimes: {} }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), OLD_VERSION_SAVE)
+  const oldBefore = await wholeStorage()
+  await previewOpen()
+  const oldAfter = await wholeStorage()
+  const oldWrites = await page.evaluate(() => window.__saveWrites)
+  check(
+    oldBefore === oldAfter && oldWrites === 0,
+    '?bonus=1 on an older save version migrates in memory only: whole localStorage the same, 0 writes',
+    JSON.stringify({ same: oldBefore === oldAfter, oldWrites }),
+  )
+  // (c) a current save and a settings key: nothing rewritten.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), BONUS_SAVE)
+  await page.evaluate(() => localStorage.setItem('echo-sky-run.settings.v1', JSON.stringify({ music: 0.3, effects: 0.4, speed: 100 })))
+  const currentBefore = await wholeStorage()
+  await previewOpen()
+  const currentAfter = await wholeStorage()
+  const currentWrites = await page.evaluate(() => window.__saveWrites)
+  // (d) one settings change (SPEED steps on Space) — in memory only.
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(200)
+  const changedLabel = await page.evaluate(() => window.__echoSkyRun.menu()?.items?.[window.__echoSkyRun.menu().index] ?? '')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  const changedAfter = await wholeStorage()
+  const changedWrites = await page.evaluate(() => window.__saveWrites)
+  check(
+    currentBefore === currentAfter &&
+      currentWrites === 0 &&
+      changedLabel === 'SPEED 70%' &&
+      changedAfter === currentBefore &&
+      changedWrites === 0,
+    '?bonus=1 on a current save and with one settings change writes nothing: whole localStorage byte for byte the same, 0 writes',
+    JSON.stringify({ currentSame: currentBefore === currentAfter, currentWrites, changedLabel, changedSame: changedAfter === currentBefore, changedWrites }),
   )
 
   // ---- The Clockmaker's ending (?ending=clockmaker) and the finished map -------------------------
@@ -10319,9 +10470,9 @@ try {
   // which ran past CI's 15-minute job limit; each opens its own page and starts from its own state, so nothing
   // they need is left in the part before.
   // ---- six rows: the tile view scrolls, follows the selection, and the wheel moves it ----------
-  // The last row does not exist in the shipped game yet; `?tileRows=6` adds the test-only bonus-world
-  // row below the shipped catalogue, each tile starting a real level. The shipped
-  // list is checked above without the parameter.
+  // `?tileRows=6` adds a test-only row below the shipped catalogue (never named BONUS WORLD, so it
+  // cannot collide with the real bonus row the unlock adds), each tile starting a real level. The
+  // shipped list is checked above without the parameter.
   const sixPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
   await sixPage.goto(`${URL}?tileRows=6`, { waitUntil: 'load' })
   await sixPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })

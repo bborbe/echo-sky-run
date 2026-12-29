@@ -61,3 +61,26 @@ describe('levelDrawMeta: the drawing-only metadata reaches the browser state', (
     expect(levelDrawMeta('no-such-level').launchStrips).toBeUndefined()
   })
 })
+
+describe('the bonus levels and their accepted rooms draw the same', () => {
+  it('gives B-1 and B-2 the same drawing data as test-b-1 and test-b-2, the Echo Goggles badge included', () => {
+    for (const [levelId, roomId] of [
+      ['B-1', 'test-b-1'],
+      ['B-2', 'test-b-2'],
+    ] as const) {
+      expect(findLevel(levelId), levelId).toBeDefined()
+      expect(findTestRoom(roomId), roomId).toBeDefined()
+      expect(levelDrawMeta(levelId), levelId).toEqual(levelDrawMeta(roomId))
+    }
+    // B-2 declares the Echo Goggles, so the level and its room both draw the badge; B-1 declares none.
+    expect(levelDrawMeta('B-2').goggles).toBe(true)
+    expect(levelDrawMeta('test-b-2').goggles).toBe(true)
+    expect(levelDrawMeta('B-1').goggles).toBe(false)
+    expect(levelDrawMeta('test-b-1').goggles).toBe(false)
+    // 1-S is the other goggles level; and the rule stays narrow: no other room or level gets the badge.
+    expect(levelDrawMeta('1-S').goggles).toBe(true)
+    for (const id of ['1-1', '2-1', 'test-5-4', 'test-momentum-echo']) {
+      expect(levelDrawMeta(id).goggles, id).toBe(false)
+    }
+  })
+})

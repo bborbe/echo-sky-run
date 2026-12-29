@@ -27,7 +27,6 @@ import {
   SELECT_LINE,
   SET_HEADING_H,
   THUMB_H,
-  THUMB_W,
   THUMB_X,
   THUMB_Y,
   TILES_BOX_ALPHA,
@@ -200,6 +199,12 @@ export interface MenuView {
     readonly completion?: WorldCompletion
     /** True when every world has collected everything, so the map draws its bonus-world line. */
     readonly bonusUnlocked?: boolean
+    /**
+     * Which way the bonus area steps off this map, when it can: `in` draws a clickable arrow at the
+     * right edge (the base area steps into the bonus area), `out` one at the left edge (B-1 steps
+     * back). Absent when the bonus world is locked — then no arrow is drawn and no click answers.
+     */
+    readonly bonusStep?: 'in' | 'out'
     /**
      * "Does this node's level hold a secret exit, and has it been found?" — `null` for a level with
      * none, so only the levels that carry one grow a marker. Resolved by the caller because the
@@ -563,7 +568,17 @@ export class Renderer {
     const world1 = LEVEL_CATALOGUE.filter((level) => level.set === 'WORLD 1').map((level) => level.id)
     for (const levelId of [...world1, ...Object.keys(THEMES)]) this.painterFor(levelId)
     // The kit's scenery too, once a shipped level uses it. A test room paints it on its first frame.
-    for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) preloadScenery(kit)
+    // The Thirteenth Hour's scenery is the bonus world's, shown only once the unlock is there: it is
+    // left out of the boot bake and prepared by `prepareBonusScenery()` when the shell sees the unlock
+    // (measured: about 420 ms of the page load here; a linked bonus level still paints it lazily).
+    for (const kit of new Set(LEVEL_CATALOGUE.flatMap((level) => level.artKit?.name ?? []))) {
+      if (kit !== 'thirteenth-hour') preloadScenery(kit)
+    }
+  }
+
+  /** Prepare The Thirteenth Hour's scenery, once the bonus world is unlocked (or previewed). */
+  prepareBonusScenery(): void {
+    preloadScenery('thirteenth-hour')
   }
 
   /** Current logical view width in pixels. */
@@ -1019,6 +1034,12 @@ export class Renderer {
   private signUpOn = false
   private signDownOn = false
 
+  /**
+   * The bonus map area's step arrow as drawn last frame, in logical pixels: its direction (`in` to
+   * the bonus area, `out` back) and its clickable box. Null when the map shows no arrow.
+   */
+  mapStep: { dir: 'in' | 'out'; x: number; y: number; w: number; h: number } | null = null
+
   /** The tile view's tiles as drawn last frame — the browser check reads each thumbnail's pixels. */
   tileBoxes(): readonly TileRect[] {
     return this.tileRects
@@ -1073,6 +1094,7 @@ export class Renderer {
   private drawMenu(view: MenuView): void {
     this.tileRects.length = 0
     this.menuRows = { screen: view.screen, rows: [] }
+    this.mapStep = null
     this.endingArt.length = 0
     this.endingPicture = 0
     this.finishedMarks = 0
@@ -1432,7 +1454,9 @@ export class Renderer {
     ctx.fillRect(x, y, w, TILE_H)
     ctx.fillStyle = bonus ? BONUS_LOOK.nightTop : INK.panel
     ctx.fillRect(x + 1, y + 1, w - 2, TILE_H - 2)
-    const thumb = item.level === undefined || unbuilt ? null : this.previews.thumbnailFor(item.level, this.viewW, THUMB_W, THUMB_H)
+    // The crop fills the tile's own width (56 px on a bonus tile, 40 px on a world's), so a wide
+    // bonus tile never shows a narrow thumbnail with bare panel beside it.
+    const thumb = item.level === undefined || unbuilt ? null : this.previews.thumbnailFor(item.level, this.viewW, thumbW, THUMB_H)
     if (thumb !== null) {
       const previous = ctx.globalAlpha
       if (locked) ctx.globalAlpha = LOCKED_THUMB_ALPHA
@@ -1570,7 +1594,41 @@ export class Renderer {
       this.mapNode(node, i === view.index, map.finished === true && node.id === map.finishedNode, bonus)
     }
 
+    // The bonus area's step arrow: a clickable (or tappable) chip at the panel's edge, beside the
+    // node the step starts from — right of the base area's last node to enter the bonus area, left of
+    // B-1 to step back. The keyboard's Right/Left on those nodes does the same.
+    if (map.bonusStep !== undefined && layout.nodes.length > 0) {
+      const anchor = map.bonusStep === 'in' ? layout.nodes[layout.nodes.length - 1] : layout.nodes[0]
+      const ay = Math.max(y + 14, Math.min(hintY - 16, anchor.y + 1))
+      const ax = map.bonusStep === 'in' ? x + w - 15 : x + 3
+      this.mapStepArrow(map.bonusStep, ax, ay, bonus)
+      this.mapStep = { dir: map.bonusStep, x: ax, y: ay, w: 12, h: 14 }
+      this.overlayLines.push(map.bonusStep === 'in' ? 'BONUS AREA >' : '< BONUS AREA')
+    }
+
     this.centred(hint, cx, hintY, 'echo')
+  }
+
+  /**
+   * The map's step arrow: a small chip with a pixel triangle pointing right (`in`) or left (`out`),
+   * in the map's own inks — snow over night on the bonus area, brass over the panel on a world's map.
+   */
+  private mapStepArrow(dir: 'in' | 'out', x: number, y: number, bonus: boolean): void {
+    const ctx = this.ctx
+    ctx.fillStyle = bonus ? BONUS_LOOK.snowShade : INK.brass
+    ctx.fillRect(x, y, 12, 14)
+    ctx.fillStyle = bonus ? BONUS_LOOK.nightTop : INK.panel
+    ctx.fillRect(x + 1, y + 1, 10, 12)
+    const ink = bonus ? BONUS_LOOK.snow : INK.brassLight
+    const rows = ['#....', '##...', '###..', '####.', '###..', '##...', '#....']
+    ctx.fillStyle = ink
+    for (let row = 0; row < rows.length; row++) {
+      for (let col = 0; col < rows[row].length; col++) {
+        if (rows[row][col] !== '#') continue
+        const dx = dir === 'in' ? col : rows[row].length - 1 - col
+        ctx.fillRect(x + 4 + dx, y + 4 + row, 1, 1)
+      }
+    }
   }
 
   /**

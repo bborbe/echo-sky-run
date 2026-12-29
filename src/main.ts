@@ -302,6 +302,33 @@ const mapMode = params.get('map') === '1'
  * are practice starts (no best time, unlock or medal is recorded).
  */
 const bonusPreview = params.get('bonus') === '1'
+/**
+ * True on a test entry that must not touch the shared live save: the bonus preview (`?bonus=1`) and
+ * the Clockmaker ending's capture entry (`?ending=clockmaker`). Every write — the boot seed, a
+ * migration, the earned unlocks, the save session and the settings — goes through `writeStorage`,
+ * a read-through wrapper whose writes do nothing on these entries, so the whole localStorage stays
+ * byte for byte as it was.
+ */
+const readOnlyVisit = bonusPreview || clockEndingEntry
+
+/**
+ * The storage the page writes through: localStorage, or on a read-only visit a wrapper that reads
+ * through to it and drops every write (see `readOnlyVisit`).
+ */
+function writeStorage(): Storage | null {
+  const real = storage()
+  if (real === null || !readOnlyVisit) return real
+  return {
+    get length(): number {
+      return real.length
+    },
+    clear: () => {},
+    getItem: (key: string) => real.getItem(key),
+    key: (index: number) => real.key(index),
+    removeItem: () => {},
+    setItem: () => {},
+  }
+}
 /** `?tileRows=6`: test-only, adds the not-yet-shipped rows so the scrolling check has six. */
 const testTileRows = readTileRows(location.search)
 /** The selected row on the current menu screen. */
@@ -357,10 +384,9 @@ const overlay = mountDebugOverlay({
  * or future-version payload, which it deliberately leaves in the store for a later build. Seeding on
  * the returned value would clobber those; seeding on a missing key preserves them.
  */
-// `?ending=clockmaker` only shows a picture show, on an address that shares its save with the live game: it writes nothing.
-const realStorage = storage()
-const bootStorage: Pick<Storage, 'getItem' | 'setItem'> | null =
-  clockEndingEntry && realStorage !== null ? { getItem: (key) => realStorage.getItem(key), setItem: () => {} } : realStorage
+// `?ending=clockmaker` only shows a picture show, and `?bonus=1` is a preview, both on an address that
+// shares its save with the live game: `writeStorage` drops every write on those two entries.
+const bootStorage = writeStorage()
 const bootRead = readSave(bootStorage)
 let save: Save = bootRead.save
 if (bootStorage !== null && bootRead.status === 'missing') {
@@ -374,6 +400,9 @@ if (earned !== save) {
   save = earned
   storeSave(bootStorage, save)
 }
+// The Thirteenth Hour's scenery is prepared only when the bonus world is unlocked (or previewed):
+// measured about 420 ms of the page load, and a player without the unlock never sees it.
+prepareBonusSceneryIfUnlocked()
 
 /** The save-failure notice: progress still counts this visit, but a reload will not keep it. */
 const SAVE_NOTICE = 'PROGRESS NOT SAVED - THIS VISIT ONLY'
@@ -389,7 +418,7 @@ function showSaveNotice(): void {
  * every change in memory and the next commit after space returns writes them all. When the write
  * does not land, a short notice says progress is session-only.
  */
-const saveSession = new SaveSession(storage, save, browserSaveLocks())
+const saveSession = new SaveSession(writeStorage, save, browserSaveLocks())
 
 /**
  * Take the save the screen reads. The tile view's selection is re-resolved by identity, because a
@@ -399,6 +428,12 @@ function setSave(next: Save): void {
   if (next === save) return
   save = next
   keepTileSelectionOnNewCatalogue()
+  prepareBonusSceneryIfUnlocked()
+}
+
+/** Prepare The Thirteenth Hour's scenery the first time the bonus world is unlocked (or previewed). */
+function prepareBonusSceneryIfUnlocked(): void {
+  if (bonusUnlockedNow()) renderer.prepareBonusScenery()
 }
 
 function commitProgress(change: (latest: Save) => Save): void {
@@ -2196,9 +2231,11 @@ function show(next: GameScreen): void {
   // the bonus area; returning from a world's level reopens the world map. The bonus area is a step
   // off the world map, so the world's own map stays where the player left it.
   if (next === 'tiles' && mapMode) {
-    const bonusLevel = focusedLevel !== null && BONUS_PATH.includes(focusedLevel)
-    const bonusReturn = tileReturnLevel !== null && BONUS_PATH.includes(tileReturnLevel)
-    mapOnBonus = bonusUnlockedNow() && (bonusLevel || bonusReturn)
+    // Coming back from the settings reopens the map on the node the settings were opened on (so
+    // World 5's map stays World 5's after a bonus level was played); coming back from a level
+    // reopens the area that level belongs to.
+    const target = tileReturnLevel ?? focusedLevel
+    mapOnBonus = bonusUnlockedNow() && target !== null && BONUS_PATH.includes(target)
   }
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once. Coming
@@ -2225,8 +2262,14 @@ function show(next: GameScreen): void {
  * unlock before the screen is shown, so a normal clear offers exactly the level it unlocked — after a
  * world's boss the first level of the next world — and a save that has not reached it offers nothing.
  */
+/**
+ * The bonus levels the `?bonus=1` preview has opened in memory this visit: clearing B-1 under the
+ * preview opens B-2 for CONTINUE on the results screen, and nothing is written to the save.
+ */
+const previewOpened = new Set<string>()
+
 function continueTarget(): string | undefined {
-  return continueLevel(currentLevel, (id) => isUnlocked(save, id))
+  return continueLevel(currentLevel, (id) => isUnlocked(save, id) || previewOpened.has(id))
 }
 
 /** The rows of the screen that is up. The tile view's rows are the catalogue's, or the map's. */
@@ -2340,6 +2383,17 @@ function tileFocusDirection(code: string): FocusDirection | null {
 }
 
 /**
+ * Show the bonus area (`onBonus`) or the base area on the map, selecting its first node (B-1) or its
+ * last node. The keyboard's step and the map's arrow both land here.
+ */
+function showMapArea(onBonus: boolean): void {
+  mapOnBonus = onBonus
+  selected = onBonus ? 0 : mapItemsNow().length - 1
+  rememberTileSelection()
+  audio.play('ui-tick')
+}
+
+/**
  * On the map (`?map=1`) with the bonus world unlocked, the bonus area is one step off the world map:
  * right from the base area's last node steps into it at B-1, and left from B-1 steps back to the
  * base area's last node. Returns true when the press moved between the two areas.
@@ -2348,17 +2402,11 @@ function stepMapArea(dir: FocusDirection): boolean {
   if (!mapMode || !bonusUnlockedNow()) return false
   const onBonus = mapAreaNow() === BONUS_AREA
   if (dir === 'right' && !onBonus && selected === mapItemsNow().length - 1) {
-    mapOnBonus = true
-    selected = 0
-    rememberTileSelection()
-    audio.play('ui-tick')
+    showMapArea(true)
     return true
   }
   if (dir === 'left' && onBonus && selected === 0) {
-    mapOnBonus = false
-    selected = mapItemsNow().length - 1
-    rememberTileSelection()
-    audio.play('ui-tick')
+    showMapArea(false)
     return true
   }
   return false
@@ -2404,7 +2452,7 @@ function applySettings(next: Settings): void {
   sim.assists = next.assists
   audio.setVolume('music', next.volumes.music)
   audio.setVolume('effects', next.volumes.effects)
-  saveSettings(storage(), next)
+  saveSettings(writeStorage(), next)
   // A settings change made while a run is live is stamped at the current frame, so the rebuild
   // applies the same assists at the same step.
   sessionLog?.setSettings(sessionSettings(next), logPlace())
@@ -2670,6 +2718,9 @@ function menuView(): MenuView | null {
             cleared: mapAreaNow() === WORLD1_AREA ? worldCleared(save) : undefined,
             completion: mapCompletionNow(),
             bonusUnlocked: bonusUnlockedNow(),
+            // The step arrow is drawn only when the bonus world is open: `in` on the base map,
+            // `out` on the bonus area.
+            bonusStep: bonusUnlockedNow() ? (mapAreaNow() === BONUS_AREA ? 'out' : 'in') : undefined,
             secretExit: secretExitStateNow,
           }
         : undefined,
@@ -2845,6 +2896,21 @@ function rowUnderMouse(event: PointerEvent | MouseEvent): number {
 }
 
 /**
+ * The bonus map area's step arrow under the pointer (mouse or touch), or null: its direction when the
+ * click or tap lands on the chip the renderer drew last frame. The arrow is the map's own control, so
+ * it answers before the row hit-test and works for a tap, which carries no pressed row.
+ */
+function mapStepUnder(event: PointerEvent | MouseEvent): 'in' | 'out' | null {
+  if (feedback !== null && feedback.isOpen()) return null
+  if (screen !== 'tiles' || !mapMode || controls.visible() || !canvas || event.target !== canvas) return null
+  if (renderer.menuRows.screen !== screen) return null
+  const step = renderer.mapStep
+  if (step === null) return null
+  const { x, y } = toPicture(event.clientX, event.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
+  return x >= step.x && x < step.x + step.w && y >= step.y && y < step.y + step.h ? step.dir : null
+}
+
+/**
  * Select a row with the mouse. Pointing at a partly visible tile leaves the list where it is, so the
  * tile stays under the mouse and a click starts it; keyboard and gamepad moves still scroll the row
  * fully into view.
@@ -2902,6 +2968,14 @@ window.addEventListener('click', (event) => {
   const press = mousePress
   mousePress = null
   if (feedback !== null && feedback.isOpen()) return
+  // The bonus map area's arrow answers a click or a tap (a tap carries no pressed row of its own).
+  const step = mapStepUnder(event)
+  if (step !== null) {
+    // The arrow works from wherever the selection is: it steps to the other area and selects its
+    // first (B-1) or last node.
+    if (event.detail <= 1 && bonusUnlockedNow()) showMapArea(step === 'in')
+    return
+  }
   const index = rowUnderMouse(event)
   if (event.detail > 1 || press === null || press.screen !== screen || press.index !== index) return
   selectRow(index)
@@ -3220,6 +3294,9 @@ function frame(now: number): void {
       // Start validating the next BEST ghost while the results screen is up; the next attempt waits
       // at tick 0 until the replay is validated or rejected.
       if (levelId === '1-1') refreshGhostViews()
+    } else if (bonusPreview && BONUS_PATH.includes(currentLevel)) {
+      // The preview writes nothing: clearing B-1 opens B-2 in memory only, so CONTINUE leads on.
+      for (const id of openedBy(currentLevel)) previewOpened.add(id)
     }
   }
 
@@ -3538,6 +3615,8 @@ interface EchoSkyRunTestApi {
   appliedSettings(): { speed: number; invincible: boolean; longEcho: boolean; recharge: boolean; reducedMotion: boolean }
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
   preview(): { level: string | null; ready: boolean }
+  /** The bonus map area's step arrow as drawn last frame, or null: its direction and clickable box. */
+  mapStep(): { dir: 'in' | 'out'; x: number; y: number; w: number; h: number } | null
   /** Pip's box in the live preview, in view pixels, or null when no live run is drawn. */
   previewPipBox(): { x: number; y: number; w: number; h: number } | null
   /** The tile view's scroll signs and its title and hint boxes, for the browser check's clearance. */
@@ -3870,6 +3949,7 @@ const api: EchoSkyRunTestApi = {
     }
   },
   tileBoxes: () => renderer.tileBoxes(),
+  mapStep: () => renderer.mapStep,
   tileScroll: () => {
     const rows = tileScreenRows()
     const viewport = tileViewportHeight(rows.length)

@@ -292,11 +292,14 @@ describe('the test-only tile rows', () => {
     expect(testTileGroups(0)).toEqual([])
     expect(testTileGroups(-1)).toEqual([])
     expect(tileGroups().some((group) => group.set === 'BONUS WORLD')).toBe(false)
+    expect(tileGroups().some((group) => group.set === 'TEST ROW')).toBe(false)
   })
 
-  it('adds the not-yet-shipped row for the scrolling check, startable', () => {
+  it('adds the test-only row for the scrolling check, startable and never named BONUS WORLD', () => {
     const extra = testTileGroups(1)
-    expect(extra.map((group) => group.set)).toEqual(['BONUS WORLD'])
+    expect(extra.map((group) => group.set)).toEqual(['TEST ROW'])
+    // The real bonus row is the unlock's own; the scrolling fixture never collides with it.
+    expect(extra.some((group) => group.set === 'BONUS WORLD')).toBe(false)
     expect(extra.flatMap((group) => group.items).every((item) => item.level === '1-1' && item.locked !== true)).toBe(true)
     // Only one row exists to add; asking for more does not invent a second.
     expect(testTileGroups(5).length).toBe(1)

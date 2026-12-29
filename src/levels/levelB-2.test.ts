@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { medalTimes } from '../game/medals.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
-import { bestTimeFor, freshSave, recordLevelBest, type Save } from '../save/save.ts'
+import { bestTimeFor, freshSave, hasClearTime, recordLevelBest, type Save } from '../save/save.ts'
+import { openBehindFinished } from './open-finished.ts'
 import { findLevel } from './catalogue.ts'
 import { LEVEL_META, LEVEL_B_2_HERO, LEVEL_B_2_SECTION_BOUNDS, LEVEL_ROWS } from './levelB-2.level.ts'
 import { LEVEL_B_2_AUTOPILOT_FRAMES, LEVEL_B_2_MEDAL_TIMES } from './levelB-2.times.ts'
@@ -63,5 +64,8 @@ describe('level B-2 is the accepted room as a real level', () => {
     expect(old.bestTimes).toEqual({ 'test-b-2': 52.5 })
     expect(bestTimeFor(recordLevelBest(old, 'B-2', 48.4), 'B-2')).toBe(48.4)
     expect(bestTimeFor(recordLevelBest(old, 'B-2', 60), 'B-2')).toBe(52.5)
+    // Shown only: not a clear of the level, and the boot pass opens nothing from it.
+    expect(hasClearTime(old, 'B-2')).toBe(false)
+    expect(openBehindFinished(old).unlockedLevels).toEqual(old.unlockedLevels)
   })
 })

@@ -51,7 +51,7 @@ describe('a practice start', () => {
     expect(isPracticeStart({ ...ownStart, imperfect: true })).toBe(true)
   })
 
-  it('is the test-only bonus preview (?bonus=1): its runs write nothing to the save', () => {
+  it('is the test-only bonus preview (?bonus=1)', () => {
     expect(isPracticeStart({ ...ownStart, bonusPreview: true })).toBe(true)
   })
 })

@@ -478,13 +478,13 @@ export function tileGroups(
 }
 
 /**
- * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: the
- * world that does not exist in the shipped game yet (the hidden bonus world). Their tiles
- * carry the first shipped level's id, so each one previews and starts a real level; nothing here
+ * Test-only rows for the tile view's scrolling check, reached only through `?tileRows=<n>`: a row that
+ * is not a world at all, so it never collides with the real BONUS WORLD row the unlock adds. Their
+ * tiles carry the first shipped level's id, so each one previews and starts a real level; nothing here
  * adds a catalogue entry or touches the shipped list. `extra` is how many more rows the check wants.
  */
 const TEST_TILE_ROWS: readonly { readonly set: string; readonly labels: readonly string[] }[] = [
-  { set: 'BONUS WORLD', labels: ['B-1', 'B-2'] },
+  { set: 'TEST ROW', labels: ['B-1', 'B-2'] },
 ]
 
 export function testTileGroups(extra: number, unlocked: (levelId: string) => boolean = () => true): readonly TileGroup[] {

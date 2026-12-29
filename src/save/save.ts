@@ -594,7 +594,8 @@ function isTime(v: unknown): v is number {
  * The test rooms the finished bonus levels B-1 and B-2 first shipped as. An older save may hold a best
  * time under the room's id (`test-b-1`, `test-b-2`); a bonus level shows the better of its own time
  * and that one, read only — the old key is never rewritten or deleted, so nothing a player recorded is
- * lost.
+ * lost. The old time is shown as a best time only: it is not a clear of the level (`hasClearTime`
+ * reads the level's own keys), so it never proves a clear and never writes an unlock.
  */
 const LEGACY_TIME_IDS: Readonly<Record<string, string>> = {
   'B-1': 'test-b-1',
@@ -628,13 +629,14 @@ export function bestTimesFor(save: Save, ids: readonly string[]): LevelCounts {
   return out
 }
 
-/** True when the save holds a clear time for `id` on any layout it has had, the current one or older. */
+/**
+ * True when the save holds a clear time for `id` on any layout it has had, the current one or older.
+ * A bonus level's old room key (`test-b-1`, `test-b-2`) is not counted here: it is only shown as a
+ * best time (`bestTimeFor`), never proof that the level itself was cleared.
+ */
 export function hasClearTime(save: Save, id: string): boolean {
   const times = bestTimesWithAlias(save.bestSeconds, save.bestTimes)
-  const legacyId = LEGACY_TIME_IDS[id]
-  return Object.entries(times).some(
-    ([key, seconds]) => (isTimeOfLevel(key, id) || (legacyId !== undefined && isTimeOfLevel(key, legacyId))) && isTime(seconds),
-  )
+  return Object.entries(times).some(([key, seconds]) => isTimeOfLevel(key, id) && isTime(seconds))
 }
 
 /**
