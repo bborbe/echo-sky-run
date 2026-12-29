@@ -123,8 +123,8 @@ function drawKeycap(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     let gx = Math.round(x + Math.floor((w - textWidth(line)) / 2))
-    for (const ch of line) {
-      ctx.drawImage(art.glyph(ch), gx, top + 2 + i * CAP_LINE_H)
+    for (let k = 0; k < line.length; k++) {
+      ctx.drawImage(art.glyph(line[k]!), gx, top + 2 + i * CAP_LINE_H)
       gx += GLYPH_W + GLYPH_GAP
     }
   }

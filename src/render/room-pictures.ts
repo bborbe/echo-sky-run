@@ -111,6 +111,9 @@ function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palet
   }
 }
 
+/** The plate mark's four dark corners on its tile, fixed once: the draw path builds no arrays per frame. */
+const MARK_CORNERS: readonly (readonly [number, number])[] = [[1, 1], [TILE - 2, 1], [1, TILE - 2], [TILE - 2, TILE - 2]]
+
 /**
  * The slime's mark on the plate: the rose blob on the gear, inside a bright rose-light frame on the
  * tile — the room's strongest mark, so Pip's place on the gear reads from across the room.
@@ -120,7 +123,10 @@ function drawSlimeMark(ctx: CanvasRenderingContext2D, p: SlimeMarkPicture, palet
   const y0 = p.row * TILE
   // The frame just inside the tile: dark corners, a bright rose-light line between them.
   ctx.fillStyle = palette.outline
-  for (const [x, y] of [[1, 1], [TILE - 2, 1], [1, TILE - 2], [TILE - 2, TILE - 2]] as const) ctx.fillRect(x0 + x, y0 + y, 1, 1)
+  for (let i = 0; i < MARK_CORNERS.length; i++) {
+    const c = MARK_CORNERS[i]!
+    ctx.fillRect(x0 + c[0], y0 + c[1], 1, 1)
+  }
   ctx.fillStyle = palette.roseLight
   ctx.fillRect(x0 + 2, y0 + 1, TILE - 4, 1)
   ctx.fillRect(x0 + 2, y0 + TILE - 2, TILE - 4, 1)
