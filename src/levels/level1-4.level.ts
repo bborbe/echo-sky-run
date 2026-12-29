@@ -233,7 +233,9 @@ const ART_KIT: ArtKit = {
   gateGuide: { door: { col: 57, row: 11 }, lift: { col: LIFTS.last.col, row: GEAR_ROW }, lightFromCol: 52 },
   stamps: PRESS.cols.map((col) => ({ col, row: PRESS_ROW - 1, frameRow: PRESS.frame.toRow + 1 })),
   // The first hangs beside its place, not at it: the cable from the gear to the shutter and the Echo itself stay in full view.
-  echoSpots: [{ col: 52.4, row: 37.2, gear: true }, { col: 39, row: 20.8 }, { col: 74.5, row: 11.2 }],
+  // It is the two-Echo picture: the ghost in the gear and a second ghost platform above it, each with its own C key,
+  // so a player sees that two Echoes may be alive at once before the first step that wants the second one.
+  echoSpots: [{ col: 52.4, row: 37.2, gear: true, twoEchoes: true }, { col: 39, row: 20.8 }, { col: 74.5, row: 11.2 }],
   cogs: [
     // The attic, seen from the balcony: the sails' own wheel and what it drives.
     { col: 49.2, row: 4, reach: 40, turns: 'left' },
@@ -330,7 +332,7 @@ export const LEVEL_META = {
     { fromCol: GHOST.fromCol, showCol: MILL.toCol, rowOnly: true, belowRow: LANDING_ROW + 1 },
     { fromCol: GHOST.fromCol, showCol: MILL.toCol, showRow: GHOST.shutter.topRow, rowOnly: true, belowRow: GHOST.ledge.row },
   ],
-  hint: 'leave an Echo in the gear with C to hold the gate up — then ride the lift and jump through',
+  hint: 'leave an Echo in the gear with {echo} to hold the gate up — then ride the lift and jump through',
   // A ghost seen covering a gear presses it.
   wholeGhostPresses: true,
   artKit: ART_KIT,

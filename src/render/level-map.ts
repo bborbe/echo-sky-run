@@ -186,6 +186,10 @@ export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null 
     glassCases: meta.glassCases,
     doorRattle: meta.doorRattle === true,
     signs: meta.signs,
+    roomPictures: meta.roomPictures,
+    holeLamps: meta.holeLamps,
+    sawWarningOutline: meta.sawWarningOutline === true,
+    cableEdge: meta.cableEdge === true,
   })
 }
 

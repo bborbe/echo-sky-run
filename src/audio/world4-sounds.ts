@@ -137,6 +137,27 @@ export class World4Sounds {
     this.storm = next
   }
 
+  /**
+   * The saw blade's warning alone, for a room whose kit asks for the blades' sound without the rest of
+   * the Tempest Works (The Thirteenth Hour's B-4): the same first warning frame, the same earshot and
+   * the same gap, on the existing `saw-warn` slot.
+   */
+  stepSaws(sim: SimState, out: SoundEvent[]): void {
+    const p = sim.player
+    const px = p.x + PLAYER_W / 2
+    const py = p.y + p.h / 2
+    const zones = sim.forceZones
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i]
+      if (z.kind !== 'saw-blade') continue
+      if (!withinEarshot(px, py, z)) continue
+      if (sawState(sim.frames, z.phase) === 'warning' && sawState(sim.frames - 1, z.phase) !== 'warning') {
+        if (this.maySound('saw-warn', sim.frames)) out.push('saw-warn')
+        return
+      }
+    }
+  }
+
   /** True when a sound may play on this frame: its previous instance is over, or it never played. */
   private maySound(event: SoundEvent, frame: number): boolean {
     const last = this.last[event]

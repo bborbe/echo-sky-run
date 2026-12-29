@@ -91,12 +91,15 @@ function drawPlateCable(
   flashF: number | null,
   palette: Palette,
   bend: boolean,
+  paleEdge = false,
 ): void {
   const y = sw.y + Math.floor(sw.h / 2)
   const flash = flashF !== null && flashF >= 0 && flashF <= PLATE_CABLE_FLASH_F
   const above = bend && y < door.y
   const below = bend && y > door.y + door.h
   const litInk = flash ? palette.white : lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
+  // On a dark night ground a pale edge holds the unlit cable off the slate; lit and flash keep the dark outline.
+  const edgeInk = paleEdge && !flash && !lit ? palette.steelLight : palette.outline
   if (!above && !below) {
     const fromX = door.x < sw.x ? sw.x : sw.x + sw.w
     const toX = door.x < sw.x ? door.x + door.w : door.x
@@ -114,7 +117,7 @@ function drawPlateCable(
     const vTop = above ? y - 1 : door.y + door.h
     const vEnd = above ? door.y : y + 1
     const vh = vEnd - vTop
-    ctx.fillStyle = palette.outline
+    ctx.fillStyle = edgeInk
     ctx.fillRect(hx0 - 1, y - 2, hw + 2, 4)
     ctx.fillRect(cx - 2, vTop - 1, 4, vh + 2)
     ctx.fillStyle = litInk
@@ -132,7 +135,7 @@ function drawPlateCable(
   const x0 = Math.min(fromX, toX)
   const w = Math.abs(toX - fromX)
   if (w <= 0) return
-  ctx.fillStyle = palette.outline
+  ctx.fillStyle = edgeInk
   ctx.fillRect(x0 - 1, y - 2, w + 2, 4)
   ctx.fillStyle = litInk
   ctx.fillRect(x0, y - 1, w, 2)
@@ -148,6 +151,7 @@ export function drawPlates(
   flashSince?: (door: Door) => number | null,
   cabled?: (door: Door) => boolean,
   bent?: (door: Door) => boolean,
+  paleEdge = false,
 ): void {
   for (const door of field.doors) {
     const sw = switchOf(field, door)
@@ -159,7 +163,7 @@ export function drawPlates(
     if (plateDoor && x >= sw.x && x <= sw.x + sw.w && door.y >= from) {
       const lit = pressed(sw)
       ctx.globalAlpha = lit ? 1 : PLATE_WIRE_DIM
-      ctx.fillStyle = palette.outline
+      ctx.fillStyle = paleEdge && !lit ? palette.steelLight : palette.outline
       ctx.fillRect(x - 3, from, 6, door.y - from)
       ctx.fillStyle = lit ? PRISM_PAINT.waterLit : PRISM_PAINT.cyanDeep
       ctx.fillRect(x - 1, from, 2, door.y - from)
@@ -169,7 +173,7 @@ export function drawPlates(
     // pair the level declares in `gateCues`, B-1's gear 171 and gate 178). Every other plate or gear
     // draws no cable, as before.
     if (cabled?.(door) !== true) continue
-    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette, bent?.(door) === true)
+    drawPlateCable(ctx, sw, door, pressed(sw), flashSince?.(door) ?? null, palette, bent?.(door) === true, paleEdge)
   }
   ctx.globalAlpha = 1
   for (const sw of field.switches) {
