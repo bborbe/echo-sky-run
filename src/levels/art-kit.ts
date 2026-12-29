@@ -921,6 +921,8 @@ export type ThirteenthDecor =
   | { readonly kind: 'belltower'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
   /** A snow-laden pine. */
   | { readonly kind: 'snowpine'; readonly col: number; readonly floorRow: number; readonly height: number }
+  /** The sleeping fountain: a round stone basin under snow, its water frozen, the spout still. */
+  | { readonly kind: 'fountain'; readonly col: number; readonly floorRow: number; readonly tiles: number; readonly height: number }
 
 /** A picture that plays nothing: the look's own things, drawn on the play layer in the look's test room. */
 export type ThirteenthPicture =

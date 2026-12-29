@@ -20,7 +20,7 @@ import { type LaunchStrip,
   type Pendulum,
   type ThrowStrip,
 } from '../game/pendulum.ts'
-import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoRoomRule, type JumpStrip, type LureCue } from '../game/echo-rooms.ts'
+import { ECHO_LAMP_RELIGHT_F, echoRoomAtColumn, lampBox, lampsLitWhileRelighting, roomLamps, type EchoPicture, type EchoRoomRule, type JumpStrip, type LevelSign, type LureCue, type SignKey } from '../game/echo-rooms.ts'
 import type { ArtKit, ChainRun, EchoSpot, GateGuide, HarbourKit, MeadowKit, PrismKit, ShipBuild, Stamp, TileRegion, WaterWheel } from '../levels/art-kit.ts'
 import { wayIsClear } from '../levels/guarded-way.ts'
 import { chaserTarget, DREAM_EATER_RING_F, gullAtHome, ROYAL_CHASER_TURN_F, type Enemy } from '../game/enemies.ts'
@@ -46,7 +46,7 @@ import {
   type Prop,
   type PropField,
 } from '../game/props.ts'
-import { beetleReach, DOOR_H, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
+import { beetleReach, DOOR_H, gateBent, gateCued, switchNudged, switchOf, switchPressed, type Door, type EchoSwitch, type GateCue, type SwitchField } from '../game/switches.ts'
 import type { RelicCoinField } from '../game/relic-coins.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, timedDoorOpen, type TimedDoor } from '../game/timed-door.ts'
 import type { KeeperClockView, KeeperLook } from '../game/sim.ts'
@@ -292,6 +292,8 @@ export interface WorldState {
   readonly echoLimit?: number
   /** World 5's per-room Echo rules: the rooms' signs are drawn in the world, and the corner shows lamps. */
   readonly echoRooms?: readonly EchoRoomRule[]
+  /** A level's own sign boards (B-2): a picture and an optional keycap at its declared tile. Drawing only. */
+  readonly signs?: readonly LevelSign[]
   /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
@@ -2011,7 +2013,15 @@ interface SignBox {
  * (cellX + 22) and grows to the left only; a key name too long for the space left of that edge (to the map's
  * own left edge) wraps into lines, and every extra line grows the board upward (the bottom stays on its post).
  */
-function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
+/** What a sign board draws: a room's sign, or a level's own `signs` entry (no Echo row). */
+type SignSpec = {
+  readonly echoes?: number | null
+  readonly picture: EchoPicture
+  readonly key?: SignKey
+  readonly sign: { readonly col: number; readonly row: number }
+}
+
+function echoSignBox(room: SignSpec, state: WorldState): SignBox {
   const ghosts = room.echoes ?? 0
   const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
   const picW = room.picture === 'lures' ? 52 : 24
@@ -3087,6 +3097,8 @@ export class WorldPainter {
       rect('echoRim', 17, 8, 4, 1)
       rect('echoRim', 18, 7, 1, 1)
       rect('echoRim', 16, 9, 3, 1)
+    } else if (picture === 'leaps') {
+      this.drawLeapPicture(ctx, x, y)
     } else {
       this.drawMiniPlatform(ctx, x + 6, y + 8, 12)
       // Two clear arrowheads up, standing on the platform.
@@ -3097,6 +3109,114 @@ export class WorldPainter {
         rect('echoRim', px, 3, 1, 5)
       }
     }
+  }
+
+  /**
+   * The high-jump sign (24 x 10 px, B-2 step 5): the boat on the water at the bottom left, a dotted arc
+   * rising from it, Pip high at the top of the arc and the gear he is jumping to at the top right.
+   */
+  private drawLeapPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The boat on the water, and the wave line beside it.
+    this.drawMiniPlatform(ctx, x + 1, y + 7, 10)
+    rect('echoRim', 12, 9, 4, 1)
+    rect('echoRim', 14, 8, 1, 1)
+    rect('echoRim', 17, 9, 4, 1)
+    rect('echoRim', 19, 8, 1, 1)
+    // The dotted arc up from the boat to Pip.
+    for (const [px, py] of [[6, 6], [7, 5], [8, 4]] as const) rect('echoRim', px, py, 1, 1)
+    // Pip high at the top of the arc.
+    this.drawMiniPip(ctx, x + 9, y + 0)
+    // The gear at the top right: teeth, dark edge, brass ring and its steel hub.
+    rect('brass', 18, 0, 1, 1)
+    rect('brass', 22, 0, 1, 1)
+    rect('outline', 18, 1, 5, 1)
+    rect('outline', 17, 2, 7, 2)
+    rect('outline', 18, 4, 5, 1)
+    rect('brass', 19, 1, 3, 1)
+    rect('brass', 18, 2, 5, 2)
+    rect('brass', 19, 4, 3, 1)
+    rect('brass', 16, 2, 1, 2)
+    rect('brass', 23, 2, 1, 2)
+    rect('brass', 18, 5, 1, 1)
+    rect('brass', 22, 5, 1, 1)
+    rect('steel', 20, 2, 1, 2)
+  }
+
+  /**
+   * B-2 step 7's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): left,
+   * Pip on the stream at its edge, a white arrow in the water pointing left; a dotted line over the edge
+   * and down; Pip on the blue ghost platform low in the gap; a dotted line with an arrowhead up to the
+   * far bank with its grass top. No key, no words.
+   */
+  private drawFallsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream on its bed, the brink at x 11, and its arrow pointing left.
+    rect('echoDeep', 0, 8, 11, 5)
+    rect('echoRim', 0, 8, 11, 1)
+    rect('earthLight', 0, 13, 11, 7)
+    rect('echoRim', 2, 10, 5, 1)
+    rect('echoRim', 3, 9, 1, 3)
+    // Over the edge and down, dotted.
+    rect('white', 12, 4, 1, 1)
+    rect('white', 14, 5, 1, 1)
+    rect('white', 15, 7, 1, 1)
+    rect('white', 16, 9, 1, 1)
+    // Up and over, with its arrowhead.
+    rect('white', 22, 9, 1, 1)
+    rect('white', 23, 7, 1, 1)
+    rect('white', 24, 5, 1, 1)
+    rect('white', 26, 4, 1, 1)
+    rect('white', 28, 4, 1, 1)
+    rect('white', 30, 3, 1, 1)
+    rect('white', 28, 2, 1, 1)
+    rect('white', 28, 6, 1, 1)
+    rect('white', 29, 5, 1, 1)
+    rect('white', 29, 3, 1, 1)
+    // The far bank, with its grass top.
+    rect('grass', 31, 8, 5, 1)
+    rect('earthLight', 31, 9, 5, 11)
+    // The ghost in the gap.
+    rect('echoEdge', 13, 17, 12, 3)
+    rect('echo', 14, 17, 10, 2)
+    rect('echoRim', 14, 17, 10, 1)
+    // Pip on the stream, and Pip on the ghost low in the gap.
+    this.drawMiniPip(ctx, x + 4, y + 1)
+    this.drawMiniPip(ctx, x + 16, y + 10)
+  }
+
+  /**
+   * B-2 step 6's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): the
+   * stream across the bottom; on its surface the first blue ghost platform at the left end, faint
+   * ghost platforms along the way, a stone standing in the water, the last ghost platform beyond the
+   * stone, and one white arrow to the right above it. No key, no words: start here, the ghost drifts
+   * over the stone.
+   */
+  private drawOverstonePicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream across the bottom, its bright surface and its bed.
+    rect('echoDeep', 0, 9, 36, 5)
+    rect('echoRim', 0, 9, 36, 1)
+    rect('earthLight', 0, 14, 36, 6)
+    // The first ghost platform on the water at the left end.
+    this.drawMiniPlatform(ctx, x + 2, y + 8, 10)
+    // Faint ghost platforms along the way, a step above the water surface.
+    rect('echoRim', 13, 7, 3, 1)
+    rect('echoRim', 16, 7, 1, 1)
+    rect('echoRim', 23, 7, 3, 1)
+    rect('echoRim', 25, 7, 1, 1)
+    // The stone standing in the water.
+    rect('outline', 17, 3, 6, 10)
+    rect('earth', 18, 4, 4, 8)
+    rect('earthLight', 18, 4, 4, 2)
+    rect('earthPale', 18, 4, 2, 1)
+    // The last ghost platform beyond the stone.
+    this.drawMiniPlatform(ctx, x + 26, y + 8, 9)
+    // One white arrow to the right, above it.
+    rect('white', 24, 2, 7, 1)
+    rect('white', 31, 1, 1, 1)
+    rect('white', 32, 2, 1, 1)
+    rect('white', 31, 3, 1, 1)
   }
 
   /**
@@ -3317,7 +3437,7 @@ export class WorldPainter {
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
@@ -3345,6 +3465,12 @@ export class WorldPainter {
     } else if (room.picture === 'crates') {
       // No Echo in the room: the crates picture fills the board.
       this.drawCratesPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'falls') {
+      // B-2 step 7's sign: the whole move, no key, fills the board (36 x 20 px, as crates).
+      this.drawFallsPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'overstone') {
+      // B-2 step 6's sign: the ghost on the stream drifting over the stone, no key (36 x 20 px).
+      this.drawOverstonePicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)
@@ -3418,13 +3544,23 @@ export class WorldPainter {
   /** Every room's sign, drawn in the world at its declared tile — a lamp room's too (5-1's page: each sign stands before its room). */
   private drawEchoRoomSigns(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
     const rooms = state.echoRooms
-    if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) {
-      const room = rooms[i]!
-      const box = echoSignBox(room, state)
-      // Nothing off screen is drawn: cull by the board's own box and its post's foot.
-      if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-      this.drawEchoSign(ctx, room, box)
+    if (rooms !== undefined) {
+      for (let i = 0; i < rooms.length; i++) {
+        const room = rooms[i]!
+        const box = echoSignBox(room, state)
+        // Nothing off screen is drawn: cull by the board's own box and its post's foot.
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, room, box)
+      }
+    }
+    // A level's own sign boards (B-2), drawn the same way, without an Echo row. No iterable is built
+    // when the level declares none: every live level draws through here each frame.
+    if (state.signs !== undefined) {
+      for (const sign of state.signs) {
+        const box = echoSignBox(sign, state)
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, sign, box)
+      }
     }
   }
 
@@ -5611,6 +5747,7 @@ export class WorldPainter {
         this.palette,
         (door) => WorldPainter.cableFlashF(door, state),
         (door) => gateCued(state.switches, door, cues),
+        (door) => gateBent(state.switches, door, cues),
       )
     }
     if (slabs || state.walls === undefined) return
