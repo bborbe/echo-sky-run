@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - fix: 3-1: after a warp back the light is drawn only where it really is; the light that seemed to climb at the ghost's height is gone
+- feat: Add the designer route, fast line, medal table, golden replay and toolkit checks for the hidden B-2 test room, with checkpoints every ≤ 16.3 s est. and an Echo-life reserve of 21.9 % over the whole route (tightest at the gear-92 Echo, gate 107: 67 f left).
 
 ## v0.75.0
 
