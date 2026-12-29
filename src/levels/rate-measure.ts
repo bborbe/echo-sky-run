@@ -12,6 +12,7 @@ import { TILE } from '../physics/constants.ts'
 import {
   CHASER_BOT,
   CRATE_CRAB,
+  DREAM_EATER,
   findCheckpoints,
   findTile,
   GEAR_GOOMBA,
@@ -62,6 +63,9 @@ const HITBOX_CHECKED: ReadonlyMap<string, string> = new Map([
   [ROYAL_BEETLE, 'royal-beetle'],
   [ROYAL_CHASER, 'royal-chaser'],
 ])
+
+/** Lethal-capable tiles whose hitbox the art test does not hold to 85–90 %: counted as hazards, listed as unchecked. */
+const UNCHECKED_HAZARDS: ReadonlyMap<string, string> = new Map([[DREAM_EATER, 'dream-eater']])
 
 /** Lethal-capable mechanics check L (`encounters.ts`) does not model — their first meeting is unchecked. */
 const UNMODELLED_BY_L: ReadonlyMap<string, string> = new Map([
@@ -145,13 +149,14 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
       : route === undefined
         ? runAutopilot(profile, { sprint: false })
         : autopilot
+  const fast = inputs.fastRoute?.()
 
   // Check E on both routes (the sprint clear and the casual clear) — a blind landing is lethal
   // when a pit or a hazard lies under its arc, between take-off and landing.
   // Hazards are located by cell, not column: a walker on a catwalk or a bot caged on a shelf above the
   // lane is not under a jump on the floor, and must not read as one.
   const hazardCells: { col: number; row: number }[] = []
-  const hazardTiles = new Set([...HITBOX_CHECKED.keys()])
+  const hazardTiles = new Set([...HITBOX_CHECKED.keys(), ...UNCHECKED_HAZARDS.keys()])
   for (let col = 0; col < map.cols; col++) {
     for (let row = 0; row < map.rows; row++) if (hazardTiles.has(tileAt(map, col, row))) hazardCells.push({ col, row })
   }
@@ -161,7 +166,8 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     return hazardCells.some((h) => h.col >= c0 && h.col <= c1 && h.row >= topRow)
   }
   const viewW = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
-  const takeoffs: Takeoff[] = [...autopilot.takeoffs, ...casual.takeoffs]
+  // A scripted route that doubles as the casual clear is not counted twice.
+  const takeoffs: Takeoff[] = [...autopilot.takeoffs, ...(casual === autopilot ? [] : casual.takeoffs)]
   const blind = blindJumps(takeoffs, viewW)
   const lethal = blind.filter((b) => {
     const takeoff = takeoffs.find((t) => t.frame === b.frame && t.x === b.takeoffX)
@@ -187,8 +193,10 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
   const unsafe = respawns.filter((r) => near(r, 0, RESPAWN_RUN_UP_TILES)).map((r) => r.col)
   const danger = respawns.filter((r) => near(r, -1, 1)).map((r) => r.col)
 
-  const jitter = jitterClear(profile, route?.driver, route?.sprint ?? true)
-  const spots = safeSpotReport(profile, route?.driver, route?.sprint ?? true)
+  const jitterSprint = route?.sprint ?? true
+  const jitter = jitterClear(profile, route?.driver, jitterSprint)
+  const jitterPace: 'sprint' | 'walk' = jitterSprint === false ? 'walk' : jitterSprint === true ? 'sprint' : jitter.sprinted ? 'sprint' : 'walk'
+  const spots = safeSpotReport(profile, route?.driver, jitterSprint)
   const fuzz = fuzzLevel(profile.rows, { rulesFor: () => profile.rules })
 
   const encounters = encounterList(map)
@@ -245,8 +253,6 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     solver = { beatsWithoutEcho, forbidden }
   }
 
-  const fast = inputs.fastRoute?.()
-
   return {
     id: inputs.id,
     name: inputs.name,
@@ -272,6 +278,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     },
     blindJumps: { blind: blind.length, lethal: lethal.length, unseenFalls: unseen.length },
     jitter: { passes: jitter.passes, perturbationReal: jitter.perturbationReal },
+    jitterPace,
     safeSpots: { applicable: spots.applicable, longestSeconds: spots.longestSeconds },
     encounters: {
       lethalBeforeSafe: firstLethalBeforeSafe(encounters).length,
@@ -280,7 +287,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     },
     hazards: {
       present: namesOn(HITBOX_CHECKED, kinds),
-      unchecked: [],
+      unchecked: namesOn(UNCHECKED_HAZARDS, kinds),
       windupF: WINDUP_F,
     },
     powerUps: {
@@ -293,6 +300,7 @@ export function measureLevel(inputs: RatingInputs, options: MeasureOptions = {})
     solver,
     probes: inputs.echoProbes?.map((p) => ({ source: p.source, ...p.run() })),
     fastFrames: fast?.won ? fast.frames : undefined,
+    echoNecessityNote: inputs.echoNecessityNote,
     designerFrames: inputs.designerFrames,
     goldFrames: inputs.goldFrames,
     human: options.human,
