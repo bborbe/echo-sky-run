@@ -5,6 +5,7 @@ import { CATALOGUE } from '../render/art/catalogue.ts'
 import { maskSize } from '../render/art/mask.ts'
 import { SKY } from '../render/art/palette.ts'
 import { paint } from '../render/atlas.ts'
+import { scratchCanvas } from '../render/art-store.ts'
 
 export function readSheet(search: string): boolean {
   return new URLSearchParams(search).get('sheet') === '1'
@@ -39,10 +40,8 @@ export function mountSheet(root: HTMLElement): HTMLCanvasElement {
   }
   const height = y + rowH + LABEL + PAD
 
-  const canvas = document.createElement('canvas')
+  const { canvas, ctx } = scratchCanvas(width, height)
   canvas.id = 'sheet'
-  canvas.width = width
-  canvas.height = height
   canvas.style.cssText = 'display:block;image-rendering:pixelated'
   root.replaceChildren(canvas)
   // `index.html` pins html/body to the viewport with overflow hidden (the game never scrolls). The
@@ -52,8 +51,6 @@ export function mountSheet(root: HTMLElement): HTMLCanvasElement {
   document.documentElement.style.overflow = 'visible'
   document.body.style.height = 'auto'
   document.body.style.overflow = 'visible'
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
   ctx.imageSmoothingEnabled = false
   const sky = ctx.createLinearGradient(0, 0, 0, height)
   sky.addColorStop(0, SKY.top)

@@ -287,6 +287,16 @@ export interface OxState {
   hintF: number
   /** Frames into the dashed ride's showing, -1 before it has shown, -2 once it has. */
   hintAt: number
+  /**
+   * Round 3, presentation only — the rules never read it: true once a steam haul has been jumped
+   * over (Pip above the strip through its blow), so the hop hint is done for the round. Set back
+   * at the round's start and on a death.
+   */
+  hopCleared: boolean
+  /** Round 3, presentation only: during the current haul's steam blow, Pip has been above the strip on every blow frame so far. */
+  hopJumped: boolean
+  /** Round 3, presentation only: the side of the frame's middle the hop hint's dashed Pip stands on (+1 right, -1 left), latched at the look's first frame. */
+  hopSide: 1 | -1
   /** Hits landed in this round: 0, 1, then 2 to win it. */
   hits: number
   /** Each generator still lit: a hit makes its side dark for the round. */
@@ -358,6 +368,9 @@ export function createOxState(): OxState {
     pauseF: -1,
     hintF: 0,
     hintAt: -1,
+    hopCleared: false,
+    hopJumped: false,
+    hopSide: 1,
     hits: 0,
     lit: [true, true],
     clangs: 0,
@@ -521,6 +534,9 @@ export function oxBeginRound(s: OxState, round: OxRound): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  s.hopCleared = false
+  s.hopJumped = false
+  s.hopSide = 1
   s.elapsedF = 0
   s.impact = 0
   s.impactPlace = 0
@@ -617,6 +633,33 @@ export function oxStripHits(s: OxState, px: number, py: number, pw: number, ph: 
   if (s.round !== 3 || s.pauseF >= 0 || oxDefeated(s)) return false
   if (s.pullF < OX_STRIP_FROM_F || s.pullF > OX_STRIP_TO_F) return false
   return px + pw > OX_STRIP_X0 && px < OX_STRIP_X1 && py + ph > OX_STRIP_Y0 && py < OX_STRIP_Y1
+}
+
+/**
+ * Round 3's steam hop hint, presentation only — the rules never read it. The field calls this on
+ * every fixed step with Pip's box (beside the hit check), so a slow computer's extra steps all
+ * count and no picture is needed to see them:
+ * - at the look's first frame the dashed Pip's side is latched, clear of the real Echo;
+ * - on each of the blow's six frames Pip counts as over the strip when his whole box is above its
+ *   top and he overlaps its columns; he must be over on every blow frame;
+ * - on the step after the blow (the pull cleared) a haul whose blow he was over on every frame is
+ *   cleared: the hint is done until the round restarts. A haul that passes while he is elsewhere —
+ *   on the floor, or the Echo up there without him — never clears it.
+ * Nothing is allocated.
+ */
+export function oxNoticeHop(s: OxState, px: number, py: number, pw: number, ph: number): void {
+  if (s.round !== 3 || s.pauseF >= 0 || oxDefeated(s)) return
+  if (oxLookingNow(s) && s.lookF === 1) s.hopSide = s.echoX <= OX_MIDDLE_X ? 1 : -1
+  if (s.pullF >= OX_STRIP_FROM_F && s.pullF <= OX_STRIP_TO_F) {
+    const over = px + pw > OX_STRIP_X0 && px < OX_STRIP_X1 && py + ph <= OX_STRIP_Y0
+    s.hopJumped = s.pullF === OX_STRIP_FROM_F ? over : s.hopJumped && over
+    return
+  }
+  if (s.pullF < 0 && s.hopJumped) {
+    // The blow is over and the round did not restart (a death clears `hopJumped`): he jumped it.
+    s.hopCleared = true
+    s.hopJumped = false
+  }
 }
 
 /**
@@ -829,6 +872,9 @@ export function respawnOx(s: OxState): void {
   s.pauseF = -1
   s.hintF = 0
   s.hintAt = -1
+  s.hopCleared = false
+  s.hopJumped = false
+  s.hopSide = 1
   s.elapsedF = 0
   clearSlam(s)
   clearEcho(s)
@@ -903,6 +949,10 @@ export interface OxView {
   readonly lean: number
   /** Round 3: frames into the pull pose (both hands on the lever, the steam puff), -1 when none. */
   readonly pull: number
+  /** Round 3, presentation only: true once a steam haul has been jumped over — the hop hint is done for the round. */
+  readonly hopCleared: boolean
+  /** Round 3, presentation only: the side of the frame's middle the hop hint's dashed Pip stands on: +1 right, -1 left. */
+  readonly hopSide: 1 | -1
   /** Round 3: true once he has answered the Echo up there (he hauled, its blow ended by itself, or it arrived too late for a look). */
   readonly answered: boolean
   /** Round 2: the belts stand still (the first 60 f). */
@@ -1015,6 +1065,8 @@ export function oxView(s: OxState): OxView {
     look: looking ? s.lookF : 0,
     lean,
     pull: awake ? s.pullF : -1,
+    hopCleared: s.hopCleared,
+    hopSide: s.hopSide,
     answered: s.answered,
     beltsStopped: oxBeltsStopped(s),
     beltsOut: oxBeltsOut(s),

@@ -5,6 +5,7 @@
 import { ECHO_PLATFORM, RING_SIZE } from './art/fx.ts'
 import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_PAINT as P } from './art/palette.ts'
+import { artCanvas } from './art-store.ts'
 
 /** The rim's strength by its distance in px from the picture it goes round. */
 export const RIM: readonly number[] = [0.86, 0.8, 0.66, 0.5, 0.36, 0.24, 0.15, 0.08, 0.04]
@@ -91,16 +92,12 @@ export function rimOf(ghost: Mask): { readonly rows: readonly (readonly (number 
 }
 
 export function paintRim(rows: readonly (readonly (number | null)[])[]): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = rows[0].length
-  canvas.height = rows.length
-  const c = canvas.getContext('2d')
-  if (!c) throw new Error('no 2d context')
-  c.fillStyle = P.night
-  rows.forEach((row, y) => row.forEach((alpha, x) => {
-    if (alpha === null) return
-    c.globalAlpha = alpha
-    c.fillRect(x, y, 1, 1)
-  }))
-  return canvas
+  return artCanvas(rows[0].length, rows.length, (c) => {
+    c.fillStyle = P.night
+    rows.forEach((row, y) => row.forEach((alpha, x) => {
+      if (alpha === null) return
+      c.globalAlpha = alpha
+      c.fillRect(x, y, 1, 1)
+    }))
+  })
 }
