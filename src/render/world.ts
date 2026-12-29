@@ -55,7 +55,8 @@ import { CONVEYOR_PIP_SPEED_PX_F, FAN_CLOCK, eelPhase, eelStretchCells, fanTrave
 import type { OxView } from '../boss/ox.ts'
 import { drawOx, drawOxHint, drawOxLamps } from './ox-draw.ts'
 import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
-import { drawClockmaker, drawClockmakerFloor } from './clockmaker-draw.ts'
+import { CM4_MOUTH_ZONE } from '../boss/clockmaker.ts'
+import { drawClockmaker, drawClockmakerFloor, type ClockmakerLook } from './clockmaker-draw.ts'
 import { movingWallX, type MovingWall } from '../game/walls.ts'
 import { PLAYER_W, SMALL_W, SPRINT_MAX, TILE, WALK_MAX } from '../physics/constants.ts'
 import type { PlayerState } from '../physics/player.ts'
@@ -2558,6 +2559,13 @@ interface BakedLevel {
 export class WorldPainter {
   /** The level's own colours: the base `INK` for 1-1, a themed table for the others. */
   private readonly palette: Palette
+  /** Room 4's drawing look, reused each frame so the fixed draw allocates nothing. */
+  private readonly clockLook: {
+    reducedMotion: boolean
+    lampGhost?: 'home' | 'carried' | 'out'
+    echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly life?: number; readonly maxLife?: number }[]
+    gold: boolean
+  } = { reducedMotion: false, echoes: [], gold: false }
   /** The art kit the level opted into, or undefined for the original tiles. */
   private readonly kit: ArtKit | undefined
   /** The kit's pinwheel heads, one canvas per step of a quarter turn. Baked on first use. */
@@ -2786,7 +2794,25 @@ export class WorldPainter {
     this.drawProps(ctx, viewW, camX, state)
     // Over the wind's arrows, which would hide the key, and behind Pip and every real Echo.
     if (isTempest(this.kit)) for (const spot of this.kit.echoSpots ?? []) this.drawEchoSpot(ctx, spot, state, TEMPEST_SPOT)
-    if (state.clockmaker !== undefined) drawClockmaker(ctx, state.clockmaker, this.crown !== null && this.crown !== undefined)
+    if (state.clockmaker !== undefined) {
+      const cm = state.clockmaker
+      this.clockLook.reducedMotion = juice.reducedMotion
+      this.clockLook.lampGhost = state.lampGhost
+      this.clockLook.echoes = state.echoes
+      let gold = false
+      if (cm.room === 4 && !cm.preview && !cm.roomWon && state.lampGhost === 'carried' && state.echoes.length === 0 && !state.player.grounded) {
+        const origin = cm.ductOriginX ?? 0
+        const bx = state.player.x - (ECHO_W - PLAYER_W) / 2
+        const by = state.player.y + state.player.h
+        gold =
+          bx >= origin + CM4_MOUTH_ZONE.x &&
+          bx <= origin + CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w &&
+          by >= CM4_MOUTH_ZONE.y &&
+          by <= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
+      }
+      this.clockLook.gold = gold
+      drawClockmaker(ctx, cm, this.crown !== null && this.crown !== undefined, this.clockLook as ClockmakerLook)
+    }
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
@@ -2798,7 +2824,7 @@ export class WorldPainter {
     this.drawLaunchStrips(ctx, state, view)
     this.drawEchoRoomSigns(ctx, state, viewW, camX, camY)
     this.drawEchoRoomLampsWorld(ctx, state)
-    if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker)
+    if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker, this.clockLook as ClockmakerLook)
     this.drawPendulums(ctx, state, camX, camY, viewW)
     this.drawPendulumRings(ctx, state)
     this.drawEchoMiss(ctx, state, view)

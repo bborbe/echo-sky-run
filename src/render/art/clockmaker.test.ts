@@ -59,7 +59,12 @@ describe('the Clockmaker, the court hare', () => {
     expect(at({ room: 2, beat: 4 })).toBe('ride')
     expect(harePoseOf({ preview: false, room: 2, beat: 2, cycleF: 60, frames: 0, roomWon: false, roomsWon: 1, quarters: 4 }, false)).toBe('rideBack')
     expect(harePoseOf({ preview: false, room: 2, beat: 2, cycleF: 75, frames: 0, roomWon: false, roomsWon: 1, quarters: 4 }, false)).toBe('rideOut')
-    for (const room of [3, 4]) for (let beat = 1; beat <= 8; beat++) expect(at({ room, beat }), `room ${room}, beat ${beat}`).toMatch(/^duck/)
+    for (let beat = 1; beat <= 8; beat++) expect(at({ room: 3, beat }), `room 3, beat ${beat}`).toMatch(/^duck/)
+    for (const beat of [1, 2, 3]) {
+      expect(at({ room: 4, beat, cycleF: (beat - 1) * 60 + 20 }), `room 4 beat ${beat} wind-up`).toBe('hammerUp')
+      expect(at({ room: 4, beat, cycleF: (beat - 1) * 60 + 42 }), `room 4 beat ${beat} blow`).toBe('hammerDown')
+    }
+    for (const beat of [4, 5, 6, 7, 8]) expect(at({ room: 4, beat }), `room 4, beat ${beat}`).toMatch(/^duck/)
     expect(at({ roomWon: true, roomsWon: 1 })).toBe('hit')
     expect(at({ roomWon: true, roomsWon: 4 })).toBe('beaten')
   })

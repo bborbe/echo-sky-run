@@ -220,11 +220,11 @@ function overlapOf(a: Box, b: Box): Box | null {
  * The placement decision alone, placing nothing: the checks in the order the rule makes them, and the
  * reason and the parts in the way come from the check that said no.
  */
-function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacementOptions): EchoPlacement {
+function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacementOptions, pulled?: Box): EchoPlacement {
   if (o.climbing === true) return { placed: false, refusal: { reason: 'net' } }
   if (field.airCharges <= 0) return { placed: false, refusal: { reason: 'charge' } }
   if (o.oneAtATime === true && field.echoes.length > 0) return { placed: false, refusal: { reason: 'one-echo' } }
-  const box = echoMouthBox(echoBoxAt(player), o.echoMouths, map, o.solids)
+  const box = pulled ?? echoMouthBox(echoBoxAt(player), o.echoMouths, map, o.solids)
   // The boss's own barred box, the region no Echo may be left in.
   if (o.barred != null) return { placed: false, refusal: { reason: 'wall', box, parts: [o.barred] } }
   // The boss's own solids (solidsFor: barriers, posts, roofs) refuse a placement that overlaps them,
@@ -360,7 +360,9 @@ export function echoPlacement(
   map: TileMap,
   options: EchoPlacementOptions = {},
 ): EchoPlacement {
-  const decision = decideEcho(field, player, map, options)
+  // The mouth is asked once per press: the same pulled box decides the placement and is the box placed.
+  const box = echoMouthBox(echoBoxAt(player), options.echoMouths, map, options.solids)
+  const decision = decideEcho(field, player, map, options, box)
   if (!decision.placed) return decision
   const { lifeFrames = ECHO_LIFE_F, momentumVx = null, maxEchoes = Infinity } = options
   // The Echo Goggles' budget: a placement past the cap is accepted and evicts the oldest live Echo
@@ -368,7 +370,6 @@ export function echoPlacement(
   // the *refusing* cap the Echo gym uses; the two are separate rules and no level sets both. `shift`
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
-  const box = echoMouthBox(echoBoxAt(player), options.echoMouths, map, options.solids)
   const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
   if (momentumVx !== null && momentumVx !== 0) echo.vx = momentumVx
   field.echoes.push(echo)

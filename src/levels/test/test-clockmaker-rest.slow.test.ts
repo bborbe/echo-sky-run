@@ -15,7 +15,8 @@ import {
   startClockmakerRoom,
 } from './test-clockmaker-player.ts'
 import { beamClockmaker, cmSearchStart, randomClockmakerRun, replayClockmaker } from '../../toolkit/clockmaker-search.ts'
-import { CM4_LEDGE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4 } from '../../boss/clockmaker.ts'
+import { CM4_LEDGE, CM4_MOUTH_ZONE, CM_ROOM1, CM_ROOM2, CM_ROOM3, CM_ROOM4 } from '../../boss/clockmaker.ts'
+import { echoBoxAt } from '../../echo/echo.ts'
 import { PHASES, PHASE_COUNT, ROOMS, RUNS, STANDING, latePlan } from './clockmaker-slow.ts'
 
 describe('§ 5 point 1: the way through works in at least 6 of 10 cycle phases, 0.6 s late, small and big', () => {
@@ -134,14 +135,22 @@ describe('room 4 entrance ghost: leaving the ghost at the flag, the lamp or the 
           let n = 0
           for (let f0 = 0; f0 < 180; f0++) {
             const sim = startClockmakerRoom(4, grown, f0)
-            let held = false
-            const r = playClockmaker(sim, room4EntrancePlan({ placeAt, jumpFrame, dodges: false }), {
-              cap: 1400,
-              watch: (s) => {
-                if (clockmakerField(s).view.leverHeld) held = true
-              },
-            })
-            if (held) {
+            const base = room4EntrancePlan({ placeAt, jumpFrame, dodges: false })
+            let inMouth = false
+            const plan = (s: typeof sim, f: number) => {
+              const inp = base(s, f)
+              if (inp.echoPressed) {
+                const b = echoBoxAt({ x: s.player.x, y: s.player.y, w: 12, h: s.player.h })
+                inMouth =
+                  b.x >= CM4_MOUTH_ZONE.x &&
+                  b.x <= CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w &&
+                  b.y >= CM4_MOUTH_ZONE.y &&
+                  b.y <= CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h
+              }
+              return inp
+            }
+            const r = playClockmaker(sim, plan, { cap: 1400 })
+            if (inMouth) {
               pulled += 1
               if (r.won) pulledWins += 1
               continue

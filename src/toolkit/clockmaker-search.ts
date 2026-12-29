@@ -15,6 +15,7 @@
 import { NO_ASSISTS } from '../game/assists.ts'
 import { createSim, stepSim, type SimInput, type SimState } from '../game/sim.ts'
 import { echoPlacement } from '../echo/echo.ts'
+import { bossSolidsInto } from '../game/sim.ts'
 import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { cloneSim } from './reachability.ts'
@@ -93,7 +94,7 @@ export function cmSearchStart(room: ClockmakerRoomId, grown: boolean, phase = 0,
 
 /** Put a ghost at a wrong place (not the one the boss showed) for the wrong-place runs. */
 export function cmPlaceGhost(sim: SimState, x: number, y: number): boolean {
-  return echoPlacement(sim.field, { x, y, w: 12, h: 14 }, sim.map, { echoMouths: sim.rules.echoMouths }).placed
+  return echoPlacement(sim.field, { x, y, w: 12, h: 14 }, sim.map, { echoMouths: sim.rules.echoMouths, solids: bossSolidsInto(sim) }).placed
 }
 
 const input = (dir: -1 | 0 | 1, jump: boolean, pressed: boolean, sprint: boolean, echo: boolean, held: number): SimInput => ({

@@ -293,6 +293,11 @@ function pendulumBobInto3(cycleF: number, out: PendulumBox): void {
 }
 void PENDULUM
 
+/** Room 4's duct mouth in room px: the real reach of the pull (condition 2): from the lever's right edge
+ * x 112 to 24 px in front of the wall face x 144, and 16 px above the slit top y 124 down to 16 px
+ * below the slit bottom y 137 (the ghost box is 4 px high, so its top runs 108..149). */
+export const CM4_MOUTH_ZONE: Box = { x: 112, y: 108, w: 56, h: 41 }
+
 /** Room 4, The bellows duct: 30 columns, flat floor from col 9, the duct in the left end wall. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
@@ -309,9 +314,8 @@ export const CM_ROOM4: ClockmakerRoomSpec = {
   bossX: 25 * TILE + 8,
   key: { x: 23 * TILE, y: CM_FLOOR_Y - 40, w: 32, h: 12 },
   keyHeight: 40,
-  // The outline stands where leaving the ghost really works: the mouth of the slit, where the ghost
-  // sticks 10 px into the duct wind.
-  mark: { x: 120, y: 124, w: 24, h: 13 },
+  // The outline marks the real duct mouth: where leaving the ghost works.
+  mark: CM4_MOUTH_ZONE,
   barrier: { x: 336, y: -192, w: 16, h: 384 },
   goal: { col: 25, row: 11 },
   restBeat: 0,
@@ -390,6 +394,21 @@ export const CM4_MOUTH_FRONT = 24
 /** How far inside the mouth the pulled ghost is set, px (10 px of its 32 px box is inside the slit). */
 export const CM4_MOUTH_INSET = 10
 
+/**
+ * A shut shutter never holds Pip inside its column: a Pip inside the red column when it shuts (the
+ * tick the ghost runs out) is put through to the key's side (the column's right edge). A Pip not yet
+ * in the column is simply stopped by the shut shutter.
+ */
+export function cm4ShutterPush(player: { x: number; y: number; h: number }, originX = 0): boolean {
+  const left = originX + CM4_SHUTTER.x
+  const right = left + CM4_SHUTTER.w
+  const inside = player.x + 12 > left + 0.01 && player.x < right - 0.01
+  if (!inside) return false
+  if (player.y + player.h <= 0 || player.y >= CM_FLOOR_Y) return false
+  player.x = right
+  return true
+}
+
 /** Room 4's duct mouth, in level px for the room at `originX`: the slit's pull on a ghost left near it. */
 export function cm4EchoMouth(originX = 0): EchoMouthSpec {
   return {
@@ -453,6 +472,8 @@ export interface ClockmakerState {
    * not in its last frame): the dashed outline marks the lever, where the Echo belongs. Drawing only.
    */
   echoMiss: boolean
+  /** Room 4: what the missed Echo needs to move — 'higher', 'lower' or 'closer' — or null. Drawing only. */
+  echoMissHint: 'higher' | 'lower' | 'closer' | null
   /**
    * Room 4: the entry hint (the bird's dashed outline at the slit's mouth) before the first blow after
    * coming in. Separate from `outlineShown` so it stays out of the boss's search key. Drawing only.
@@ -487,6 +508,7 @@ export function createClockmakerState(room: ClockmakerRoomId): ClockmakerState {
     lastLaunchF: -1,
     outlineShown: false,
     echoMiss: false,
+    echoMissHint: null,
     entryHint: room === 4,
     prevFeet: Number.NaN,
     hitBy: null,
@@ -514,6 +536,7 @@ export function respawnClockmaker(s: ClockmakerState): void {
   s.stompedNow = false
   s.outlineShown = false
   s.echoMiss = false
+  s.echoMissHint = null
   s.entryHint = s.room === 4
   s.pipX = clockmakerRoomSpec(s.room).spawn.col * TILE
 }
@@ -537,12 +560,7 @@ export function cm4EchoHoldsLever(
  * The duct mouth zone beside the slit, where an Echo that has missed hangs: from the lever's right edge to
  * 32 px past the wall face (the mouth), 12 px above and below the slit rows.
  */
-export const CM4_MISS_ZONE: Box = {
-  x: CM4_LEVER.x + CM4_LEVER.w,
-  y: CM4_SLIT.y - 12,
-  w: CM4_SLIT.x + CM4_SLIT.w - (CM4_LEVER.x + CM4_LEVER.w) + 32,
-  h: CM4_SLIT.h + 24,
-}
+export const CM4_MISS_ZONE: Box = CM4_MOUTH_ZONE
 
 /**
  * True when a living Echo hangs beside the duct mouth and has missed: it is not on the lever, it is not
@@ -551,6 +569,14 @@ export const CM4_MISS_ZONE: Box = {
  * gone after the step's ageing). An Echo on its way in or on the lever is not a miss.
  */
 export function cm4EchoMisses(echoes: readonly CmEchoLike[]): boolean {
+  return cm4EchoMissHint(echoes) !== null
+}
+
+/**
+ * What a missed Echo beside the duct mouth needs to move: 'higher' when it lies below the slit, 'lower'
+ * when it lies above it, 'closer' when its height already fits but it is too far from the mouth.
+ */
+export function cm4EchoMissHint(echoes: readonly CmEchoLike[]): 'higher' | 'lower' | 'closer' | null {
   for (let i = 0; i < echoes.length; i++) {
     const e = echoes[i]!
     if (e.life !== undefined && e.life <= 1) continue
@@ -559,9 +585,13 @@ export function cm4EchoMisses(echoes: readonly CmEchoLike[]): boolean {
     // On the lever is the lever's own job, never a miss.
     if (e.x + e.w > CM4_LEVER.x && e.x < CM4_LEVER.x + CM4_LEVER.w && e.y + e.h > CM4_LEVER.y && e.y < CM4_LEVER.y + CM4_LEVER.h) continue
     // Beside the mouth: its box overlaps the mouth zone right of the lever.
-    if (e.x + e.w > CM4_MISS_ZONE.x && e.x < CM4_MISS_ZONE.x + CM4_MISS_ZONE.w && e.y + e.h > CM4_MISS_ZONE.y && e.y < CM4_MISS_ZONE.y + CM4_MISS_ZONE.h) return true
+    if (e.x + e.w > CM4_MISS_ZONE.x && e.x < CM4_MISS_ZONE.x + CM4_MISS_ZONE.w && e.y + e.h > CM4_MISS_ZONE.y && e.y < CM4_MISS_ZONE.y + CM4_MISS_ZONE.h) {
+      if (e.y < CM4_SLIT.y) return 'lower'
+      if (e.y > CM4_SLIT.y + CM4_SLIT.h - 4) return 'higher'
+      return 'closer'
+    }
   }
-  return false
+  return null
 }
 
 // --- The step --------------------------------------------------------------------------------------
@@ -596,6 +626,8 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   // waves; when the ghost goes it runs on from 240.
   if (!s.stepped) {
     s.stepped = true
+    // A practice start with the ghost already on the lever: the clock is at 240 on the first tick too.
+    if (s.room === 4 && s.leverHeld) s.cycleF = CM_KEY_FROM
   } else if (s.room === 4 && s.leverHeld) {
     s.cycleF = CM_KEY_FROM
     s.birds.length = 0
@@ -624,7 +656,8 @@ export function stepClockmaker(s: ClockmakerState, echoes: readonly CmEchoLike[]
   //   while the wind blows it in, not in its last frame, and not on the lever.
   if (s.room === 4) {
     if (s.cycleF === CM_BLOW_AT) s.entryHint = false
-    s.echoMiss = !s.roomWon && !s.leverHeld && cm4EchoMisses(echoes)
+    s.echoMissHint = !s.roomWon && !s.leverHeld ? cm4EchoMissHint(echoes) : null
+    s.echoMiss = s.echoMissHint !== null
   }
   // Room 4: the duct wind, the beat 4 show's bird and the lever. The wind is off while the lever is
   // held; the streaks' drift stops with it.
@@ -930,6 +963,7 @@ export function clockmakerStomp(s: ClockmakerState): void {
   s.leverHeldF = 0
   s.outlineShown = false
   s.echoMiss = false
+  s.echoMissHint = null
 }
 
 // --- The view --------------------------------------------------------------------------------------
@@ -944,6 +978,8 @@ export interface ClockmakerView {
   readonly windOn: boolean
   readonly windSpeed: number
   readonly leverHeld: boolean
+  /** Room 4: what the missed Echo needs to move, or null. */
+  readonly echoMissHint: 'higher' | 'lower' | 'closer' | null
   readonly frozen: boolean
   readonly outline: CmMark | null
   readonly stoolTop: number
@@ -984,6 +1020,7 @@ export function clockmakerView(s: ClockmakerState): ClockmakerView {
     windOn: !s.roomWon && s.room === 4 && s.windSpeed > 0,
     windSpeed: s.roomWon ? 0 : s.windSpeed,
     leverHeld: !s.roomWon && s.leverHeld,
+    echoMissHint: s.echoMissHint,
     frozen: false,
     outline: clockmakerOutline(s),
     stoolTop: cm1StoolTop(s),

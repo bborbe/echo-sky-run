@@ -253,6 +253,7 @@ export const HARE_POSES = {
   duck: { ...HARE_STAND, ears: 'folded', left: [-14, -8], right: [14, -8], head: [0, 2], sink: 5 },
   duckLaugh: { ...HARE_STAND, ears: 'folded', eye: 'shut', mouth: 'laugh', left: [-12, -11], right: [12, -11], head: [1, 1], sink: 5 },
   duckPoint: { ...HARE_STAND, ears: 'folded', left: [-18, -13], right: [14, -8], head: [0, 2], sink: 5 },
+  pull: { ...HARE_STAND, ears: 'folded', left: [-16, -15], right: [16, -15], head: [0, 2], sink: 5 },
   rideBack: { ...HARE_STAND, ears: 'folded', left: [-15, -26], right: [15, -13], head: [2, 0] },
   rideOut: { ...HARE_STAND, ears: 'folded', left: [-20, -18], right: [14, -10], head: [-2, 1] },
   rideBackFar: { ...HARE_STAND, ears: 'folded', left: [-15, -13], right: [15, -26], head: [-1, 0] },

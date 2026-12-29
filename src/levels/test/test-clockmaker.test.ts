@@ -40,6 +40,7 @@ import {
   CM4_ENTRY_CYCLE_F,
   CM4_LEDGE,
   CM4_LEVER,
+  CM4_MOUTH_ZONE,
   CM4_SHUTTER,
   CM4_SLIT,
   CM4_TAP_F,
@@ -799,7 +800,7 @@ describe('watching must mean dodging: every standing place on every surface is a
   })
 
   it('room 4: the outline shows on beat 4 at the slit mouth, the beat 4 bird is fed into the duct and taps the lever at 188, and the won view is closed with the lever let go', () => {
-    expect(CM_ROOM4.mark).toEqual({ x: 120, y: 124, w: 24, h: 13 })
+    expect(CM_ROOM4.mark).toEqual(CM4_MOUTH_ZONE)
     expect(CM4_BIRD_FROM_X).toBe(CM4_SLIT.x + CM4_SLIT.w)
     expect(CM4_BIRD_STOP_X).toBe(CM4_LEVER.x + CM4_LEVER.w)
     const sim = startClockmakerRoom(4, false, 179)

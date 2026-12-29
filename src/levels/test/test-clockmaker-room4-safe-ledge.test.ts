@@ -4,17 +4,19 @@
 //   npx vitest run --project fast src/levels/test/test-clockmaker-room4-safe-ledge.test.ts
 
 import { describe, expect, it } from 'vitest'
-import { bossSolidsInto, createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { bossSolidsInto, createSim, simRoomWarp, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { NO_ASSISTS } from '../../game/assists.ts'
 import { overlapsSolid } from '../../physics/collision.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
-import { canPlaceEcho, echoBoxAt, echoMouthBox, echoRefusal, warpArrival, ECHO_H, ECHO_W, type EchoMouthSpec } from '../../echo/echo.ts'
+import { canPlaceEcho, echoBoxAt, echoMouthBox, echoPlacement, echoRefusal, warpArrival, ECHO_H, ECHO_W, type EchoMouthSpec } from '../../echo/echo.ts'
 import {
   CM4_ENTRY_CYCLE_F,
   CM4_LEDGE,
   CM4_LEVER,
+  CM4_MISS_ZONE,
   CM4_MOUTH_INSET,
+  CM4_MOUTH_ZONE,
   CM4_SHUTTER,
   CM4_SLIT,
   CM_FLOOR_Y,
@@ -25,6 +27,7 @@ import {
   clockmakerKeyOpen,
   clockmakerOutline,
   clockmakerTells,
+  cm4EchoMissHint,
   cm4EchoMouth,
   createClockmakerState,
   stepClockmaker,
@@ -32,6 +35,7 @@ import {
 } from '../../boss/clockmaker.ts'
 import { CM_JOINED_LAYOUT } from '../../boss/clockmaker-joined.ts'
 import { clockmakerField, clockmakerRules, key, ROOM4_PLACE_FRAME, startClockmakerRoom } from './test-clockmaker-player.ts'
+import { joinedField, startJoinedCorridor, startJoinedRoom } from './test-5-B-player.ts'
 import { CLOCKMAKER_ROOMS } from './test-clockmaker.level.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
 import { simRulesFor } from '../sim-rules.ts'
@@ -304,6 +308,16 @@ describe('room 4: the clock stands at 240 while the ghost holds the lever', () =
     }
   })
 
+  it('a practice start with the ghost already on the lever has the clock at 240 on the first tick', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown)
+      sim.field.echoes.push({ x: CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, w: 32, h: 4, life: 100 })
+      stepSim(sim, IDLE)
+      expect(clockmakerField(sim).state.cycleF, `${grown ? 'big' : 'small'}: first tick at 240`).toBe(CM_KEY_FROM)
+      expect(clockmakerField(sim).view.leverHeld).toBe(true)
+    }
+  })
+
   it('the tin bird of the beat 4 show never stops the clock', () => {
     const sim = startClockmakerRoom(4, false, 179)
     const fld = clockmakerField(sim)
@@ -319,7 +333,54 @@ describe('room 4: the clock stands at 240 while the ghost holds the lever', () =
     expect(sawTap, 'the bird tapped the lever during the run').toBe(true)
     expect(clockmakerField(sim).barrier(), 'the shutter stays shut through the bird show').toEqual(CM4_SHUTTER)
   })
+
+  it('the tick the ghost runs out: a Pip inside the column is put through to the key side, never stuck, never hurt; one not yet in it is stopped by the shutter, small and big', () => {
+    for (const grown of [false, true]) {
+      // Inside the red column while the ghost holds the lever: when it runs out he is put through to the key side.
+      {
+        const sim = startJoinedRoom(4, grown)
+        const field = joinedField(sim)
+        const origin = field.originOf(4)
+        playIdle(sim, 2)
+        sim.field.echoes.push({ x: origin + CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, prevX: origin + CM4_LEVER.x + 2, prevY: CM4_LEVER.y + 1, w: 32, h: 4, life: 20 })
+        const p = sim.player
+        p.x = origin + CM4_SHUTTER.x + 2
+        p.y = CM_FLOOR_Y - p.h
+        p.vx = 0
+        p.vy = 0
+        p.grounded = true
+        const deaths = sim.deaths
+        for (let f = 0; f < 40; f++) stepSim(sim, IDLE)
+        expect(field.stateOf(4)!.leverHeld, `${grown ? 'big' : 'small'}: the ghost is gone`).toBe(false)
+        expect(p.x, `${grown ? 'big' : 'small'}: put through to the key side`).toBeGreaterThanOrEqual(origin + CM4_SHUTTER.x + CM4_SHUTTER.w)
+        expect(sim.deaths, `${grown ? 'big' : 'small'}: never hurt`).toBe(deaths)
+      }
+      // Not yet in the column: the shut shutter stops him on its left side.
+      {
+        const sim = startJoinedRoom(4, grown)
+        const field = joinedField(sim)
+        const origin = field.originOf(4)
+        playIdle(sim, 2)
+        sim.field.echoes.push({ x: origin + CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, prevX: origin + CM4_LEVER.x + 2, prevY: CM4_LEVER.y + 1, w: 32, h: 4, life: 20 })
+        const p = sim.player
+        p.x = origin + CM4_SHUTTER.x - 20
+        p.y = CM_FLOOR_Y - p.h
+        p.vx = 0
+        p.vy = 0
+        p.grounded = true
+        for (let f = 0; f < 40; f++) stepSim(sim, IDLE)
+        expect(field.stateOf(4)!.leverHeld).toBe(false)
+        expect(p.x, `${grown ? 'big' : 'small'}: not pushed through from the left`).toBeLessThan(origin + CM4_SHUTTER.x)
+        expect(p.x + 12, `${grown ? 'big' : 'small'}: stopped by the shut shutter`).toBeLessThanOrEqual(origin + CM4_SHUTTER.x + 0.01)
+      }
+    }
+  })
 })
+
+/** Step the sim with no keys, ignoring the result. */
+function playIdle(sim: SimState, frames: number): void {
+  for (let f = 0; f < frames; f++) stepSim(sim, IDLE)
+}
 
 describe('room 4: the wind slides a ghost out from under Pip, room 4 only', () => {
   it('Pip standing on his own ghost at the wall no longer stops it: the ghost slides left and reaches the lever', () => {
@@ -363,17 +424,34 @@ describe('room 4: a ghost drawn into the slit never takes Pip along', () => {
       const before = { x: sim.player.x, y: sim.player.y }
       let fired = false
       let refused = false
+      let arrivalTick: { box: { x: number; y: number; w: number; h: number }; boss: { x: number; y: number; w: number; h: number }[]; warp: { x: number; y: number; w: number; h: number }[] } | null = null
       for (let f = 0; f < 40; f++) {
+        const wasFired = sim.warpFired
         stepSim(sim, key(0, false, false, false, false, f + 1))
         if (sim.warpFired) fired = true
         if (sim.warpRefused) refused = true
+        if (sim.warpFired && !wasFired && arrivalTick === null) {
+          const p = sim.player
+          arrivalTick = {
+            box: { x: p.x, y: p.y, w: PLAYER_W, h: p.h },
+            boss: bossSolidsInto(sim).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
+            warp: sim.warpSolids.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
+          }
+        }
       }
       if (fired) {
-        const p = sim.player
-        const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+        expect(arrivalTick, `${grown ? 'big' : 'small'}: the arrival tick was captured`).not.toBeNull()
+        const box = arrivalTick!.box
         expect(overlapsSolid(box, sim.map), `${grown ? 'big' : 'small'}: the warp lands in a free place, not in a wall`).toBe(false)
-        for (const s of bossSolidsInto(sim)) {
-          expect(box.x + box.w > s.x && box.x < s.x + s.w && box.y + box.h > s.y && box.y < s.y + s.h, `${grown ? 'big' : 'small'}: not inside a boss solid`).toBe(false)
+        // On the arrival tick the warp's own solid list carries the boss's solids (the duct fillers and the
+        // shut shutter), and the arrival is clear of every one of them.
+        expect(arrivalTick!.boss.length, `${grown ? 'big' : 'small'}: room 4 has boss solids`).toBeGreaterThan(0)
+        for (const s of arrivalTick!.boss) {
+          expect(
+            arrivalTick!.warp.some((w) => w.x === s.x && w.y === s.y && w.w === s.w && w.h === s.h),
+            `${grown ? 'big' : 'small'}: the warp's solids see the boss solid ${s.x},${s.y},${s.w}x${s.h} on the arrival tick`,
+          ).toBe(true)
+          expect(box.x + box.w > s.x && box.x < s.x + s.w && box.y + box.h > s.y && box.y < s.y + s.h, `${grown ? 'big' : 'small'}: the arrival is not inside a boss solid`).toBe(false)
         }
       } else {
         expect([refused, sim.player.x, sim.player.y], `${grown ? 'big' : 'small'}: refused, Pip stays`).toEqual([true, before.x, before.y])
@@ -387,6 +465,106 @@ describe('room 4: a ghost drawn into the slit never takes Pip along', () => {
         expect(overlapsSolid(arrival, sim.map), 'a direct warp arrival is free of the map').toBe(false)
         expect(arrival.x, 'the arrival stands right of the wall face').toBeGreaterThanOrEqual(WALL_X)
       }
+    }
+  })
+})
+
+describe('room 4: miss advice, one-pixel boundary seeds, live-floor dodge and the corridor start', () => {
+  it('miss advice and the mouth share one set of bounds; the hint says lower, higher or closer', () => {
+    expect(CM4_MISS_ZONE, 'one set of bounds').toEqual(CM4_MOUTH_ZONE)
+    const still = (x: number, y: number) => ({ x, y, prevX: x, prevY: y, w: ECHO_W, h: ECHO_H, life: 60, vx: 0 })
+    expect(cm4EchoMissHint([still(150, 110)]), 'above the slit: aim lower').toBe('lower')
+    expect(cm4EchoMissHint([still(150, 140)]), 'below the slit: aim higher').toBe('higher')
+    expect(cm4EchoMissHint([still(160, 126)]), 'same height, too far: closer').toBe('closer')
+    expect(cm4EchoMissHint([still(100, 126)]), 'on the lever: no miss').toBeNull()
+    expect(cm4EchoMissHint([still(180, 126)]), 'outside the mouth bounds: no miss').toBeNull()
+  })
+
+  it('one pixel outside each mouth edge is not pulled, and the boss solids refuse a seed inside them', () => {
+    const sim = createSim(parseLevel(CLOCKMAKER_ROOMS[4].rows), NO_ASSISTS, clockmakerRules(4)!)
+    const solids = bossSolidsInto(sim)
+    const at = (bx: number, by: number) => {
+      sim.field.airCharges = 1
+      sim.field.echoes.length = 0
+      const player = { x: bx + (ECHO_W - 12) / 2, y: by - 14, w: 12, h: 14 }
+      const decision = echoPlacement(sim.field, player, sim.map, { echoMouths: sim.rules.echoMouths, solids })
+      return { decision, box: echoBoxAt(player) }
+    }
+    // Right, top and bottom one pixel outside: accepted, untouched (not pulled).
+    for (const [bx, by] of [
+      [CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w + 1, 126],
+      [150, CM4_MOUTH_ZONE.y - 1],
+      [150, CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h + 1],
+    ] as const) {
+      const r = at(bx, by)
+      expect(r.decision.placed, `${bx},${by}: placed`).toBe(true)
+      expect(sim.field.echoes.pop(), `${bx},${by}: not pulled`).toEqual({ ...r.box, prevX: r.box.x, prevY: r.box.y, w: ECHO_W, h: ECHO_H, ghostH: 14, life: 240, maxLife: 240 })
+    }
+    // Left one pixel outside, inside the bottom filler: the boss solid refuses it.
+    const left = at(CM4_MOUTH_ZONE.x - 1, 140)
+    expect(left.decision.placed, 'left edge inside the boss solid is refused').toBe(false)
+    if (!left.decision.placed) expect(left.decision.refusal.reason).toBe('wall')
+  })
+
+  it('standing still on the live floor is hit by every blow; a jump before it clears it, small and big', () => {
+    for (const grown of [false, true]) {
+      for (const beat of [1, 2, 3] as const) {
+        const phase = (beat - 1) * 60
+        const stand = startClockmakerRoom(4, grown, phase)
+        stand.player.x = 160
+        stand.player.y = CM_FLOOR_Y - stand.player.h
+        stand.player.vx = 0
+        stand.player.vy = 0
+        stand.player.grounded = true
+        for (let f = 0; f < 60; f++) stepSim(stand, IDLE)
+        expect(clockmakerField(stand).state.hitCount, `${grown ? 'big' : 'small'} beat ${beat}: standing still is hit`).toBeGreaterThanOrEqual(1)
+        const dodge = startClockmakerRoom(4, grown, phase)
+        dodge.player.x = 160
+        dodge.player.y = CM_FLOOR_Y - dodge.player.h
+        dodge.player.vx = 0
+        dodge.player.vy = 0
+        dodge.player.grounded = true
+        for (let f = 0; f < 60; f++) {
+          const jump = f === 28
+          stepSim(dodge, key(0, f >= 28 && f < 58, jump))
+        }
+        expect(clockmakerField(dodge).state.hitCount, `${grown ? 'big' : 'small'} beat ${beat}: a jump clears it`).toBe(0)
+      }
+    }
+  })
+
+  it('striking the key after the ghost is gone stays allowed until 420, small and big', () => {
+    for (const grown of [false, true]) {
+      const sim = startClockmakerRoom(4, grown, 180)
+      const field = clockmakerField(sim)
+      sim.field.echoes.push({ x: CM4_LEVER.x + 2, y: CM4_LEVER.y + 1, prevX: CM4_LEVER.x + 2, prevY: CM4_LEVER.y + 1, w: 32, h: 4, life: 2 })
+      const p = sim.player
+      p.x = CM_ROOM4.key.x + 8
+      p.y = CM_ROOM4.key.y - p.h - 14
+      p.vx = 0
+      p.vy = 1
+      p.grounded = false
+      let heldFrames = 0
+      for (let f = 0; f < 80 && !field.state.roomWon && sim.deaths === 0; f++) {
+        stepSim(sim, IDLE)
+        if (field.state.leverHeld) heldFrames += 1
+      }
+      expect(heldFrames, `${grown ? 'big' : 'small'}: the ghost held the lever at first`).toBeGreaterThan(0)
+      expect(field.state.leverHeld, `${grown ? 'big' : 'small'}: the ghost is gone`).toBe(false)
+      expect(field.state.roomWon, `${grown ? 'big' : 'small'}: the key can still be struck after the ghost is gone`).toBe(true)
+      expect(field.state.wonF, `${grown ? 'big' : 'small'}: the stomp runs on from 240 and lands before 420`).toBeGreaterThanOrEqual(CM_KEY_FROM)
+      expect(field.state.wonF, `${grown ? 'big' : 'small'}: before the key closes`).toBeLessThan(420)
+    }
+    expect(clockmakerKeyOpen(419), 'key open on the last frame').toBe(true)
+    expect(clockmakerKeyOpen(420), 'key closed at 420').toBe(false)
+  })
+
+  it('the corridor practice start carries room 4’s rules: no room 3 warp', () => {
+    for (const grown of [false, true]) {
+      const sim = startJoinedCorridor(grown)
+      expect(simRoomWarp(sim), `${grown ? 'big' : 'small'}: no warp in room 4's corridor`).toBe(false)
+      expect(sim.echoRoom, 'room 4 is the current echo room').toBe(4)
+      expect(sim.respawn.x, 'the respawn is still room 3’s flag').toBeLessThan(joinedField(sim).originOf(4))
     }
   })
 })

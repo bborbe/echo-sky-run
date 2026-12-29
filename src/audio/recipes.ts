@@ -160,6 +160,12 @@ export const WAY_EVENTS = ['way-clear'] as const
 /** World 5's own sounds: the Royal Beetle's spikes pushing out with a click, and his back bumping a switch too high for him. */
 export const WORLD5_EVENTS = ['royal-beetle-spikes', 'switch-bump'] as const
 
+/**
+ * The Clockmaker's room 4 (the bellows duct): the higher beat tick at 0, 60 and 120; the deep boom
+ * when a blow lands at 42, 102 and 162; and the wind heard alone through the calm.
+ */
+export const CLOCKMAKER_EVENTS = ['clockmaker-tick', 'clockmaker-blow', 'clockmaker-wind'] as const
+
 /** The ghost lamp: taking the ghost (short, upward) and its coming home (soft, two notes down). */
 export const LAMP_EVENTS = ['lamp-take', 'lamp-home'] as const
 
@@ -191,6 +197,7 @@ export type SoundEvent =
   | (typeof HARBOUR_EVENTS)[number]
   | (typeof WAY_EVENTS)[number]
   | (typeof WORLD5_EVENTS)[number]
+  | (typeof CLOCKMAKER_EVENTS)[number]
   | (typeof LAMP_EVENTS)[number]
   | (typeof WORLD4_EVENTS)[number]
   | (typeof SHIP_EVENTS)[number]
@@ -314,6 +321,9 @@ export const EVENT_RECIPE: Readonly<Record<SoundEvent, RecipeId>> = {
   'way-clear': 'way-clear',
   'royal-beetle-spikes': 'royal-beetle-spikes',
   'switch-bump': 'switch-bump',
+  'clockmaker-tick': 'clockmaker-tick',
+  'clockmaker-blow': 'clockmaker-blow',
+  'clockmaker-wind': 'clockmaker-wind',
   'lamp-take': 'lamp-take',
   'lamp-home': 'lamp-home',
   'saw-warn': 'saw-warn',
@@ -1236,6 +1246,22 @@ export const RECIPES: Readonly<Record<RecipeId, readonly Voice[]>> = {
     { wave: 'triangle', at: 0.01, dur: 0.59, freq: hz(57), freqEnd: hz(58), gain: 0.14, attack: 0.05, sustain: 0.9, release: 0.1 },
     { wave: 'noise', at: 0, dur: 0.6, freq: 0, gain: 0.08, attack: 0.03, decay: 0.1, sustain: 0.6, release: 0.12, highpass: 1500, lowpass: 6500, seed: 643 },
   ],
+  // The Clockmaker's room 4: a higher wooden tick on beats 1 to 3 (0, 60, 120), the deep boom of a
+  // blow at 42, 102 and 162, and the quiet wind heard alone through the calm.
+  'clockmaker-tick': [
+    { wave: 'square', at: 0, dur: 0.045, freq: 1650, freqEnd: 1180, gain: 0.26, duty: 0.3, attack: 0.001, decay: 0.045, sustain: 0, lowpass: 5400 },
+    { wave: 'triangle', at: 0.004, dur: 0.06, freq: 2300, gain: 0.12, attack: 0.001, decay: 0.06, sustain: 0 },
+  ],
+  'clockmaker-blow': [
+    { wave: 'sine', at: 0, dur: 0.45, freq: 86, freqEnd: 32, gain: 0.68, attack: 0.002, decay: 0.45, sustain: 0 },
+    { wave: 'sine', at: 0.012, dur: 0.34, freq: 54, freqEnd: 27, gain: 0.36, attack: 0.002, decay: 0.34, sustain: 0 },
+    { wave: 'noise', at: 0, dur: 0.32, freq: 0, gain: 0.28, attack: 0.002, decay: 0.32, sustain: 0, lowpass: 420, seed: 701 },
+    { wave: 'square', at: 0, dur: 0.05, freq: 140, freqEnd: 58, gain: 0.12, attack: 0.001, decay: 0.05, sustain: 0, lowpass: 900 },
+  ],
+  'clockmaker-wind': [
+    { wave: 'noise', at: 0, dur: 0.55, freq: 420, freqEnd: 920, gain: 0.16, attack: 0.12, decay: 0.1, sustain: 0.6, release: 0.18, highpass: 180, lowpass: 1500, seed: 703 },
+    { wave: 'sine', at: 0, dur: 0.5, freq: 96, freqEnd: 88, gain: 0.11, attack: 0.15, decay: 0.1, sustain: 0.5, release: 0.15 },
+  ],
 }
 
 /** Every recipe id: the 17 events of 1-1, the world-1 entity, Baron and harbour recipes, then the later ones. */
@@ -1263,6 +1289,7 @@ export const RECIPE_IDS: readonly RecipeId[] = [
   ...HARBOUR_EVENTS,
   ...WAY_EVENTS,
   ...WORLD5_EVENTS,
+  ...CLOCKMAKER_EVENTS,
   ...LAMP_EVENTS,
   ...WORLD4_EVENTS,
   ...SHIP_EVENTS,

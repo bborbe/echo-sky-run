@@ -12,6 +12,7 @@ import {
   CM4_TOP_FILLER,
   CM4_WIND,
   cm3ThrowAt,
+  cm4ShutterPush,
   CM_FLOOR_Y,
   clockmakerBeat,
   clockmakerRoomSpec,
@@ -145,6 +146,10 @@ export function createClockmakerField(
         out.push(CM4_BOTTOM_FILLER)
         if (!state.leverHeld) out.push(CM4_SHUTTER)
       }
+    },
+    pushOut(player): void {
+      if (state.room !== 4 || state.roomWon || state.leverHeld) return
+      cm4ShutterPush(player)
     },
     defeated(): boolean {
       return state.roomWon

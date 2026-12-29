@@ -404,6 +404,11 @@ export interface BossHook {
   steer?(cargo: CargoField, player: PlayerState): BossCarry | null
   /** Add the boss's solid parts that block Pip where he is this frame to his solids: a wall is a wall, not a push. */
   solidsFor?(player: PlayerState, out: Box[]): void
+  /**
+   * A boss whose solid has just closed on Pip moves him out (the Clockmaker's shutter puts a Pip inside
+   * its column through to the key's side, never stuck and never hurt). Absent on every other boss.
+   */
+  pushOut?(player: PlayerState, map: TileMap, solids: readonly Box[]): void
   /** True where Pip can never win from and only a blow would send him back: with the invincible assist the room restarts instead. */
   stranded?(player: PlayerState): boolean
   /**
@@ -3024,8 +3029,6 @@ export function stepSim(sim: SimState, input: SimInput): void {
   sim.gateBoxes.length = 0
   fillWellGates(sim.wells, sim.gateBoxes)
   for (let i = 0; i < sim.gateBoxes.length; i++) sim.solidBoxes.push(sim.gateBoxes[i])
-  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
-  fillWarpSolids(sim)
   // World 4's forces move the Echoes before the one-way tops are built, so a platform is at the spot
   // a force put it this frame rather than one frame behind.
   stampEchoPrevX(sim)
@@ -3033,8 +3036,11 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepPendulums(sim)
   STANDING_BEFORE = echoUnderFoot(sim)
   // The boss's own solids (its `solidsFor`: barriers, posts, roofs) are real walls for the Echoes too:
-  // a ghost the wind carries into one stops at its side, the same as at a tile.
+  // a ghost the wind carries into one stops at its side, the same as at a tile. They are in the
+  // warp's solid list too, so a warp never lands in a boss solid (the shutter, the duct fillers).
   sim.boss?.solidsFor?.(sim.player, sim.solidBoxes)
+  // The warp reads every dynamic solid, including one the player's collision stepped aside for.
+  fillWarpSolids(sim)
   stepEchoForces(sim, jumpsThisFrame(sim.player, input), input.jump === true)
   // Pip's own share of the solid cargo goes in after the Echoes have moved: which piece blocks depends on
   // whose box is asked, and `stepEchoForces` has asked for each Echo.
@@ -3273,6 +3279,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   let bossHit = false
   if (sim.boss !== null) {
     sim.boss.step(sim.field.echoes, sim.props.props)
+    sim.boss.pushOut?.(sim.player, map, sim.solidBoxes)
     bossHit = sim.boss.hits(
       sim.player.x,
       sim.player.y,
