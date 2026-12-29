@@ -35,9 +35,9 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * bounces off the Royal Beetle with Run and Jump held, then Pip high above the ledge on the Echo he
  * has just cast with Run and Jump held, the Echo key under the ghost, and an arrow from the ghost up
  * and over to the far bank. `leads` is 5-4 step 2's wide sign, two pictures side by side too: Pip in
- * the jump, running, taps the Echo key and the ghost leaves him to the right with its own speed lines;
- * then the ghost far right, the Royal Chaser rolling after it past the net, and Pip already on the net,
- * climbing up. Drawing only.
+ * a small hop, running, taps the Echo key and the ghost leaves just below his feet; then the ghost at
+ * the king's head height flying ahead, the Royal Chaser close behind it past the net, and Pip already
+ * on the net, climbing up. Drawing only.
  */
 export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft' | 'stompStep' | 'leads'
 

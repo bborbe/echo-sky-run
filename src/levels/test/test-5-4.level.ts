@@ -398,10 +398,10 @@ export const LEVEL_META = {
       // Step 2 after him: the ghost moves out ahead and the Chaser follows it. It goes at three quarters
       // of a sprint (2.25 px/f, `echoRunSpeed`): a slightly slower ghost, so the doorway and the net stay
       // in reach of the timing (with the two-tile threshold: about two thirds of the jump/leave runs out).
-      // The sign shows the move in two pictures: Pip running in the jump taps the Echo key and the ghost
-      // leaves him to the right; then the ghost far right, the king rolling after it past the net, and Pip
-      // already on the net, climbing up. The keycap is the Echo key alone: plain C works better here than
-      // SHIFT+C (no SHIFT on the sign).
+      // The sign shows the move in two pictures, both low as it really works: Pip in a small hop, running,
+      // taps the Echo key and the ghost leaves just below his feet; then the ghost at the king's head
+      // height flying ahead, the king close behind it past the net, and Pip already on the net, climbing
+      // up. The keycap is the Echo key alone: plain C works better here than SHIFT+C (no SHIFT on the sign).
       echoes: 1,
       picture: 'leads',
       momentumEcho: true,
