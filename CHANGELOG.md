@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: B-4 The Thirteenth Hour passes the level toolkit and ships as a real level of BONUS WORLD: its robust designer route (2376 f, 0 deaths, every jump pressed from the ground with margin so a press 0–3 frames late still lands) and fast line (2196 f), medal table from the designer run (author 2693, gold 3590, silver 4488, bronze 5386), golden replay, checkpoints every ≤ 12.0 s est., the level's tile (B-3 still NOT BUILT), its catalogue entry and tests; the plank outline's culling bounds are two tiles wide, and the clock face's centre reuses one object per frame. Level check PASS (2 decided, 10 unverified at the state cap); rating 78.
+
 ## v0.78.0
 
 - feat: the hidden bonus world's own place in the level selection and on the map — a save-gated BONUS WORLD row after World 5 (four tiles B-1 to B-4 in The Thirteenth Hour's snow, night and lamps look; B-1 and B-2 start as real levels of the set BONUS WORLD with their look, music, medals, best time, NEXT and saving; B-3 and B-4 read NOT BUILT, can be focused and never start), the map's bonus area stepped into from the world map (right from the last node, left from B-1 back, and a clickable or tappable arrow at the panel's edge both ways), the map's node lines showing coin slots only under a level that places coins (as the tiles do) and BONUS WORLD OPEN only on the world map, the bonus set kept out of the 100 % that opens it and out of every total, an old save's `test-b-1` / `test-b-2` best time shown on B-1 / B-2 read-only (never a clear, never an unlock), and the test-only `?bonus=1` preview that shows the unlocked grid and map with a read-only storage — nothing written at all (boot, save session, settings) — and runs started under it are practice (CONTINUE to B-2 in memory only); The Thirteenth Hour's scenery is prepared only when the bonus world is unlocked
