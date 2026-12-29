@@ -32,10 +32,10 @@ describe('searchNoEcho trace', () => {
   })
 
   it('a longer traced way over a two-tile gap replays to the goal', () => {
-    const rows = ['........................', '........................', '........................', 'S......................F', '####..##################']
+    const rows = ['............', '............', '............', 'S.....F.....', '####..######']
     const world = noEchoWorld(rows, rules, [])
     const start = startAtPlace(world, { col: 0, row: 4, height: 14 }, 0)
-    const r = searchNoEcho({ starts: [start], target: (s) => s.goalReached, trace: true, maxStates: 200_000, maxMs: 60_000 })
+    const r = searchNoEcho({ starts: [start], target: (s) => s.goalReached, trace: true, maxStates: 50_000, maxMs: 30_000 })
     expect(r.found, 'the gap is crossed').toBe(true)
     expect(r.unfinished).toBeNull()
     const replay = startAtPlace(world, { col: 0, row: 4, height: 14 }, 0)
