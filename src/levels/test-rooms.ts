@@ -123,6 +123,10 @@ interface TestRoomMeta extends RuleMeta {
   readonly gazeDeckOnly?: boolean
   /** A bumped switch's shut gate rattles in place instead of lifting (B-1), as `LevelMeta.doorRattle`. Drawing only. */
   readonly doorRattle?: boolean
+  /** The cable flashes in the frame the gear is pressed and the gate opens (B-3), not when the gate shuts. Drawing only. */
+  readonly gateFlashOnPress?: boolean
+  /** A ghost with own speed leaves two or three speed lines behind it (B-3). Drawing only. */
+  readonly echoSpeedLines?: boolean
   /** B-1's return puff: a short puff where a stomped room enemy comes back, in the last half second of the last Echo. Drawing only. */
   readonly returnPuff?: boolean
   /** The lamp hint's line from a column on (B-1's far landing): shown instead of the shell's walk-back line. Drawing only. */
@@ -142,6 +146,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly hintGoneAtEnemy?: EnemyKind
   /** Places from which the view looks further to the right, as `LevelMeta.looks`. */
   readonly looks?: readonly CameraLook[]
+  /** The room's Echo combination (SC1): the Echo properties it is built on, as `LevelMeta.echoes`; descriptive only. */
+  readonly echoes?: readonly string[]
 }
 
 export interface TestRoomModule {

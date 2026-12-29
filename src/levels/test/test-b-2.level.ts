@@ -103,6 +103,8 @@ export const LEVEL_META = {
   // the sleeping town and the sleeping fountain behind the play layer.
   artKit: ART_KIT,
   music: 'thirteenth-hour',
+  // The bonus world's Echo combination (SC1, the plan page's pair): the Echo Goggles and the water.
+  echoes: ['goggles', 'water'],
   // The Echo Goggles: two Echoes at once, 6 s each, a third replaces the oldest (the puzzle of steps 4
   // and 6 is the order of leaving them).
   goggles: { maxEchoes: 2, lifeF: 360 },
@@ -118,6 +120,8 @@ export const LEVEL_META = {
     { switchCol: 134, gateCol: 143, bend: true },
     { switchCol: 157, gateCol: 172, bend: true },
   ],
+  // The cable flashes in the frame the gear is pressed and the gate opens, as B-3's do (drawing only).
+  gateFlashOnPress: true,
   // The whole ghost presses a gear: a ghost seen covering one always does.
   wholeGhostPresses: true,
   // A refused cast on the ground beside a full wall is the wall's doing.

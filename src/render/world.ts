@@ -301,6 +301,10 @@ export interface WorldState {
   readonly signs?: readonly LevelSign[]
   /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
+  /** The cable flashes in the frame the gear is pressed and the gate opens (B-3), not when the gate shuts. Drawing only. */
+  readonly gateFlashOnPress?: boolean
+  /** A ghost with own speed leaves two or three speed lines behind it (B-3). Drawing only. */
+  readonly echoSpeedLines?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
@@ -832,6 +836,14 @@ export const DOOR_NUDGE_PX = 4
 export { CHASER_EYES_FLASH_F } from './chaser-flash.ts'
 /** Where the flash's sparks sit round the Chaser's centre, as shares of the ring's spread (hoisted: no per-draw array). */
 const CHASER_FLASH_SPARKS: readonly (readonly [number, number])[] = [[-13, -9], [12, -10], [-14, 8], [13, 8], [0, -14]]
+/** B-3's beltStands sign: the belt's brass marks and the white dotted line from Pip up to the Echo, as px in its 36 x 20 picture (hoisted: no per-draw array). */
+const BELT_STANDS_MARKS: readonly number[] = [12, 15, 18, 21]
+const BELT_STANDS_DOTS: readonly (readonly [number, number])[] = [[10, 9], [13, 8], [16, 7], [19, 6], [22, 5], [24, 4]]
+/** B-3's beltRuns sign: the belt's brass marks. */
+const BELT_RUNS_MARKS: readonly number[] = [10, 13, 16, 19, 22]
+/** B-3's speed lines behind a ghost with its own speed: [dy, length] px, the rim first and then the shorter cream core (hoisted: no per-draw array). */
+const ECHO_SPEED_RIM_LINES: readonly (readonly [number, number])[] = [[2, 5], [6, 7], [10, 4]]
+const ECHO_SPEED_CORE_LINES: readonly (readonly [number, number])[] = [[2, 3], [6, 4], [10, 2]]
 /** How far a Royal Beetle's back rises on its legs when it stretches up at a switch. */
 export const BEETLE_STRETCH_PX = 5
 /** The rows of legs at the bottom of his walking frame. */
@@ -3474,6 +3486,80 @@ export class WorldPainter {
   }
 
   /**
+   * B-3 step 1's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): Pip
+   * stands on the floor beside a belt, a white dotted line rises to the Echo (the blue ghost platform)
+   * on the gear at the belt's end. No key, no words.
+   */
+  private drawBeltStandsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The floor, and the belt running right along it.
+    rect('earthLight', 0, 16, 36, 4)
+    rect('outline', 10, 16, 15, 2)
+    rect('steel', 11, 16, 13, 1)
+    for (const px of BELT_STANDS_MARKS) rect('brassLight', px, 16, 2, 1)
+    // Pip standing beside the belt.
+    this.drawMiniPip(ctx, x + 2, y + 10)
+    // The gear at the belt's end: teeth, dark edge, brass ring and its steel hub.
+    rect('brass', 27, 5, 1, 1)
+    rect('brass', 32, 5, 1, 1)
+    rect('outline', 27, 6, 6, 1)
+    rect('outline', 26, 7, 8, 2)
+    rect('outline', 27, 9, 6, 1)
+    rect('brass', 28, 6, 4, 1)
+    rect('brass', 27, 7, 6, 2)
+    rect('brass', 28, 9, 4, 1)
+    rect('brass', 25, 7, 1, 2)
+    rect('brass', 34, 7, 1, 2)
+    rect('brass', 27, 10, 1, 1)
+    rect('brass', 32, 10, 1, 1)
+    rect('steel', 30, 7, 1, 2)
+    // The Echo on the gear: the blue ghost platform on its top.
+    this.drawMiniPlatform(ctx, x + 26, y + 2, 9)
+    // The white dotted line from Pip up to the Echo.
+    for (const [px, py] of BELT_STANDS_DOTS) rect('white', px, py, 1, 1)
+  }
+
+  /**
+   * B-3 step 4's sign picture (36 x 20 px, filling the 44 x 28 board): Pip runs onto a belt, the Echo
+   * (the blue ghost platform with Pip on it) rides it, a long white arrow points to the far wall with
+   * the gear on it. No key, no words.
+   */
+  private drawBeltRunsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The floor and the belt.
+    rect('earthLight', 0, 16, 36, 4)
+    rect('outline', 8, 16, 15, 2)
+    rect('steel', 9, 16, 13, 1)
+    for (const px of BELT_RUNS_MARKS) rect('brassLight', px, 16, 2, 1)
+    // Pip running onto the belt's left end.
+    this.drawMiniPip(ctx, x + 1, y + 10)
+    // The Echo riding the belt, with Pip on it.
+    this.drawMiniPlatform(ctx, x + 10, y + 12, 12)
+    this.drawMiniPip(ctx, x + 13, y + 6)
+    // The long white arrow to the far wall.
+    rect('white', 22, 9, 6, 1)
+    rect('white', 27, 8, 1, 1)
+    rect('white', 28, 9, 1, 1)
+    rect('white', 27, 10, 1, 1)
+    // The far wall and the gear on it.
+    rect('outline', 31, 2, 5, 14)
+    rect('earthLight', 32, 3, 3, 12)
+    rect('brass', 29, 3, 1, 1)
+    rect('brass', 34, 3, 1, 1)
+    rect('outline', 29, 4, 6, 1)
+    rect('outline', 28, 5, 8, 2)
+    rect('outline', 29, 7, 6, 1)
+    rect('brass', 30, 4, 4, 1)
+    rect('brass', 29, 5, 6, 2)
+    rect('brass', 30, 7, 4, 1)
+    rect('brass', 27, 5, 1, 2)
+    rect('brass', 36, 5, 1, 2)
+    rect('brass', 29, 8, 1, 1)
+    rect('brass', 34, 8, 1, 1)
+    rect('steel', 32, 5, 1, 2)
+  }
+
+  /**
    * The pendulum room's sign picture, two panels one above the other (24 x 22 px, the same 24 px wide
    * as every other sign picture so the board keeps its place):
    *   top — the bob throws Pip up: a bright brass ball on a short rod, motion marks, an up-right arrow
@@ -3673,8 +3759,11 @@ export class WorldPainter {
 
   /** The frame a cued gate shut, while its cable's one flash lasts; null otherwise. The state is the run's (`door.shutF`). */
   private static cableFlashF(door: Door, state: WorldState): number | null {
-    if (door.shutF === undefined) return null
-    const f = state.frames - door.shutF
+    // A level that declares `gateFlashOnPress` (B-3) flashes in the frame its gear is pressed and the
+    // gate opens; every other level flashes when the gate shuts, as before.
+    const since = state.gateFlashOnPress === true ? door.openF : door.shutF
+    if (since === undefined) return null
+    const f = state.frames - since
     return f >= 0 && f <= PLATE_CABLE_FLASH_F ? f : null
   }
 
@@ -3741,6 +3830,12 @@ export class WorldPainter {
     } else if (room.picture === 'overstone') {
       // B-2 step 6's sign: the ghost on the stream drifting over the stone, no key (36 x 20 px).
       this.drawOverstonePicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'beltStands') {
+      // B-3 step 1's sign: Pip stands beside a belt, the Echo on the gear at its end, no key (36 x 20 px).
+      this.drawBeltStandsPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'beltRuns') {
+      // B-3 step 4's sign: Pip running onto a belt, the long arrow with Pip on the Echo, the far wall's gear (36 x 20 px).
+      this.drawBeltRunsPicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)
@@ -7276,6 +7371,15 @@ export class WorldPainter {
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
+    // B-3 (echoSpeedLines): a ghost placed with its own speed leaves two or three speed lines behind it.
+    if (state.echoSpeedLines === true && echo.vx !== undefined && Math.abs(echo.vx) > 0.2) {
+      const dir = echo.vx > 0 ? -1 : 1
+      const bx = dir < 0 ? gx - 1 : gx + ghost.width
+      ctx.fillStyle = this.palette.echoRim
+      for (const [dy, len] of ECHO_SPEED_RIM_LINES) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+      ctx.fillStyle = this.palette.cream
+      for (const [dy, len] of ECHO_SPEED_CORE_LINES) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+    }
 
     this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
     if (this.crown !== null) {

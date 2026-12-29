@@ -941,8 +941,22 @@ export interface ThirteenthHourKit {
   readonly shown?: readonly ThirteenthPicture[]
   /** The level's own sky picture: the great clock face, nearer with every part. Absent: no picture. */
   readonly clockFace?: ThirteenthClockFace
+  /** The level's own sky picture: the Clockmaker's Yard behind the great clock (B-3). Absent: no picture. */
+  readonly yard?: ThirteenthYard
   /** What of the room's sound the kit asks for: the blade's warning and the clock's strike at the goal. */
   readonly sounds?: ThirteenthSounds
+}
+
+/** The Clockmaker's Yard in the sky: a picture of its own, placed per part as the great clock face is. */
+export interface ThirteenthYard {
+  /** The picture's width and height in logical px. */
+  readonly w: number
+  readonly h: number
+  /**
+   * The picture's centre per part, in camera order (as the clock face's anchors): `x` a fraction of the
+   * view width, `y` px from the top; the centre glides between anchors as the camera runs.
+   */
+  readonly anchors: readonly ThirteenthClockAnchor[]
 }
 
 /** Where the great clock face stands when the camera centre is at `col`: its centre on the screen. */

@@ -9,7 +9,8 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { createSim } from '../../game/sim.ts'
+import { createSim, setTier, stepSim } from '../../game/sim.ts'
+import { levelDrawMeta } from '../../render/draw-meta.ts'
 import { gateBent, gateCued, type GateCue } from '../../game/switches.ts'
 import { artKitFor, type ThirteenthHourKit } from '../art-kit.ts'
 import { decorPaintBoxes } from '../../render/art/thirteenth.ts'
@@ -417,5 +418,27 @@ describe('the five gear-gate pairs are cued: each declared pair is a gear and it
     expect(b1).toHaveLength(1)
     expect(b1.every((q) => q.bend === undefined), 'B-1 declares no bent cable').toBe(true)
     for (const id of ['5-1', '5-2', '5-3', '5-4']) expect(findLevel(id)?.gateCues ?? []).toHaveLength(0)
+  })
+})
+
+describe('B-2\'s gate cables flash in the frame the gear is pressed and the gate opens (gateFlashOnPress)', () => {
+  it('declares gateFlashOnPress; gear 8 opens gate 21 and the door records the frame it opened, no shut frame', () => {
+    expect(levelDrawMeta('test-b-2').gateFlashOnPress).toBe(true)
+    const sim = createSim(map, NO_ASSISTS, rules) as any
+    sim.enemies.enemies = []
+    sim.player.x = 8 * TILE + 2
+    sim.player.y = 224 - sim.player.h
+    sim.player.vx = 0
+    sim.player.grounded = true
+    setTier(sim, 'super')
+    const door = sim.switches.doors.find((d: any) => d.x === 21 * TILE)
+    expect(door, 'gate 21').toBeDefined()
+    expect(door.openF, 'no open frame before the press').toBeUndefined()
+    const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    for (let i = 0; i < 8 && !door.open; i++) stepSim(sim, idle)
+    expect(door.open, 'the gate opens on the gear').toBe(true)
+    expect(typeof door.openF, 'the open frame is recorded').toBe('number')
+    expect(door.openF, 'the open frame is at most the current frame').toBeLessThanOrEqual(sim.frames)
+    expect(door.shutF, 'no shut frame yet').toBeUndefined()
   })
 })

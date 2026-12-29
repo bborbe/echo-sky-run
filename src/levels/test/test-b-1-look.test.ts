@@ -5,7 +5,9 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from '../../game/assists.ts'
-import { createSim, stepSim } from '../../game/sim.ts'
+import { createSim, setTier, stepSim } from '../../game/sim.ts'
+import { applyRunStart } from '../../game/run-start.ts'
+import { levelDrawMeta } from '../../render/draw-meta.ts'
 import { artKitFor, type ThirteenthHourKit } from '../art-kit.ts'
 import { flagRules } from '../level-rules.ts'
 import { findLevel } from '../catalogue.ts'
@@ -692,5 +694,23 @@ describe('B-1\'s bumped gate rattles in place instead of lifting; a level withou
     const lifted = drawn(undefined)
     expect(lifted.y, 'a level without doorRattle lifts the shut leaf (DOOR_NUDGE_PX)').toBe(door.y - 4)
     expect(lifted.bolt).toBe(false)
+  })
+})
+
+describe('B-1\'s gate cable flashes in the frame the gear is pressed and the gate opens (gateFlashOnPress)', () => {
+  it('declares gateFlashOnPress; gear 171 opens gate 178 and the door records the frame it opened, no shut frame', () => {
+    expect(levelDrawMeta('test-b-1').gateFlashOnPress).toBe(true)
+    const sim = createSim(map, NO_ASSISTS, rules) as any
+    applyRunStart(sim, map, { x: 171 * TILE, y: 15 * TILE - 14 })
+    setTier(sim, 'super')
+    const door = sim.switches.doors.find((d: any) => d.x === 178 * TILE)
+    expect(door, 'gate 178').toBeDefined()
+    expect(door.openF, 'no open frame before the press').toBeUndefined()
+    const idle = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
+    for (let i = 0; i < 20 && !door.open; i++) stepSim(sim, idle)
+    expect(door.open, 'the gate opens on the gear').toBe(true)
+    expect(typeof door.openF, 'the open frame is recorded').toBe('number')
+    expect(door.openF, 'the open frame is at most the current frame').toBeLessThanOrEqual(sim.frames)
+    expect(door.shutF, 'no shut frame yet').toBeUndefined()
   })
 })

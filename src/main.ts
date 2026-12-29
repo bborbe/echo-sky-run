@@ -2668,7 +2668,7 @@ function previewWorld(levelId: string | null): WorldState | null {
   if (run === null) return null
   if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
     const meta = levelDrawMeta(levelId)
-    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, signs: meta.signs, roomPictures: meta.roomPictures, holeLamps: meta.holeLamps, sawWarningOutline: meta.sawWarningOutline === true, cableEdge: meta.cableEdge === true } }
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, gateFlashOnPress: meta.gateFlashOnPress === true, echoSpeedLines: meta.echoSpeedLines === true, signs: meta.signs, roomPictures: meta.roomPictures, holeLamps: meta.holeLamps, sawWarningOutline: meta.sawWarningOutline === true, cableEdge: meta.cableEdge === true } }
   }
   return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
@@ -3441,6 +3441,8 @@ function frame(now: number): void {
     beetleFold: drawMeta.beetleFold,
     gazeDeckOnly: drawMeta.gazeDeckOnly,
     doorRattle: drawMeta.doorRattle,
+    gateFlashOnPress: drawMeta.gateFlashOnPress,
+    echoSpeedLines: drawMeta.echoSpeedLines,
     chaserFlash: (enemy) => chaserFlashAt(chaserFlashes, enemy),
     lampFly:
       lampFly === null

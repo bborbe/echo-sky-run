@@ -32,6 +32,7 @@ export const LEVEL_META = {
   sectionBounds: LEVEL_B_1_SECTION_BOUNDS,
   artKit: ROOM_META.artKit,
   music: ROOM_META.music,
+  echoes: ROOM_META.echoes,
   echoRooms: ROOM_META.echoRooms,
   plates: ROOM_META.plates,
   looks: ROOM_META.looks,
@@ -41,6 +42,7 @@ export const LEVEL_META = {
   lampHint: ROOM_META.lampHint,
   beetleWaitWide: ROOM_META.beetleWaitWide,
   gateCues: ROOM_META.gateCues,
+  gateFlashOnPress: ROOM_META.gateFlashOnPress,
   returnPuff: ROOM_META.returnPuff,
   retryHint: ROOM_META.retryHint,
 } as const

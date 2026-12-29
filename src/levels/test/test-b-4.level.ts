@@ -150,6 +150,8 @@ export const LEVEL_META = {
   // The bonus world's look and its own music (The Thirteenth Hour), with B-4's clock-face sky picture.
   artKit: ART_KIT,
   music: 'thirteenth-hour',
+  // The bonus world's Echo combination (SC1, the plan page's pair): the warp and the saw.
+  echoes: ['warp', 'saw'],
   warp: true,
   wallSignOnGround: true,
   // A shut Echo gate refuses a new Echo, placing only (this room alone): the belt cannot carry him
