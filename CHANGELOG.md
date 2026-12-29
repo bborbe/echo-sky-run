@@ -10,7 +10,15 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- test: B-1 The Bell Stair passes the level toolkit as the live test room `test-b-1` (no row, rule, timing, look or sound changed; it stays hidden from the level selection): the designer route through the real step (`test/test-b-1.route.ts`, 2587 f, 10 Echoes, no death) and the fast line (2342 f, 9.5 % shorter: the run key held, step 1b's Dream-Eater stomped on the first pass); the medal table registered in `medal-times.ts` from the recorded designer run (author 2932, gold 3909, silver 4887, bronze 5864 = 48.9 / 65.2 / 81.5 / 97.7 s), its golden replay (`test/test-b-1.replay.ts`), its spec and rating inputs (`test/test-b-1.spec.ts`, `rating-inputs.ts`: `make level-check LEVEL=test-b-1`, `make rate LEVEL=test-b-1`), the route in `autopilot-routes.ts` and `make record LEVEL=test-b-1`; the tests `test-b-1.toolkit.test.ts` (clear with no deaths, every jump up to 3 f late, safe spot every 4 s, 32-run fuzz clean, checkpoint gaps 6.6 to 14.7 s with respawn in 1 f, no blind landing, 188 of 240 f Echo life needed), `test-b-1.fast-route.test.ts`, `test-b-1.medals.test.ts`, `test-b-1.replay.test.ts` and the slow `level-check.test-b-1.slow.test.ts` (structure pass, the searches capped; the no-Echo proofs stay the existing slow tests)
+- test: B-1 The Bell Stair passes the level toolkit as the live test room `test-b-1` (nothing of its rows, rules, timings, look or sound changes; it stays hidden from the level selection): the designer route clears the populated room in 2587 f (43.1 s, 10 Echoes, no death) and a fast line in 2342 f, the medal table is registered from that recorded run (author 2932, gold 3909, silver 4887, bronze 5864), and a golden replay, spec, rating inputs and the toolkit, fast-route, medals, replay and slow level-check tests carry it. The Echo-timing check still reads 0 % for step 6's gear Echo because it holds its switch until it expires; its job is done at gate 178, and the shortest life the route needs is 188 of 240 f.
+
+## v0.73.0
+
+- feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row
+
+## v0.72.0
+
+- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout
 
 ## v0.71.0
 

@@ -53,6 +53,11 @@ export class FixedStepper {
     return this.accumulator / DT
   }
 
+  /** The pace the stepper is running at: 1 at full speed, 0.7 at 70 %. */
+  get pace(): number {
+    return this.speed
+  }
+
   reset(): void {
     this.accumulator = 0
   }

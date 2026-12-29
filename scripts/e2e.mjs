@@ -115,6 +115,9 @@ const SHIPPED_TILES = SHIPPED_GROUPS.flatMap((group) => group.items.map((item) =
 const SHIPPED_ROWS = SHIPPED_GROUPS.length
 const FIRST_TILE = SHIPPED_TILES[0]
 const LAST_TILE = SHIPPED_TILES[SHIPPED_TILES.length - 1]
+// The level selection ends with the fixed SETTINGS entry, after every tile; the tiles keep their indices.
+const SETTINGS_LABEL = 'SETTINGS'
+const withSettings = (tiles) => [...tiles, SETTINGS_LABEL]
 const TILE_VIEWPORT = tileViewportHeight(SHIPPED_ROWS)
 const VISIBLE_ROWS = tileVisibleRows()
 const FOUR_MAX = Math.max(0, SHIPPED_ROWS * TILE_ROW_PITCH - TILE_VIEWPORT)
@@ -500,8 +503,8 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(SHIPPED_TILES),
-    'the tile view lists the shipped levels',
+    JSON.stringify(title.menu?.items) === JSON.stringify(withSettings(SHIPPED_TILES)),
+    'the tile view lists the shipped levels and the fixed SETTINGS entry after them',
     JSON.stringify(title.menu?.items),
   )
   check(!title.card, 'the controls card does not cover the tile view: H opens it')
@@ -829,7 +832,8 @@ try {
   await lookPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   await lookPage.waitForFunction(() => window.__echoSkyRun.menu().index === 0, null, { timeout: 10000 })
   const look = []
-  const lookCount = await lookPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+  // The walk covers the catalogue's tiles only: the fixed SETTINGS entry after them has no preview.
+  const lookCount = SHIPPED_TILES.length
   for (let index = 0; index < lookCount; index++) {
     if (index > 0) await lookPage.keyboard.press('ArrowRight')
     // The picture is complete once the live run of the selected level is the one that is drawn.
@@ -1397,8 +1401,11 @@ try {
   await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
   const tileHeights = await mousePage.evaluate(() => window.__echoSkyRun.menuRows().rows.map((row) => row?.h ?? 0))
   check(
-    tileHeights.filter((h) => h > 0).length === SHIPPED_VISIBLE_TILES && tileHeights.filter((h) => h === 0).length === SHIPPED_TILES.length - SHIPPED_VISIBLE_TILES,
-    'three rows of the list are in view at once, and the fourth scrolls',
+    tileHeights.length === SHIPPED_TILES.length + 1 &&
+      tileHeights.filter((h) => h > 0).length === SHIPPED_VISIBLE_TILES + 1 &&
+      tileHeights.filter((h) => h === 0).length === SHIPPED_TILES.length - SHIPPED_VISIBLE_TILES &&
+      tileHeights[SHIPPED_TILES.length] > 0,
+    'three rows of the list are in view at once, the fourth scrolls, and the fixed SETTINGS entry stays visible',
     JSON.stringify(tileHeights),
   )
   /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
@@ -2782,8 +2789,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(SHIPPED_TILES) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify(SHIPPED_TILES.map((label) => label !== FIRST_TILE)),
+      JSON.stringify(firstLoad.items) === JSON.stringify(withSettings(SHIPPED_TILES)) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([...SHIPPED_TILES.map((label) => label !== FIRST_TILE), false]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -2861,8 +2868,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(SHIPPED_TILES) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify(SHIPPED_TILES.map((label) => label !== SHIPPED_TILES[0] && label !== SHIPPED_TILES[1])),
+      JSON.stringify(unlockView.items) === JSON.stringify(withSettings(SHIPPED_TILES)) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([...SHIPPED_TILES.map((label) => label !== SHIPPED_TILES[0] && label !== SHIPPED_TILES[1]), false]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -4242,7 +4249,7 @@ try {
     JSON.stringify(pitAfter),
   )
 
-  // 1-1 has one pit (cols 39-46) and its first flag stands before it (col 36), claimed by passing its
+  // 1-1 has one pit (cols 40-47) and its first flag stands before it (col 36), claimed by passing its
   // column on its own floor. So the unclaimed case starts between the two; the claimed one starts on the well's
   // grass, comes out by the flag on an Echo and runs into the pit. He must not have to climb the well again.
   const flightBefore = await pitAt('1-1', 600, 306)
@@ -4251,7 +4258,7 @@ try {
     "1-1's pit, no flag claimed: Pip is back at the start and in control, same frame",
     JSON.stringify(flightBefore),
   )
-  const flightAfter = await pitAt('1-1', 583, 418, OUT_OF_THE_WELL)
+  const flightAfter = await pitAt('1-1', 583, 402, OUT_OF_THE_WELL)
   check(
     flightAfter.deaths === 1 &&
       flightAfter.spawnX === 583 &&
@@ -4641,7 +4648,7 @@ try {
 
   // The same behind the leap over 1-1's pit, seen from its near side with the meadow kit's own sky. 1-2 has
   // no pit, so there is no gap to look through.
-  const flightGap = await skyInGap('?level=1-1&x=600&y=306', { cols: [39, 46], top: 20, sky: MEADOW_SKY })
+  const flightGap = await skyInGap('?level=1-1&x=600&y=306', { cols: [40, 47], top: 20, sky: MEADOW_SKY })
   check(
     flightGap.samples > 20 && flightGap.worst <= 6 && flightGap.drawn === 0,
     "behind the leap over 1-1's pit only the meadow sky shows (±6 per channel)",
@@ -8356,7 +8363,10 @@ try {
   // `npm run build` (`npm run fun` writes artifacts/sections, about 4.5 minutes of the job) and the
   // two blocks that run longest. They moved out of part 3, which ran past CI's 20-minute job limit;
   // the play log loads its own URLs and the strips only read artifacts/, so nothing they need is
-  // left in part 3.
+  // left in part 3. The settings-from-level-selection checks moved here from part 1 for the same
+  // reason: they open several fresh pages, and part 1 hit its 20-minute job limit with them. They run
+  // last in this part, after the frame-budget readings, so the pages they open cannot disturb them.
+
   // ---- the opt-in death recorder: ?record=1 buffers a real death and exports it as a file -------
   // Both halves of the contract, in a real browser. On: a death through the real fixed step lands in
   // the buffer and E writes a file whose contents match it. Off: the same level with no flag has no
@@ -9228,6 +9238,771 @@ try {
     check(false, 'the per-section artifacts are readable', String(err))
   }
 
+
+  // ---- SETTINGS from the level selection ------------------------------------------------------
+  // The first screen offers SETTINGS without scrolling and without starting a level: the fixed entry
+  // sits in the tile panel's header line, after every tile in the menu's items. Keyboard, gamepad and
+  // mouse select and open it, Esc opens it from the tile view, and leaving the settings returns to the
+  // level selection with the same tile selected. A setting changed there holds in the next level and
+  // after a reload, and the settings screen's footer line says how the selected row is changed.
+  const FULL_LEVELS = tileGroups(() => true).flatMap((group) => group.items.map((item) => item.level))
+  const FULL_SAVE = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: FULL_LEVELS,
+    relics: {},
+    bestTimes: {},
+    skipped: [],
+    baronDefeated: true,
+    secretExits: {},
+  }
+  /** The average colour of the bottom band of the drawn canvas (rows 204..223, below both panels). */
+  const backdropBand = (target) =>
+    target.evaluate(() => {
+      const canvas = document.querySelector('#game')
+      const { width, height } = canvas
+      const y0 = Math.min(height, 204)
+      const { data } = canvas.getContext('2d').getImageData(0, y0, width, Math.max(1, height - y0))
+      let r = 0
+      let g = 0
+      let b = 0
+      let n = 0
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i]
+        g += data[i + 1]
+        b += data[i + 2]
+        n += 1
+      }
+      return { r: r / n, g: g / n, b: b / n }
+    })
+  const bandDistance = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b)
+  // One page per save, resized to each window: two page loads instead of six, with the same three
+  // sizes and the same assertions on the row, the panel and the view at every size.
+  const settingsViews = []
+  for (const [saveName, save] of [['fresh', null], ['full', FULL_SAVE]]) {
+    const viewPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+    if (save !== null) await viewPage.addInitScript((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await viewPage.goto(URL, { waitUntil: 'load' })
+    await viewPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await viewPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+    for (const [w, h] of [[960, 540], [640, 480], [1706, 928]]) {
+      await viewPage.setViewportSize({ width: w, height: h })
+      // The canvas is refitted to the new window before the row is read, so the panel is laid out at
+      // the new logical width rather than the old one.
+      await viewPage.waitForFunction(
+        ([wantW, wantH]) => {
+          const canvas = document.querySelector('#game')
+          const logicalW = Math.max(16, Math.round(innerWidth * 224 / Math.max(innerHeight, 1)))
+          return innerWidth === wantW && innerHeight === wantH && canvas.width === logicalW && canvas.height === 224
+        },
+        [w, h],
+        { timeout: 10000 },
+      )
+      await viewPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      const seen = await viewPage.evaluate(() => {
+        const api = window.__echoSkyRun
+        const menu = api.menu()
+        const index = menu.items.indexOf('SETTINGS')
+        const row = api.menuRows().rows[index]
+        const box = api.overlayBox()
+        const canvas = document.querySelector('#game')
+        return {
+          index,
+          row,
+          box,
+          view: { w: canvas.width, h: canvas.height },
+          scroll: api.tileScroll(),
+          lines: api.overlayLines(),
+          items: menu.items.length,
+        }
+      })
+      settingsViews.push({ w, h, save: saveName, ...seen })
+    }
+    await viewPage.close()
+  }
+  check(
+    settingsViews.every(
+      (v) =>
+        v.index === v.items - 1 &&
+        v.row !== undefined &&
+        v.row.w > 0 &&
+        v.row.h > 0 &&
+        v.row.x >= v.box.x &&
+        v.row.x + v.row.w <= v.box.x + v.box.w &&
+        v.row.y >= v.box.y &&
+        v.row.y + v.row.h <= v.box.y + v.box.h &&
+        v.row.y >= 0 &&
+        v.row.y + v.row.h <= v.view.h &&
+        v.lines.includes('SETTINGS'),
+    ),
+    'SETTINGS stays inside the panel and the view at 960x540, 640x480 and 1706x928, on a fresh save and on a full save',
+    JSON.stringify(settingsViews.map((v) => ({ at: `${v.w}x${v.h}`, save: v.save, index: v.index, row: v.row, box: v.box, scrollMax: v.scroll.max }))),
+  )
+
+  const settingsTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await settingsTilePage.addInitScript(() => {
+    window.__pads = []
+    window.__makePad = (pressed = []) => ({
+      id: 'Xbox Wireless Controller',
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    })
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+  })
+  await settingsTilePage.goto(URL, { waitUntil: 'load' })
+  await settingsTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await settingsTilePage.evaluate(() => window.__echoSkyRun.hideControls())
+  const settingsTileNow = () =>
+    settingsTilePage.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      const api = window.__echoSkyRun
+      const menu = api.menu()
+      return {
+        screen: api.screen(),
+        index: menu?.index ?? -1,
+        item: menu?.items?.[menu.index] ?? null,
+        items: menu?.items ?? [],
+        lines: api.overlayLines(),
+      }
+    })
+  const freshEntry = await settingsTileNow()
+  check(
+    freshEntry.screen === 'tiles' &&
+      freshEntry.item === FIRST_TILE &&
+      freshEntry.index === 0 &&
+      freshEntry.items.indexOf('SETTINGS') === SHIPPED_TILES.length &&
+      freshEntry.lines.includes('SETTINGS'),
+    'the level selection opens on the level, with SETTINGS visible as its last row',
+    JSON.stringify(freshEntry),
+  )
+
+  // Keyboard: down through the set rows reaches SETTINGS (the tile before it was 5-1, the last row's
+  // first tile), Space opens the settings, and Esc returns to that same tile. While SETTINGS has the
+  // focus — and behind the settings opened from the level selection — the last tile's live preview
+  // keeps playing: the preview target does not fall back to the scene behind the menu.
+  await settingsTilePage.waitForFunction(
+    (first) => window.__echoSkyRun.previewRun().level === first && window.__echoSkyRun.previewRun().frames > 0,
+    FIRST_TILE,
+    { timeout: 10000 },
+  )
+  const LAST_ROW_FIRST = SHIPPED_TILES[SHIPPED_TILES.length - 5]
+  for (let i = 0; i < 5; i++) await settingsTilePage.keyboard.press('ArrowDown')
+  await settingsTilePage.waitForTimeout(250)
+  const settingsFocusBackdrop = await settingsTilePage.evaluate(() => ({
+    run: window.__echoSkyRun.previewRun(),
+    preview: window.__echoSkyRun.preview(),
+    pip: window.__echoSkyRun.previewPipBox(),
+  }))
+  const settingsFocusBand = await backdropBand(settingsTilePage)
+  const downToSettings = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  await settingsTilePage.waitForTimeout(250)
+  const settingsBackdrop = await settingsTilePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    run: window.__echoSkyRun.previewRun(),
+    preview: window.__echoSkyRun.preview(),
+    pip: window.__echoSkyRun.previewPipBox(),
+  }))
+  const settingsBackdropBand = await backdropBand(settingsTilePage)
+  const openedByKey = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const backByKey = await settingsTileNow()
+  check(
+    downToSettings.item === 'SETTINGS' &&
+      downToSettings.index === SHIPPED_TILES.length &&
+      openedByKey.screen === 'settings' &&
+      openedByKey.items[0] === 'MUSIC' &&
+      backByKey.screen === 'tiles' &&
+      backByKey.index === SHIPPED_TILES.length - 5 &&
+      backByKey.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'keyboard: down reaches SETTINGS, Space opens the settings, and Esc returns to the same tile',
+    JSON.stringify({ downToSettings, openedByKey, backByKey }),
+  )
+  check(
+    settingsFocusBackdrop.run.level === LAST_ROW_FIRST &&
+      settingsFocusBackdrop.run.activeRuns === 1 &&
+      settingsFocusBackdrop.run.frames > 0 &&
+      settingsFocusBackdrop.preview.level === LAST_ROW_FIRST &&
+      settingsFocusBackdrop.pip !== null &&
+      settingsBackdrop.screen === 'settings' &&
+      settingsBackdrop.run.level === LAST_ROW_FIRST &&
+      settingsBackdrop.run.activeRuns === 1 &&
+      settingsBackdrop.run.frames > 0 &&
+      settingsBackdrop.preview.level === LAST_ROW_FIRST &&
+      settingsBackdrop.pip !== null,
+    'the last selected tile keeps its live preview with SETTINGS focused and behind the settings opened from the level selection',
+    JSON.stringify({ settingsFocusBackdrop, settingsBackdrop }),
+  )
+
+  // Esc on the level selection opens the settings too, and Esc again returns to the same tile.
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const escFromTiles = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const escBack = await settingsTileNow()
+  check(
+    escFromTiles.screen === 'settings' &&
+      escBack.screen === 'tiles' &&
+      escBack.index === SHIPPED_TILES.length - 5 &&
+      escBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'Esc in the level selection opens the settings, and Esc again returns to the same tile',
+    JSON.stringify({ escFromTiles, escBack }),
+  )
+
+  // Gamepad: D-pad down reaches SETTINGS, A opens the settings, B returns to the same tile.
+  await settingsTilePage.evaluate(() => { window.__pads = [window.__makePad()] })
+  const tapPad = async (button) => {
+    await settingsTilePage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
+    await settingsTilePage.waitForTimeout(100)
+    await settingsTilePage.evaluate(() => { window.__pads = [window.__makePad()] })
+    await settingsTilePage.waitForTimeout(100)
+  }
+  await tapPad(13) // D-pad down: SETTINGS
+  const padOnSettings = await settingsTileNow()
+  await tapPad(0) // A: open settings
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const padOpened = await settingsTileNow()
+  await tapPad(1) // B: back
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const padBack = await settingsTileNow()
+  check(
+    padOnSettings.item === 'SETTINGS' &&
+      padOpened.screen === 'settings' &&
+      padBack.screen === 'tiles' &&
+      padBack.index === SHIPPED_TILES.length - 5 &&
+      padBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'gamepad: D-pad down reaches SETTINGS, A opens the settings, and B returns to the same tile',
+    JSON.stringify({ padOnSettings, padOpened, padBack }),
+  )
+  await settingsTilePage.evaluate(() => { window.__pads = [] })
+
+  // Mouse: pointing at SETTINGS selects it and a click opens the settings (the settings screen's
+  // own rows stay with the keyboard and the gamepad), and leaving returns to the tile selected before.
+  const rowPointIn = async (label) =>
+    settingsTilePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      const toX = innerWidth / canvas.width
+      const toY = innerHeight / canvas.height
+      return { x: (row.x + row.w / 2) * toX, y: (row.y + row.h / 2) * toY }
+    }, label)
+  const settingsPoint = await rowPointIn('SETTINGS')
+  await settingsTilePage.mouse.move(3, 3)
+  await settingsTilePage.mouse.move(settingsPoint.x, settingsPoint.y)
+  await settingsTilePage.waitForFunction(() => {
+    const menu = window.__echoSkyRun.menu()
+    return menu.items[menu.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  const hoverSettings = await settingsTileNow()
+  await settingsTilePage.mouse.click(settingsPoint.x, settingsPoint.y)
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const mouseOpened = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const mouseBack = await settingsTileNow()
+  check(
+    hoverSettings.item === 'SETTINGS' &&
+      mouseOpened.screen === 'settings' &&
+      mouseBack.screen === 'tiles' &&
+      mouseBack.index === SHIPPED_TILES.length - 5 &&
+      mouseBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'mouse: pointing at SETTINGS selects it, a click opens the settings, and leaving returns to the same tile',
+    JSON.stringify({ hoverSettings, mouseOpened, mouseBack }),
+  )
+
+  // The settings screen's footer line says how the selected row is changed, on a volume row and on
+  // every other row — not the volume wording alone.
+  await settingsTilePage.keyboard.press('ArrowDown') // from 5-1 down to SETTINGS
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const hintAt = async (steps) => {
+    for (let i = 0; i < steps; i++) await settingsTilePage.keyboard.press('ArrowDown')
+    return settingsTileNow()
+  }
+  const hintMusic = await hintAt(0)
+  const hintSpeed = await hintAt(2)
+  const hintInvincible = await hintAt(1)
+  const hintReset = await hintAt(5)
+  const hintControls = await hintAt(1)
+  const hintBack = await hintAt(1)
+  check(
+    hintMusic.item === 'MUSIC' &&
+      hintMusic.lines.includes('< >: VOLUME · ESC / B: BACK') &&
+      hintSpeed.item === 'SPEED 100%' &&
+      hintSpeed.lines.includes('< > / SPACE: CHANGE · ESC/B: BACK') &&
+      !hintSpeed.lines.includes('< >: VOLUME · ESC / B: BACK') &&
+      hintInvincible.item === 'INVINCIBLE OFF' &&
+      hintInvincible.lines.includes('SPACE / A: CHANGE · ESC / B: BACK') &&
+      hintReset.item === 'RESET DEFAULTS' &&
+      hintReset.lines.includes('SPACE / A: RESET · ESC / B: BACK') &&
+      hintControls.item === 'CONTROLS' &&
+      hintControls.lines.includes('SPACE / A: OPEN · ESC / B: BACK') &&
+      hintBack.item === 'BACK' &&
+      hintBack.lines.includes('ESC / B: BACK'),
+    'the settings screen says how the selected row is changed, on a volume row and on every other row',
+    JSON.stringify({ hintMusic, hintSpeed, hintInvincible, hintReset, hintControls, hintBack }),
+  )
+
+  // The BACK row leaves the settings for the level selection with the same tile selected.
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const backRowReturn = await settingsTileNow()
+  check(
+    backRowReturn.screen === 'tiles' &&
+      backRowReturn.index === SHIPPED_TILES.length - 5 &&
+      backRowReturn.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'the BACK row leaves the settings for the level selection with the same tile selected',
+    JSON.stringify(backRowReturn),
+  )
+
+  // A setting changed from the level selection holds in the next level and after a reload.
+  // From MUSIC: down to INVINCIBLE toggles it on, up to SPEED steps it to 70 %.
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  for (let i = 0; i < 3; i++) await settingsTilePage.keyboard.press('ArrowDown') // INVINCIBLE
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.keyboard.press('ArrowUp') // SPEED
+  await settingsTilePage.keyboard.press('ArrowRight')
+  const changedInTiles = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  for (let i = 0; i < 4; i++) await settingsTilePage.keyboard.press('ArrowUp') // from 5-1 up to 1-1
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const appliedInLevel = await settingsTilePage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    applied: window.__echoSkyRun.appliedSettings(),
+    stored: JSON.parse(localStorage.getItem('echo-sky-run.settings.v1') ?? 'null'),
+  }))
+  await settingsTilePage.reload({ waitUntil: 'load' })
+  await settingsTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const reloadedSettings = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const appliedAfterReload = await settingsTilePage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    applied: window.__echoSkyRun.appliedSettings(),
+  }))
+  check(
+    changedInTiles.items.includes('INVINCIBLE ON') &&
+      changedInTiles.items.includes('SPEED 70%') &&
+      appliedInLevel.level === FIRST_TILE &&
+      appliedInLevel.applied.invincible === true &&
+      appliedInLevel.applied.speed === 70 &&
+      appliedInLevel.stored?.assists?.invincible === true &&
+      appliedInLevel.stored?.speed === 70,
+    'a setting changed from the level selection holds in the next level and is written to the settings store',
+    JSON.stringify({ changedInTiles, appliedInLevel }),
+  )
+  check(
+    reloadedSettings.items.includes('INVINCIBLE ON') &&
+      reloadedSettings.items.includes('SPEED 70%') &&
+      appliedAfterReload.level === FIRST_TILE &&
+      appliedAfterReload.applied.invincible === true &&
+      appliedAfterReload.applied.speed === 70,
+    'the setting changed from the level selection is kept after a reload and applied to the next level',
+    JSON.stringify({ reloadedSettings, appliedAfterReload }),
+  )
+
+  // Settings opened from a level's pause menu return to the pause menu on BACK and on Esc, and keep
+  // the level behind them: no tile preview runs there.
+  await settingsTilePage.keyboard.press('KeyP')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  // The invincible assist is on, so SKIP LEVEL leads the pause menu: three rows down to SETTINGS.
+  for (let i = 0; i < 3; i++) await settingsTilePage.keyboard.press('ArrowDown')
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.previewRun().activeRuns === 0, null, { timeout: 5000 })
+  const pauseOriginSettings = await settingsTilePage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    run: window.__echoSkyRun.previewRun(),
+  }))
+  const pauseGameBand = await backdropBand(settingsTilePage)
+  for (let i = 0; i < 10; i++) await settingsTilePage.keyboard.press('ArrowDown') // BACK
+  await settingsTileNow()
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  const pauseAfterBackRow = await settingsTileNow()
+  for (let i = 0; i < 3; i++) await settingsTilePage.keyboard.press('ArrowDown') // SKIP LEVEL, RESUME, RESTART -> SETTINGS
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  const pauseAfterEsc = await settingsTileNow()
+  check(
+    pauseOriginSettings.screen === 'settings' &&
+      pauseOriginSettings.run.activeRuns === 0 &&
+      pauseOriginSettings.run.level === null &&
+      pauseAfterBackRow.screen === 'pause' &&
+      pauseAfterBackRow.items[0] === 'SKIP LEVEL' &&
+      pauseAfterEsc.screen === 'pause',
+    'settings opened from a level pause menu return to the pause menu on BACK and on Esc, with no tile preview behind them',
+    JSON.stringify({ pauseOriginSettings, pauseAfterBackRow, pauseAfterEsc }),
+  )
+  // Read off the drawn canvas below the panels: the settings opened from the level selection show
+  // the last tile's preview backdrop (close to the preview with SETTINGS focused) and not the running
+  // 1-1 game drawn behind the pause-origin settings (far from it).
+  check(
+    bandDistance(settingsFocusBand, settingsBackdropBand) <= 35 && bandDistance(settingsBackdropBand, pauseGameBand) >= 60,
+    'the settings opened from the level selection draw the tile preview behind them, not the running game',
+    JSON.stringify({
+      settingsFocusBand,
+      settingsBackdropBand,
+      pauseGameBand,
+      previewDistance: Math.round(bandDistance(settingsFocusBand, settingsBackdropBand)),
+      gameDistance: Math.round(bandDistance(settingsBackdropBand, pauseGameBand)),
+    }),
+  )
+  await settingsTilePage.close()
+
+  // Echo key rebound on the first screen, used in the next level.
+  const rebindPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await rebindPage.goto(URL, { waitUntil: 'load' })
+  await rebindPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await rebindPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await rebindPage.evaluate(() => window.__echoSkyRun.hideControls())
+  await rebindPage.keyboard.press('Escape')
+  await rebindPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  for (let i = 0; i < 7; i++) await rebindPage.keyboard.press('ArrowDown') // REBIND ECHO
+  await rebindPage.keyboard.press('Space')
+  await rebindPage.keyboard.press('q')
+  await rebindPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const reboundFromTiles = await rebindPage.evaluate(() => ({
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    bindings: JSON.parse(localStorage.getItem('echo-sky-run.settings.v1') ?? 'null')?.bindings ?? null,
+  }))
+  await rebindPage.keyboard.press('Escape')
+  await rebindPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await rebindPage.keyboard.press('Space')
+  await rebindPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await rebindPage.waitForTimeout(150)
+  await rebindPage.keyboard.down('Space')
+  await rebindPage.waitForTimeout(120)
+  await rebindPage.keyboard.up('Space')
+  await rebindPage.keyboard.press('q')
+  await rebindPage.waitForTimeout(120)
+  const reboundUsedInLevel = await rebindPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    echoes: window.__echoSkyRun.state().echoes,
+  }))
+  check(
+    reboundFromTiles.items.includes('REBIND ECHO') &&
+      JSON.stringify(reboundFromTiles.bindings?.echo ?? null) === JSON.stringify(['KeyQ']) &&
+      reboundUsedInLevel.screen === 'level' &&
+      reboundUsedInLevel.echoes > 0,
+    'the Echo key rebound from the level selection places an Echo in the next level',
+    JSON.stringify({ reboundFromTiles, reboundUsedInLevel }),
+  )
+  await rebindPage.close()
+
+  // Esc stays a fixed menu key on the level selection and the settings opened from it, even when
+  // Pause is rebound away from it; a waiting rebind row keeps its own Escape handling.
+  const escPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await escPage.goto(URL, { waitUntil: 'load' })
+  await escPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await escPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await escPage.evaluate(() => window.__echoSkyRun.hideControls())
+  await escPage.keyboard.press('Escape')
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  for (let i = 0; i < 7; i++) await escPage.keyboard.press('ArrowDown') // REBIND ECHO
+  await escPage.keyboard.press('ArrowRight') // REBIND PAUSE
+  await escPage.keyboard.press('Space') // ask for a key
+  await escPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const captureWaiting = await escPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  await escPage.keyboard.press('Escape') // cancels the capture, stays in the settings
+  await escPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const captureCancel = await escPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+  }))
+  await escPage.keyboard.press('Space') // ask again
+  await escPage.keyboard.press('q') // Pause is now Q
+  await escPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const pauseRebound = await escPage.evaluate(() => ({
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    pause: JSON.parse(localStorage.getItem('echo-sky-run.settings.v1') ?? 'null')?.bindings?.pause ?? null,
+  }))
+  await escPage.keyboard.press('Escape') // fixed menu key: settings -> tiles
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const escBackWithPauseRebound = await escPage.evaluate(() => ({
+    screen: window.__echoSkyRun.screen(),
+    item: window.__echoSkyRun.menu()?.items?.[window.__echoSkyRun.menu().index] ?? null,
+  }))
+  await escPage.keyboard.press('Escape') // fixed menu key: tiles -> settings
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const escOpenWithPauseRebound = await escPage.evaluate(() => window.__echoSkyRun.screen())
+  for (let i = 0; i < 10; i++) await escPage.keyboard.press('ArrowDown') // BACK
+  await escPage.keyboard.press('Space')
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const backWithPauseRebound = await escPage.evaluate(() => window.__echoSkyRun.screen())
+  // The rebound Pause key still pauses the level; Esc in the level does not.
+  await escPage.keyboard.press('Space') // 1-1
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await escPage.keyboard.press('Escape')
+  await escPage.waitForTimeout(150)
+  const levelAfterEsc = await escPage.evaluate(() => window.__echoSkyRun.screen())
+  await escPage.keyboard.press('q')
+  await escPage.waitForFunction(() => window.__echoSkyRun.screen() === 'pause', null, { timeout: 5000 })
+  const levelAfterPauseKey = await escPage.evaluate(() => window.__echoSkyRun.screen())
+  check(
+    captureWaiting.screen === 'settings' &&
+      captureWaiting.items.includes('PRESS A KEY') &&
+      captureCancel.screen === 'settings' &&
+      captureCancel.items.includes('REBIND PAUSE') &&
+      !captureCancel.items.includes('PRESS A KEY') &&
+      pauseRebound.items.includes('REBIND PAUSE') &&
+      !pauseRebound.items.includes('PRESS A KEY') &&
+      JSON.stringify(pauseRebound.pause ?? null) === JSON.stringify(['KeyQ']) &&
+      escBackWithPauseRebound.screen === 'tiles' &&
+      escBackWithPauseRebound.item === FIRST_TILE &&
+      escOpenWithPauseRebound === 'settings' &&
+      backWithPauseRebound === 'tiles' &&
+      levelAfterEsc === 'level' &&
+      levelAfterPauseKey === 'pause',
+    'Esc opens and leaves the settings with Pause rebound to another key, a waiting rebind row still cancels on Esc, and the rebound Pause key pauses the level',
+    JSON.stringify({ captureWaiting, captureCancel, pauseRebound, escBackWithPauseRebound, escOpenWithPauseRebound, backWithPauseRebound, levelAfterEsc, levelAfterPauseKey }),
+  )
+  await escPage.close()
+
+  // Reload while the settings are open: the page boots back to the level selection with SETTINGS
+  // still visible, and opens them again.
+  const reloadOpenPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await reloadOpenPage.goto(URL, { waitUntil: 'load' })
+  await reloadOpenPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await reloadOpenPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await reloadOpenPage.evaluate(() => window.__echoSkyRun.hideControls())
+  await reloadOpenPage.keyboard.press('Escape')
+  await reloadOpenPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  await reloadOpenPage.reload({ waitUntil: 'load' })
+  await reloadOpenPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await reloadOpenPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await reloadOpenPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const afterOpenReload = await reloadOpenPage.evaluate(() => {
+    const menu = window.__echoSkyRun.menu()
+    return {
+      screen: window.__echoSkyRun.screen(),
+      index: menu.index,
+      item: menu.items[menu.index],
+      items: menu.items,
+      lines: window.__echoSkyRun.overlayLines(),
+    }
+  })
+  await reloadOpenPage.keyboard.press('Escape')
+  await reloadOpenPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const settingsAfterReload = await reloadOpenPage.evaluate(() => window.__echoSkyRun.screen())
+  check(
+    afterOpenReload.screen === 'tiles' &&
+      afterOpenReload.item === FIRST_TILE &&
+      afterOpenReload.items.at(-1) === 'SETTINGS' &&
+      afterOpenReload.lines.includes('SETTINGS') &&
+      settingsAfterReload === 'settings',
+    'a reload while the settings are open boots back to the level selection with SETTINGS visible and opens them again',
+    JSON.stringify({ afterOpenReload, settingsAfterReload }),
+  )
+  await reloadOpenPage.close()
+
+  // A 1-S that appears while the settings are open moves the tiles behind it: the return lands on
+  // the same level, resolved by its id rather than its index (index 5 would now be 1-S, not 2-1).
+  const saveShiftPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await saveShiftPage.addInitScript(() =>
+    localStorage.setItem('echo-sky-run.v1', JSON.stringify({ unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1'] })),
+  )
+  await saveShiftPage.goto(URL, { waitUntil: 'load' })
+  await saveShiftPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await saveShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await saveShiftPage.evaluate(() => window.__echoSkyRun.hideControls())
+  // Clear 1-1 through the seam so this visit has made a change the store must keep in step with.
+  const saveShiftCleared = await saveShiftPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('level')
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return true
+      if (next.deaths > 0) return false
+    }
+    return false
+  })
+  await storedSaveWhen(saveShiftPage, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('1-1'))
+  await saveShiftPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await saveShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  for (let i = 0; i < 5; i++) await saveShiftPage.keyboard.press('ArrowRight') // 1-1 -> 2-1
+  await saveShiftPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const beforeShift = await saveShiftPage.evaluate(() => {
+    const m = window.__echoSkyRun.menu()
+    return { item: m.items[m.index], index: m.index, items: m.items }
+  })
+  await saveShiftPage.keyboard.press('Escape')
+  await saveShiftPage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  await saveShiftPage.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}')
+    save.unlockedLevels = [...(save.unlockedLevels ?? []), '1-S']
+    const raw = JSON.stringify(save)
+    localStorage.setItem('echo-sky-run.v1', raw)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'echo-sky-run.v1', newValue: raw }))
+  })
+  await saveShiftPage.waitForTimeout(250)
+  await saveShiftPage.keyboard.press('Escape')
+  await saveShiftPage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await saveShiftPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  const afterShift = await saveShiftPage.evaluate(() => {
+    const m = window.__echoSkyRun.menu()
+    return { item: m.items[m.index], index: m.index, items: m.items }
+  })
+  check(
+    saveShiftCleared &&
+      beforeShift.item === '2-1' &&
+      beforeShift.index === 5 &&
+      afterShift.items.includes('1-S') &&
+      afterShift.item === '2-1' &&
+      afterShift.index === 6,
+    'a 1-S that appears while the settings are open shifts the tiles behind it, and leaving the settings lands on the same level',
+    JSON.stringify({ beforeShift, afterShift }),
+  )
+  await saveShiftPage.close()
+
+  // The tile view's selection is an identity, not an index: when the catalogue grows or shrinks under
+  // a storage event (another tab unlocks or loses 1-S), SETTINGS stays SETTINGS and a selected tile
+  // stays the same level; a selected level that is gone falls back to the usual default.
+  const catalogueShiftPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await catalogueShiftPage.addInitScript(() =>
+    localStorage.setItem(
+      'echo-sky-run.v1',
+      JSON.stringify({ unlockedLevels: ['1-1', '1-2', '1-3', '1-4', '1-B', '2-1', '2-2', '2-3', '2-4', '2-B', '3-1'] }),
+    ),
+  )
+  await catalogueShiftPage.goto(URL, { waitUntil: 'load' })
+  await catalogueShiftPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await catalogueShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await catalogueShiftPage.evaluate(() => window.__echoSkyRun.hideControls())
+  // Clear 1-1 through the seam so this visit has a change the store must keep in step with.
+  const catalogueShiftCleared = await catalogueShiftPage.evaluate(() => {
+    const game = window.__echoSkyRun
+    game.openScreen('level')
+    game.reset()
+    const inputs = game.routeInputs()
+    for (let i = 0; i < inputs.length; i++) {
+      const next = game.step(inputs[i])
+      if (next.goalReached) return true
+      if (next.deaths > 0) return false
+    }
+    return false
+  })
+  await storedSaveWhen(catalogueShiftPage, (save, key) => typeof save.bestTimes?.[key] === 'number', timesKey('1-1'))
+  await catalogueShiftPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
+  await catalogueShiftPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  const shiftMenuNow = async () => {
+    await catalogueShiftPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    return catalogueShiftPage.evaluate(() => {
+      const m = window.__echoSkyRun.menu()
+      return { item: m.items[m.index], index: m.index, items: m.items }
+    })
+  }
+  const shiftSave = async (source) => {
+    await catalogueShiftPage.evaluate((body) => {
+      const save = JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? '{}')
+      new Function('save', body)(save)
+      const raw = JSON.stringify(save)
+      localStorage.setItem('echo-sky-run.v1', raw)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'echo-sky-run.v1', newValue: raw }))
+    }, source)
+  }
+  const addOneS = 'save.unlockedLevels = [...save.unlockedLevels, "1-S"]'
+  const dropOneS = 'save.unlockedLevels = save.unlockedLevels.filter((id) => id !== "1-S")'
+  // 2-1 selected; 1-S appears before it: 2-1 keeps its level, one index right.
+  await catalogueShiftPage.keyboard.press('ArrowDown')
+  const shiftTileBeforeGrow = await shiftMenuNow()
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  const shiftTileAfterGrow = await shiftMenuNow()
+  // Down through the set rows to SETTINGS; 1-S removed: SETTINGS stays SETTINGS, one index left.
+  for (let i = 0; i < 4; i++) await catalogueShiftPage.keyboard.press('ArrowDown')
+  const shiftSettingsBeforeShrink = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  const shiftSettingsAfterShrink = await shiftMenuNow()
+  // 1-S back, then up to 2-1; 1-S removed again: the selected 2-1 keeps its level, one index left.
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  for (let i = 0; i < 4; i++) await catalogueShiftPage.keyboard.press('ArrowUp')
+  const shiftTileBeforeShrink = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  const shiftTileAfterShrink = await shiftMenuNow()
+  // 1-S back, select 1-S, remove it: the level is gone, the selection falls back to the default (the newest open level, 3-1).
+  await shiftSave(addOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return m.items.includes('1-S') && m.items[m.index] === '2-1'
+  }, null, { timeout: 5000 })
+  await catalogueShiftPage.keyboard.press('ArrowLeft')
+  const shiftGoneBefore = await shiftMenuNow()
+  await shiftSave(dropOneS)
+  await catalogueShiftPage.waitForFunction(() => {
+    const m = window.__echoSkyRun.menu()
+    return !m.items.includes('1-S') && m.items[m.index] === '3-1'
+  }, null, { timeout: 5000 })
+  const shiftGoneAfter = await shiftMenuNow()
+  check(
+    catalogueShiftCleared &&
+      shiftTileBeforeGrow.item === '2-1' &&
+      shiftTileBeforeGrow.index === 5 &&
+      shiftTileAfterGrow.item === '2-1' &&
+      shiftTileAfterGrow.index === 6 &&
+      shiftSettingsBeforeShrink.item === 'SETTINGS' &&
+      shiftSettingsBeforeShrink.index === 26 &&
+      shiftSettingsAfterShrink.item === 'SETTINGS' &&
+      shiftSettingsAfterShrink.index === 25 &&
+      shiftTileBeforeShrink.item === '2-1' &&
+      shiftTileBeforeShrink.index === 6 &&
+      shiftTileAfterShrink.item === '2-1' &&
+      shiftTileAfterShrink.index === 5 &&
+      shiftGoneBefore.item === '1-S' &&
+      shiftGoneBefore.index === 5 &&
+      shiftGoneAfter.item === '3-1' &&
+      shiftGoneAfter.index === 10,
+    'the tile view keeps SETTINGS and a selected level by identity when the catalogue grows or shrinks, and falls back to the default when the level is gone',
+    JSON.stringify({
+      shiftTileBeforeGrow,
+      shiftTileAfterGrow,
+      shiftSettingsBeforeShrink,
+      shiftSettingsAfterShrink,
+      shiftTileBeforeShrink,
+      shiftTileAfterShrink,
+      shiftGoneBefore,
+      shiftGoneAfter,
+    }),
+  )
+  await catalogueShiftPage.close()
+
   }
 
   if (inPart(4)) {
@@ -9254,7 +10029,8 @@ try {
     }
   })
   check(
-    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
+    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT + 1 &&
+      sixAtTop.items.at(-1) === SETTINGS_LABEL &&
       sixAtTop.items.includes('5-1') &&
       sixAtTop.items.includes('B-2') &&
       sixAtTop.scroll.rows === SIX_ROWS &&
@@ -9869,7 +10645,8 @@ try {
     })
     await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
     await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
-    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+    // Every item but the fixed SETTINGS entry is a tile with a live preview.
+    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.filter((label) => label !== 'SETTINGS').length)
     const results = []
     const checkedLevels = new Set()
     for (let i = 0; i < count; i++) {
