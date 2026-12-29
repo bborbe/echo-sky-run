@@ -107,6 +107,10 @@ import { LEVEL_META as META_5_4 } from './level5-4.level.ts'
 import { createLevel54RouteDriver, LEVEL_5_4_PROFILE, runLevel54Route } from './level5-4.route.ts'
 import { LEVEL_5_4_SPEC } from './level5-4.spec.ts'
 import { LEVEL_5_4_REPLAY } from './level5-4.replay.ts'
+import { LEVEL_META as META_TEST_B_1 } from './test/test-b-1.level.ts'
+import { createTestB1RouteDriver, runTestB1FastRoute, runTestB1Route, TEST_B_1_PROFILE } from './test/test-b-1.route.ts'
+import { TEST_B_1_REPLAY } from './test/test-b-1.replay.ts'
+import { TEST_B_1_SPEC } from './test/test-b-1.spec.ts'
 
 /** A scripted no-Echo probe: one instrument's answer to "does this Echo beat need the Echo". */
 export interface EchoProbe {
@@ -601,6 +605,27 @@ export const RATING_INPUTS: readonly RatingInputs[] = [
       score: LEVEL_5_4_REPLAY.finish.score,
       deaths: LEVEL_5_4_REPLAY.finish.deaths,
     },
+  },
+  {
+    id: 'test-b-1',
+    name: META_TEST_B_1.name,
+    role: META_TEST_B_1.role,
+    profile: TEST_B_1_PROFILE,
+    route: { run: runTestB1Route, driver: createTestB1RouteDriver, sprint: 'route' },
+    spec: TEST_B_1_SPEC,
+    replay: {
+      // The Royal Beetles, Royal Chasers and Dream-Eaters are the room's mechanism: its replay is recorded on its own populated rows.
+      rows: TEST_B_1_PROFILE.rows,
+      inputs: decodeInputs(TEST_B_1_REPLAY.inputs),
+      frames: TEST_B_1_REPLAY.frames,
+      finishX: TEST_B_1_REPLAY.finish.x,
+      finishY: TEST_B_1_REPLAY.finish.y,
+      finishVx: TEST_B_1_REPLAY.finish.vx,
+      finishVy: TEST_B_1_REPLAY.finish.vy,
+      score: TEST_B_1_REPLAY.finish.score,
+      deaths: TEST_B_1_REPLAY.finish.deaths,
+    },
+    fastRoute: runTestB1FastRoute,
   },
 ]
 
