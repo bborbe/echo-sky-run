@@ -19,7 +19,7 @@ import { createSim, stepSim, type SimInput } from '../../game/sim.ts'
 import { WALK_MAX, TILE } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CAMERA_LOOK_MARGIN_X, Camera, logicalViewWidth, lookHoldMargin, lookRight, lookTop, VIEW_H } from '../../render/camera.ts'
-import { leadSignBox } from '../../render/lead-sign.ts'
+import { LEAD_SIGN_LIFT, leadSignBox } from '../../render/lead-sign.ts'
 import { viewSettles } from '../../render/view-rest.ts'
 import { flagRules } from '../level-rules.ts'
 import { decodeInputs } from '../replay-format.ts'
@@ -48,6 +48,8 @@ interface SpotFrame {
   readonly cast: boolean
   /** The placed ghost's speed, on the cast frame. */
   readonly echoVx: number | undefined
+  /** The placed ghost's top y, on the cast frame. */
+  readonly echoY: number | undefined
 }
 
 /**
@@ -102,6 +104,7 @@ function replayOperator(width: number): SpotFrame[] {
       echoRoom: sim.echoRoom,
       cast: placed !== undefined,
       echoVx: placed?.vx,
+      echoY: placed?.y,
     })
   }
   return frames
@@ -140,13 +143,37 @@ describe('5-4 step 2’s sign stands in the chamber, whole in the picture from e
   /** The old 44 x 28 board at col 42, row 35, the control: the place the operator could not see from col 56. */
   const OLD_BOX = { x: Math.round(42 * TILE + TILE / 2 - 22), y: (35 + 1) * TILE - 6 - 28, w: 44, h: 28 }
 
-  it('is the room’s own picture at col 56, row 35: a 140 x 78 board on the chamber floor', () => {
+  it('is the room’s own picture at col 56, row 35: a 140 x 78 board hung 38 px above the chamber floor on its post', () => {
     expect(ROOM.picture).toBe('leads')
     expect(ROOM.sign).toEqual({ col: 56, row: 35 })
     expect(ROOM.sign).toEqual(C.sign1)
-    expect(BOX).toEqual({ x: 834, y: 492, w: 140, h: 78 })
-    // On the chamber floor row 36, its foot on the standard 6 px post.
-    expect(BOX.y + BOX.h).toBe(36 * TILE - 6)
+    expect(BOX).toEqual({ x: 834, y: 460, w: 140, h: 78 })
+    expect(BOX.y + BOX.h).toBe(36 * TILE - LEAD_SIGN_LIFT)
+    expect(LEAD_SIGN_LIFT).toBe(38)
+  })
+
+  it('hangs above Pip’s head and a normal cast’s ghost, and clear of the king at his resting place', () => {
+    // Pip on the chamber floor (row 36, top y 576): his top is y 562 (small Pip, 14 px tall).
+    const pipTop = 36 * TILE - 14
+    expect(pipTop).toBe(562)
+    expect(pipTop - (BOX.y + BOX.h), 'the foot is 24 px above Pip’s head').toBe(24)
+    // The ghost of the operator's good cast (f7131) was left in the air 24.5 px above the floor: its top
+    // at y 552.5, below the board's foot at 538.
+    const frames = replayOperator(VIEW_4_3)
+    const cast = frames.find((f) => f.echoRoom === 1 && f.frame === GOOD_CAST)!
+    expect(cast.echoY, 'the good cast’s ghost top').toBe(552.5)
+    expect(BOX.y + BOX.h, 'the foot above a normal cast’s ghost').toBeLessThan(cast.echoY!)
+    expect(cast.echoY! - (BOX.y + BOX.h)).toBe(14.5)
+    // The king at his resting place (the royal-chaser cell at col 61, row 36; his floor is row 37, top y
+    // 592): his 28 x 40 picture is centred on the cell (x 970..998) and reaches up to y 552. The board's
+    // right edge (974) lies in that span, so the clearance is the foot: 538, 14 px above the picture.
+    const kingX = 61 * TILE + TILE / 2
+    const kingFloor = 37 * TILE
+    const king = { x: kingX - 14, y: kingFloor - 40, w: 28, h: 40 }
+    expect(king).toEqual({ x: 970, y: 552, w: 28, h: 40 })
+    const overlaps = BOX.x < king.x + king.w && BOX.x + BOX.w > king.x && BOX.y < king.y + king.h && BOX.y + BOX.h > king.y
+    expect(overlaps, 'the board clear of the king at his resting place').toBe(false)
+    expect(king.y - (BOX.y + BOX.h), 'the foot 14 px above the king’s crown').toBe(14)
   })
 
   it('the operator’s own play: the board is whole in the picture from every place they stood and every cast, at 16:9 and 4:3', () => {

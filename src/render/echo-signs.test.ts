@@ -26,7 +26,7 @@ import { CROWN_INK, INK } from './art/palette.ts'
 import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
 import { logicalViewWidth } from './camera.ts'
 import { STOMP_PANEL_H, STOMP_PANEL_W, STOMP_SIGN_H, STOMP_SIGN_LIFT, STOMP_SIGN_W, stompSignBox } from './stomp-sign.ts'
-import { LEAD_CHASER, LEAD_CHASER_H, LEAD_CHASER_W, LEAD_NET, LEAD_PANEL_H, LEAD_PANEL_W, LEAD_SIGN_H, LEAD_SIGN_POST, LEAD_SIGN_W, leadSignBox } from './lead-sign.ts'
+import { LEAD_CHASER, LEAD_CHASER_H, LEAD_CHASER_W, LEAD_NET, LEAD_PANEL_H, LEAD_PANEL_W, LEAD_SIGN_H, LEAD_SIGN_LIFT, LEAD_SIGN_W, leadSignBox } from './lead-sign.ts'
 import { CAP_H, CAP_LINE_H, keyLayout } from './sign-keycap.ts'
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
 import { ECHO_REFUSED_F, Juice, NO_ROOM_TEXT, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
@@ -672,14 +672,16 @@ describe('5-4 step 2’s wide sign: Pip running in the jump taps the Echo key an
     return { x: LEFT + Math.max(1, Math.min(LEAD_PANEL_W - 1 - k.w, 6 + Math.floor((16 - k.w) / 2))), top: TOP + 30, w: k.w, h: k.h }
   }
 
-  it('is the room’s picture at col 56, row 35: a 140 x 78 board on the standard 6 px post on the chamber floor, clear of the lamp and the ghost display', () => {
+  it('is the room’s picture at col 56, row 35: a 140 x 78 board hung 38 px above the chamber floor on its post, clear of the lamp and the ghost display', () => {
     expect(ROOM.picture).toBe('leads')
     expect(ROOM.sign).toEqual({ col: 56, row: 35 })
-    expect([LEAD_SIGN_W, LEAD_SIGN_H, LEAD_PANEL_W, LEAD_PANEL_H, LEAD_SIGN_POST]).toEqual([140, 78, 66, 72, 6])
-    expect(BOX).toEqual({ x: 834, y: 492, w: 140, h: 78 })
-    // On the chamber floor row 36 (its top y 576), the board's foot 6 px above it on its post.
-    expect(BOX.y + BOX.h).toBe(36 * TILE - LEAD_SIGN_POST)
-    // Inside the chamber's floor: right of the lamp at col 49 (x 784..800) and clear of the ghost display
+    expect([LEAD_SIGN_W, LEAD_SIGN_H, LEAD_PANEL_W, LEAD_PANEL_H, LEAD_SIGN_LIFT]).toEqual([140, 78, 66, 72, 38])
+    expect(BOX).toEqual({ x: 834, y: 460, w: 140, h: 78 })
+    // Above the chamber floor row 36 (its top y 576): the foot at 538, 24 px above Pip's head on the floor
+    // (his top at 562) and 14.5 px above a normal cast's ghost (the Echo left in the air at y 552.5).
+    expect(BOX.y + BOX.h).toBe(36 * TILE - LEAD_SIGN_LIFT)
+    expect(BOX.y + BOX.h).toBe(538)
+    // Inside the chamber's wall: right of the lamp at col 49 (x 784..800) and clear of the ghost display
     // at the screen's top left from the standing spots (camY 432: world y 437..456).
     expect(BOX.x).toBeGreaterThan(49 * TILE + TILE)
     expect(BOX.y).toBeGreaterThan(432 + 24)

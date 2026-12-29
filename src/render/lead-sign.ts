@@ -11,8 +11,9 @@
 //
 // No SHIFT on it: plain C works better here (the study of 2026-12-29: plain C in 15 of 20 timings,
 // SHIFT+C in 10 to 13), and the keycap shows the Echo key alone. Drawing only: the sim never reads it.
-// The board is 140 x 78 px, wider than the 44 px room sign, so `leadSignBox` places it on the chamber
-// floor at col 56, row 35, whole in the picture from every place the operator stood at 16:9 and 4:3.
+// The board is 140 x 78 px, wider than the 44 px room sign, so `leadSignBox` hangs it on the chamber wall
+// at col 56, row 35, 38 px above the floor on its post, whole in the picture from every place the
+// operator stood at 16:9 and 4:3.
 
 import { TILE } from '../physics/constants.ts'
 import type { InkName, Palette } from './art/palette.ts'
@@ -25,8 +26,15 @@ export const LEAD_PANEL_W = 66
 export const LEAD_PANEL_H = 72
 /** The gap between the two panels (filled with the board's brass as a divider). */
 const PANEL_GAP = 2
-/** The board's foot stands on the standard 6 px post above the floor row under the sign. */
-export const LEAD_SIGN_POST = 6
+/**
+ * The board's foot hangs this many px above the floor row under the sign (row 36 at col 56: foot y 538,
+ * top y 460), on the sign's own post: 24 px above Pip's head on the floor (his top y 562), 14 px above a
+ * normal cast's ghost (the Echo left in the air at y 552.5, 24.5 px over the floor), and clear of the Royal
+ * Chaser at his resting place (his picture's top y 552); its top lies 4 px below the ghost display at
+ * the screen's top left at the standing spots (camY 432: the plate at world y 437..456). Pip passes in
+ * front of the board when he jumps, as he does before today's boards.
+ */
+export const LEAD_SIGN_LIFT = 38
 /** The ground line in both panels: the floor's top row inside the panel. */
 const FLOOR_Y = 64
 /** The net in picture 2: its left edge, its top spar's row and its width. */
@@ -60,10 +68,10 @@ export interface LeadSignBox {
   readonly h: number
 }
 
-/** Where the wide sign stands: centred on its cell, its foot on the standard post above the floor row. */
+/** Where the wide sign stands: centred on its cell, its foot LEAD_SIGN_LIFT px above the floor row, on its post. */
 export function leadSignBox(col: number, row: number): LeadSignBox {
   const cellX = Math.round(col * TILE + TILE / 2)
-  const bottom = (row + 1) * TILE - LEAD_SIGN_POST
+  const bottom = (row + 1) * TILE - LEAD_SIGN_LIFT
   const left = Math.max(TILE, Math.round(cellX - LEAD_SIGN_W / 2))
   return { x: left, y: bottom - LEAD_SIGN_H, w: LEAD_SIGN_W, h: LEAD_SIGN_H }
 }
