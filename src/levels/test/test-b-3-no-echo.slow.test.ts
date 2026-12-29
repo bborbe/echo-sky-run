@@ -1,6 +1,6 @@
 // B-3 "The Clockmaker's Yard": the controls of the no-Echo search, each on a small room, plus the
-// step 3 control: a plain `C` at (81,15) is claimed from the tunnel floor, and the search finds the
-// way again; the at-height flag `f` closes it.
+// step 3 control: with its gate at col 79 taken out the search finds the way through the tunnel to
+// the flag at (81,15).
 //
 //  - the same search crosses a two-tile gap: a way found when there is one;
 //  - a crossing that needs a charged sprint: a 10-tile gap, only a take-off with the sprint pressed on
@@ -11,7 +11,7 @@
 //  - a target only a held jump reaches: a ledge 48 px up;
 //  - a belt carries a standing player: the room's belt move (step 1, 2, 5, 6);
 //  - a one-way board can be jumped up through: the room's board move (step 4, 5);
-//  - step 3: a plain `C` at (81,15) is found again by the same search (the at-height `f` closes it);
+//  - step 3: with its gate at col 79 taken out the way to the flag at (81,15) is found again;
 //  - every seed of every step stands clear of solid ground on his floor.
 //
 // It is a search over sampled inputs and rounded states; an unfinished search fails the test.
@@ -150,22 +150,28 @@ describe('B-3 no-Echo search controls: a search over sampled inputs and rounded 
     expect(r.unfinished).toBeNull()
   })
 
-  it('control: step 3 with a plain C at (81,15) is found again by the same search; the at-height f closes it', () => {
-    const rows = BLADE_FREE_ROWS.map((r, i) => (i === 15 ? r.slice(0, 81) + 'C' + r.slice(82) : r))
-    expect(LEVEL_ROWS[15]![81], 'the level carries the at-height flag').toBe('f')
-    expect(rows[15]![81]).toBe('C')
+  it('control: step 3 with its gate at col 79 taken out is found again by the same search; the at-height flag is claimed from the tunnel floor', () => {
+    // On today's rows the tunnel behind the gate at 79 is the only way to the flag at (81,15): the
+    // rock at cols 80-81 rows 6-10 closed the old opening over it, so a plain C there is no longer
+    // reachable either (the old control of this test found nothing and exhausted). With the gate
+    // taken out the same search finds the way again, as step 1's gate 19 in the control below.
+    expect(LEVEL_ROWS[15]![79], 'the level carries the gate at col 79').toBe('D')
+    expect(LEVEL_ROWS[15]![81], 'the level carries the at-height flag at (81,15)').toBe('f')
+    const rows = BLADE_FREE_ROWS.map((r, i) => (i === 15 ? r.slice(0, 79) + '.' + r.slice(80) : r))
+    expect(rows[15]![79], 'the gate is taken out').toBe('.')
+    expect(rows[15]![81], 'the flag stays as the level has it').toBe('f')
     const w = noEchoWorld(rows, rules, [])
     const next = w.starts[3]!
     const r = searchNoEcho({ starts: startsFor(w, 2, false), target: (s: any) => s.respawn.x >= next * TILE, keyEnemies: () => false, keyMeter: false, fullMeter: true, holdFrames: [6], maxStates: 2_000_000, maxMs: 18 * 60_000, maxFrames: 400 })
-    expect(r.found, `step 3 plain C: the way is found again (${JSON.stringify({ found: r.found, unfinished: r.unfinished, states: r.states })})`).toBe(true)
+    expect(r.found, `step 3 with gate 79 taken out: a way found (${JSON.stringify({ found: r.found, unfinished: r.unfinished, states: r.states })})`).toBe(true)
     expect(r.unfinished).toBeNull()
   }, 20 * 60_000)
 
   it('control: with its gate taken out each gated step finds its way to the next flag (the target is the next flag, not the bell)', () => {
-    // Steps 1, 3, 4 and 5 have a gate (cols 19, 79, 104, 125; step 1 is part 1 variant C); steps 2 and
-    // 6 have none. With the `D` tile removed the same search finds the way: the step target asks the
-    // respawn at the next flag.
-    for (const [room, gateCol] of [[0, 19], [2, 79], [3, 104], [4, 125]] as const) {
+    // Steps 1, 4 and 5 have a gate (cols 19, 104, 125; step 1 is part 1 variant C); step 3's gate at
+    // 79 is its own control above; steps 2 and 6 have none. With the `D` tile removed the same search
+    // finds the way: the step target asks the respawn at the next flag.
+    for (const [room, gateCol] of [[0, 19], [3, 104], [4, 125]] as const) {
       const rows = BLADE_FREE_ROWS.map((r) => (r[gateCol] === 'D' ? r.slice(0, gateCol) + '.' + r.slice(gateCol + 1) : r))
       const w = noEchoWorld(rows, rules, [])
       const r = searchNoEcho({ starts: startsFor(w, room, false), target: targetFor(w, room), keyEnemies: () => false, keyMeter: false, fullMeter: true, holdFrames: [6], maxStates: 2_000_000, maxMs: 18 * 60_000, maxFrames: 400 })
