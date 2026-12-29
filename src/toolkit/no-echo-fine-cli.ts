@@ -13,15 +13,12 @@
  * coarser 6-frame search instead (`holds=6`).
  */
 
-import { PLAYER_W, TILE } from '../physics/constants.ts'
-import { stepSim } from '../game/sim.ts'
-import { mk } from '../levels/test/test-b-2-route.ts'
-import { FINE_HOLDS, fineChecksum } from '../levels/test/test-b-2-no-echo-fine.ts'
+import { TILE } from '../physics/constants.ts'
+import { BACK_VERDICT, FINE_HOLDS, FINE_VERDICT, fineChecksum } from '../levels/test/test-b-2-no-echo-fine.ts'
+import { backSearch } from '../levels/test/test-b-2-step6-back.ts'
 import { LEVEL_META, LEVEL_ROWS } from '../levels/test/test-b-2.level.ts'
 import { flagRules } from '../levels/level-rules.ts'
 import { noEchoWorld, searchNoEcho, startsAtFlag } from './no-echo-ways.ts'
-
-const IDLE = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
 const args = process.argv.slice(2)
 const mode = args[0]
@@ -33,8 +30,9 @@ if (!ok) {
 }
 const holdsArg = process.env.FINE_HOLDS === '6' ? [6] : FINE_HOLDS
 
-function report(key: string, r: ReturnType<typeof searchNoEcho>): void {
-  const verdict = r.found ? 'found a way' : r.exhausted && r.unfinished === null ? 'frontier empty, nothing found' : `unfinished ${r.unfinished}`
+/** The verdict words stored in test-b-2-no-echo-fine.ts: the same words in the tool and the file. */
+function report(key: string, r: ReturnType<typeof searchNoEcho>, foundVerdict: string): void {
+  const verdict = r.found ? foundVerdict : r.exhausted && r.unfinished === null ? FINE_VERDICT : `unfinished ${r.unfinished}`
   console.log(
     JSON.stringify({
       key,
@@ -53,25 +51,8 @@ function report(key: string, r: ReturnType<typeof searchNoEcho>): void {
 if (mode === 'back') {
   const col = Number(args[1])
   const sizeArg = args[2] as 'small' | 'super'
-  const isBig = sizeArg === 'super'
-  const s = mk(147, isBig) as any
-  s.field.airCharges = 0
-  s.player.x = col * TILE
-  s.player.y = 224 - s.player.h
-  s.player.meter = 112
-  for (let i = 0; i < 2; i++) stepSim(s, IDLE)
-  const r = searchNoEcho({
-    starts: [s],
-    target: (z) => z.player.grounded && Math.abs(z.player.y + z.player.h - 14 * TILE) < 0.1 && z.player.x + PLAYER_W <= 153 * TILE && (!isBig || z.power === 'super'),
-    keyEnemies: () => false,
-    keyMeter: false,
-    fullMeter: true,
-    holdFrames: holdsArg,
-    maxStates: 2_000_000,
-    maxMs: 25 * 60_000,
-    maxFrames: 400,
-  })
-  report(`back col ${col} ${sizeArg}`, r)
+  const r = backSearch(col, sizeArg === 'super', holdsArg, false, 25 * 60_000)
+  report(`back col ${col} ${sizeArg}`, r, BACK_VERDICT)
 } else {
   const room = Number(mode) - 1
   const big = args[1] === 'super'
@@ -89,5 +70,5 @@ if (mode === 'back') {
     maxMs: 25 * 60_000,
     maxFrames: 400,
   })
-  report(`step ${room + 1} ${big ? 'Super' : 'small'}`, r)
+  report(`step ${room + 1} ${big ? 'Super' : 'small'}`, r, FINE_VERDICT)
 }
