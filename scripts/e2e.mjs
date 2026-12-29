@@ -5593,7 +5593,7 @@ try {
   const WORLD5_COIN_SAVE = {
     ...MAP_SAVE,
     unlockedLevels: ['1-1', '5-1', '5-2', '5-3', '5-4', '5-B'],
-    bestTimes: { [BEST_1_1]: 42.3, '5-B': 80 },
+    bestTimes: { [BEST_1_1]: 42.3, [timesKey('5-B')]: 80 },
     relics: { '5-1': 1 },
   }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD5_COIN_SAVE)
@@ -5768,7 +5768,7 @@ try {
   // SC2: the bonus row is absent before the unlock and present after it. SC3: B-1 starts from its
   // tile, is cleared by script, its medal and best time are saved, and CONTINUE leads to B-2.
   // The map: right from World 5's last node steps into the bonus area, left from B-1 steps back.
-  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, '5-B': 80 } }
+  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, [timesKey('5-B')]: 80 } }
   const FRESH_SAVE_FOR_PREVIEW = {
     version: 5,
     bestSeconds: null,
@@ -6248,7 +6248,7 @@ try {
     }
     await window.__frame()
     await window.__frame()
-    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined }
+    return { keyAt, screen: api.screen(), ending: api.ending(), won: Object.keys(JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes ?? {}).some((key) => key === '5-B' || key.startsWith('5-B@')) }
   }), 2 * HANG_MS)
   check(
     earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.keyAt !== null && earlyKey.keyAt < earlyKey.ending.ignoreSkip && !earlyKey.won,
@@ -6262,7 +6262,7 @@ try {
     framesAfterKey: window.__after,
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
+    won: Object.keys(JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes ?? {}).some((key) => key === '5-B' || key.startsWith('5-B@')),
   }))
   check(
     skipped.screen === 'tiles' && skipped.framesAfterKey !== null && skipped.framesAfterKey <= 2 && skipped.ending === null && !skipped.won,
