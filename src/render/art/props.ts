@@ -133,6 +133,9 @@ export const FLAG_KEYS: Keys = {
   b: 'fur',
   f: 'steel',
   F: 'steelLight',
+  r: 'capRed',
+  k: 'copperDark',
+  W: 'white',
 }
 
 /**
@@ -165,6 +168,20 @@ const PENNANT_OPEN: readonly (readonly string[])[] = PENNANT_CLAIMED.map((p) =>
 
 export const CHECKPOINT_OPEN: readonly Mask[] = PENNANT_OPEN.map(checkpoint)
 export const CHECKPOINT_CLAIMED: readonly Mask[] = PENNANT_CLAIMED.map(checkpoint)
+
+/**
+ * The flag that makes Pip big: the same pennant, with the Mushroom from the ? block in place of the
+ * knob on the top of its pole — the same 16×16 drawing and size, baked into the cached flag sprite
+ * (the knob rows are dropped, so the cloth below stays at the same place on the pole and is
+ * unchanged). Open and claimed keep their grey and green cloth.
+ */
+function superCheckpoint(pennant: readonly string[]): Mask {
+  return [...MUSHROOM, ...checkpoint(pennant).slice(4)]
+}
+
+export const CHECKPOINT_SUPER_OPEN: readonly Mask[] = PENNANT_OPEN.map(superCheckpoint)
+export const CHECKPOINT_SUPER_CLAIMED: readonly Mask[] = PENNANT_CLAIMED.map(superCheckpoint)
+
 
 /** The goal: a taller pole with a gear finial and a cream banner bearing Pip's orange mark. 16×48. */
 function goal(banner: readonly string[]): Mask {

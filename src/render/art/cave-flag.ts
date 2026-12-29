@@ -3,6 +3,7 @@
 // one flies from the top of it. The pole stands where the shared flag's does.
 
 import type { Keys, Mask } from './mask.ts'
+import { MUSHROOM } from './props.ts'
 
 export const CAVE_FLAG_KEYS: Keys = {
   o: 'outline',
@@ -14,6 +15,10 @@ export const CAVE_FLAG_KEYS: Keys = {
   g: 'leaf',
   G: 'leafDark',
   c: 'cream',
+  r: 'capRed',
+  k: 'copperDark',
+  w: 'cream',
+  W: 'white',
 }
 
 export const CAVE_FLAG_W = 24
@@ -69,3 +74,13 @@ function flag(cloth: (x: number, y: number) => string, lit: boolean): Mask {
 
 export const CAVE_FLAG_OPEN: Mask = flag(limp, false)
 export const CAVE_FLAG_CLAIMED: readonly Mask[] = Array.from({ length: CAVE_FLAG_FRAMES }, (_, i) => flag((x, y) => flying(x, y, i), true))
+
+/**
+ * The flag that makes Pip big: the same flag, with the Mushroom from the ? block in place of the
+ * knob on the top of its pole — the same 16×16 drawing and size, baked into the cached flag sprite
+ * (the knob rows are dropped, so the cloth below stays at the same place on the pole and is
+ * unchanged). Open hangs limp and claimed flies, as every cave flag does.
+ */
+const SUPER_TOP: readonly string[] = MUSHROOM.map((row) => row.padEnd(CAVE_FLAG_W, '.'))
+export const CAVE_FLAG_SUPER_OPEN: Mask = [...SUPER_TOP, ...CAVE_FLAG_OPEN.slice(5)]
+export const CAVE_FLAG_SUPER_CLAIMED: readonly Mask[] = CAVE_FLAG_CLAIMED.map((m) => [...SUPER_TOP, ...m.slice(5)])

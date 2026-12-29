@@ -21,6 +21,8 @@ export const CROWN_INKS: Readonly<Record<string, string>> = {
   R: INK.echoRim, e: INK.echo, k: INK.echoDeep, E: INK.echoEdge, N: '#24386E', w: '#FFFFFF',
   // the glass without him
   q: '#6A5F86', m: '#4B4168',
+  // the mushroom on the super flag's pole top
+  A: INK.capRed, H: INK.white, V: INK.cream, X: INK.copperDark,
 }
 
 export const GATE_W = 16
