@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.
+
 ## v0.74.0
 
 - feat: B-2 The Sleeping Fountain wears the bonus world's look (The Thirteenth Hour): the snow ground, the navy starry sky, the sleeping town behind the play layer, the bell tower behind the spawn and the sleeping fountain at the start (col 11, drawing only), and plays its music, "Snow Lullaby" (track thirteenth-hour); the goal flag keeps its World 5 gold, the gears read one step lighter (steelLight) on the night sky; the streams show their current with arrows (right in '}' water, left in step 7's turned stream); the five gear-gate pairs (8-21, 61-76, 92-107, 134-143, 157-172) get the cable, the one flash and the gate-shut sound as B-1's pair does, the four whose gear row misses the gate declaring `bend` so the cable turns at the gate's column and ends at the gate's edge
