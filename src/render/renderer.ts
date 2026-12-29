@@ -38,7 +38,9 @@ import {
   tilePanelHeight,
   tileViewportHeight,
 } from './menu-layout.ts'
+import { BONUS_LOOK, drawBonusGridBand, drawBonusMapPanel } from './bonus-look.ts'
 import {
+  BONUS_AREA,
   layoutMap,
   MAP_DISC_H,
   RELIC_FOUND_GLYPH,
@@ -104,6 +106,8 @@ export interface MenuGroupView {
   readonly items: readonly MenuItem[]
   /** The world's collection totals, drawn beside its heading. Absent when the caller has none. */
   readonly completion?: WorldCompletion
+  /** The row's own look: the bonus world's snow, night and lamps. Absent on every world's row. */
+  readonly look?: 'thirteenth-hour'
 }
 
 /** What a menu screen shows: its rows, which one is selected, and the numbers it needs. */
@@ -304,11 +308,19 @@ const ZERO_ROW: RowBox = { x: 0, y: 0, w: 0, h: 0 }
  * 287 px leaves six tiles at gap 3 (279 px) and their frame whole. Five tiles or fewer keep
  * `TILE_GAP` everywhere.
  */
-function tileRowGap(count: number, inside: number): number {
+function tileRowGap(count: number, inside: number, tileW: number = TILE_W): number {
   if (count <= 1) return TILE_GAP
   const overhang = SELECT_FRAME + SELECT_LINE
-  const room = Math.floor((inside - 2 * overhang - count * TILE_W) / (count - 1))
+  const room = Math.floor((inside - 2 * overhang - count * tileW) / (count - 1))
   return Math.max(0, Math.min(TILE_GAP, room))
+}
+
+/** The bonus row's tiles are wider than a world's: wide enough for NOT BUILT on one line. */
+const BONUS_TILE_W = 60
+
+/** A row's tile width: the bonus world's wider tiles, every world's the shared TILE_W. */
+function tileWidthFor(look: 'thirteenth-hour' | undefined): number {
+  return look === 'thirteenth-hour' ? BONUS_TILE_W : TILE_W
 }
 
 /** One tile as drawn this frame — the browser check reads the thumbnail's own pixels from it. */
@@ -422,6 +434,10 @@ export function exitMark(item: MenuItem): string | null {
  */
 export function tileMeta(item: MenuItem): string {
   const parts = [item.label]
+  if (item.unbuilt === true) {
+    parts.push('NOT BUILT YET')
+    return parts.join(' ')
+  }
   if (item.coins !== undefined && item.coins.total > 0) parts.push(relicGlyphs(item.coins.found, item.coins.total))
   const exit = exitMark(item)
   if (exit !== null) parts.push(exit)
@@ -1167,7 +1183,8 @@ export class Renderer {
     const settingsW = settingsItem === undefined ? 0 : this.menuRowWidth(settingsItem.label)
     let rowW = 0
     for (const group of groups) {
-      rowW = Math.max(rowW, group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP)
+      const tileW = tileWidthFor(group.look)
+      rowW = Math.max(rowW, group.items.length * tileW + Math.max(0, group.items.length - 1) * TILE_GAP)
     }
     const headerW = settingsItem === undefined ? textWidth(heading) : textWidth(heading) + 12 + settingsW
     const contentW = Math.max(textWidth(heading), textWidth(hint), rowW, headerW)
@@ -1245,37 +1262,42 @@ export class Renderer {
           topHeadingWidth = textWidth(heading)
           topHeadingY = rowTop
         }
-        this.centredRich(heading, cx, rowTop, (ch) => tallyInk(ch, 'echo'))
+        // The bonus world's row wears its own look: snow, night and lamps, a night-sky band behind
+        // the heading and the tiles, and a snow-white heading. Every world's row keeps the brass one.
+        const bonusLook = group.look === 'thirteenth-hour'
         // A row wider than the panel's inside closes its gaps rather than clipping the outer tiles or
         // their selected frame: World 1's row is six tiles once 1-S is found, 294 px, and a 4:3 view
         // leaves the panel 283 px.
-        const gap = tileRowGap(group.items.length, w - 2)
-        const rowWidth = group.items.length * TILE_W + Math.max(0, group.items.length - 1) * gap
+        const tileW = tileWidthFor(group.look)
+        const gap = tileRowGap(group.items.length, w - 2, tileW)
+        const rowWidth = group.items.length * tileW + Math.max(0, group.items.length - 1) * gap
         let tx = Math.round(cx - rowWidth / 2)
         const tileTop = rowTop + SET_HEADING_H
+        if (bonusLook) drawBonusGridBand(this.ctx, Math.round(cx - rowWidth / 2) - 8, rowTop - 1, rowWidth + 16, tileTop)
+        this.centredRich(heading, cx, rowTop, (ch) => tallyInk(ch, bonusLook ? 'cream' : 'echo'))
         const tileBottom = tileTop + TILE_H
         const tileVisible = tileBottom > rowsTop && tileTop < viewBottom
         const visibleTileBottom = Math.min(tileBottom, viewBottom)
         if (tileVisible && visibleTileBottom > lastTileBottom) lastTileBottom = visibleTileBottom
         for (const item of group.items) {
           if (tileVisible) {
-            this.tile(item, index === view.index, tx, tileTop)
+            this.tile(item, index === view.index, tx, tileTop, tileW, group.look)
             // The finished mark sits on the finished level's tile, over the thumbnail's corner so the number stays readable.
             if (view.finished === true && item.level === view.finishedNode) {
-              drawFinishedMark(this.ctx, tx + TILE_W - 16, tileTop - 4)
+              drawFinishedMark(this.ctx, tx + tileW - 16, tileTop - 4)
               this.finishedMarks += 1
             }
             const box = this.tileRowBox
             box.x = tx
             box.y = tileTop
-            box.w = TILE_W
+            box.w = tileW
             box.h = TILE_H
             this.menuRows.rows.push(clipRow(box, clip))
           } else {
             this.menuRows.rows.push(ZERO_ROW)
           }
           index += 1
-          tx += TILE_W + gap
+          tx += tileW + gap
         }
       } else {
         for (let i = 0; i < group.items.length; i++) this.menuRows.rows.push(ZERO_ROW)
@@ -1351,22 +1373,29 @@ export class Renderer {
    * survives a greyscale check. The selected tile gets an echo-blue frame with a dark line around it.
    * An open tile's rim and label turn echo-blue with it; a locked one keeps its steel rim, its steel
    * label and its faded picture inside the frame, so it is marked and still reads as unstartable.
+   *
+   * The bonus world's row passes its own `look` and wider width: an open bonus tile wears a snow-white
+   * rim, and a bonus tile whose level is not built yet (B-3, B-4) is a night placeholder reading NOT
+   * BUILT / YET above its id, in the dim ice inks.
    */
-  private tile(item: MenuItem, selected: boolean, x: number, y: number): void {
+  private tile(item: MenuItem, selected: boolean, x: number, y: number, w: number = TILE_W, look?: 'thirteenth-hour'): void {
     const ctx = this.ctx
     const locked = item.locked === true
+    const unbuilt = item.unbuilt === true
+    const bonus = look === 'thirteenth-hour'
+    const thumbW = w - 4
     if (selected) {
       const out = SELECT_FRAME + SELECT_LINE
       ctx.fillStyle = INK.panel
-      ctx.fillRect(x - out, y - out, TILE_W + 2 * out, TILE_H + 2 * out)
+      ctx.fillRect(x - out, y - out, w + 2 * out, TILE_H + 2 * out)
       ctx.fillStyle = INK.echo
-      ctx.fillRect(x - SELECT_FRAME, y - SELECT_FRAME, TILE_W + 2 * SELECT_FRAME, TILE_H + 2 * SELECT_FRAME)
+      ctx.fillRect(x - SELECT_FRAME, y - SELECT_FRAME, w + 2 * SELECT_FRAME, TILE_H + 2 * SELECT_FRAME)
     }
-    ctx.fillStyle = locked ? INK.steel : selected ? INK.echo : INK.brassDark
-    ctx.fillRect(x, y, TILE_W, TILE_H)
-    ctx.fillStyle = INK.panel
-    ctx.fillRect(x + 1, y + 1, TILE_W - 2, TILE_H - 2)
-    const thumb = item.level === undefined ? null : this.previews.thumbnailFor(item.level, this.viewW, THUMB_W, THUMB_H)
+    ctx.fillStyle = locked ? (bonus ? BONUS_LOOK.iceDark : INK.steel) : selected ? INK.echo : bonus ? BONUS_LOOK.snowShade : INK.brassDark
+    ctx.fillRect(x, y, w, TILE_H)
+    ctx.fillStyle = bonus ? BONUS_LOOK.nightTop : INK.panel
+    ctx.fillRect(x + 1, y + 1, w - 2, TILE_H - 2)
+    const thumb = item.level === undefined || unbuilt ? null : this.previews.thumbnailFor(item.level, this.viewW, THUMB_W, THUMB_H)
     if (thumb !== null) {
       const previous = ctx.globalAlpha
       if (locked) ctx.globalAlpha = LOCKED_THUMB_ALPHA
@@ -1378,9 +1407,15 @@ export class Renderer {
       sky.addColorStop(0, band.mid)
       sky.addColorStop(1, band.horizon)
       ctx.fillStyle = sky
-      ctx.fillRect(x + THUMB_X, y + THUMB_Y, THUMB_W, THUMB_H)
+      ctx.fillRect(x + THUMB_X, y + THUMB_Y, thumbW, THUMB_H)
       ctx.drawImage(thumb, x + THUMB_X, y + THUMB_Y)
       ctx.globalAlpha = previous
+    } else if (unbuilt) {
+      // A level not built yet: its tile says so on two lines in the ice inks, over a night sky.
+      ctx.fillStyle = BONUS_LOOK.nightMid
+      ctx.fillRect(x + THUMB_X, y + THUMB_Y, thumbW, THUMB_H)
+      this.text('NOT BUILT', Math.round(x + (w - textWidth('NOT BUILT')) / 2), y + THUMB_Y, 'steelPale')
+      this.text('YET', Math.round(x + (w - textWidth('YET')) / 2), y + THUMB_Y + GLYPH_H + 1, 'steelPale')
     }
     const exit = exitMark(item)
     if (exit !== null) {
@@ -1389,36 +1424,36 @@ export class Renderer {
       // secret level keeps its own star.
       ctx.fillStyle = INK.panel
       if (exit === SECRET_FOUND_GLYPH) {
-        ctx.fillRect(x + TILE_W - 11, y + THUMB_Y + 1, 9, 9)
-        this.text(exit, x + TILE_W - 9, y + THUMB_Y + 3, 'echo')
+        ctx.fillRect(x + w - 11, y + THUMB_Y + 1, 9, 9)
+        this.text(exit, x + w - 9, y + THUMB_Y + 3, 'echo')
       } else {
-        ctx.fillRect(x + TILE_W - 13, y + THUMB_Y + 1, 11, 11)
-        this.drawDoor(x + TILE_W - 12, y + THUMB_Y + 2, exit === SECRET_EXIT_OPEN_GLYPH)
+        ctx.fillRect(x + w - 13, y + THUMB_Y + 1, 11, 11)
+        this.drawDoor(x + w - 12, y + THUMB_Y + 2, exit === SECRET_EXIT_OPEN_GLYPH)
       }
     }
-    const ink = locked ? 'steelLight' : selected ? 'echo' : 'cream'
+    const ink = locked ? (bonus ? 'steelPale' : 'steelLight') : selected ? 'echo' : 'cream'
     const coins = item.coins !== undefined && item.coins.total > 0 ? relicGlyphs(item.coins.found, item.coins.total) : ''
     if (coins === '') {
-      const lx = Math.round(x + (TILE_W - textWidth(item.label)) / 2)
+      const lx = Math.round(x + (w - textWidth(item.label)) / 2)
       this.text(item.label, lx, y + LABEL_Y, ink)
     } else {
       // The label keeps the left of the bottom line and the coin slots sit on its right, so a level
       // with coins shows how many it has found without pushing its name off the tile. A found coin is
       // gold and a missing one a dim outline, so the difference reads without relying on colour alone.
       this.text(item.label, x + 2, y + LABEL_Y, ink)
-      this.richText(coins, x + TILE_W - 2 - textWidth(coins), y + LABEL_Y, (ch) => tallyInk(ch, ink))
+      this.richText(coins, x + w - 2 - textWidth(coins), y + LABEL_Y, (ch) => tallyInk(ch, ink))
     }
     this.overlayLines.push(tileMeta(item))
     this.tileRects.push({
       level: item.level ?? item.label,
       x,
       y,
-      w: TILE_W,
+      w,
       h: TILE_H,
       thumb:
         thumb === null
           ? null
-          : { x: x + THUMB_X, y: y + THUMB_Y, w: THUMB_W, h: THUMB_H },
+          : { x: x + THUMB_X, y: y + THUMB_Y, w: thumbW, h: THUMB_H },
       locked,
     })
   }
@@ -1437,7 +1472,11 @@ export class Renderer {
     const h = Math.min(VIEW_H - 16, 200)
     const x = Math.round((this.viewW - w) / 2)
     const y = Math.round((VIEW_H - h) / 2)
-    this.panel(x, y, w, h)
+    const bonus = map.area === BONUS_AREA
+    // The bonus area is drawn in its own look: the hilltop town at the blue hour, with the clock face
+    // stopped at 13 and the stair behind it as the way in. Every world's map keeps the brass panel.
+    if (bonus) drawBonusMapPanel(this.ctx, x, y, w, h)
+    else this.panel(x, y, w, h)
     this.overlayBox = { x, y, w, h }
     const cx = x + w / 2
 
@@ -1473,10 +1512,11 @@ export class Renderer {
     const box = { x: x + 8, y: rowsTop, w: w - 16, h: Math.max(0, hintY - 8 - rowsTop) }
     const layout = layoutMap(map.nodes, map.counts, box, map.area, map.secretExit)
 
-    // The trail first, so every disc and every line of text sits over it.
+    // The trail first, so every disc and every line of text sits over it. The bonus area's trail is
+    // snow-white over the night panel; every world keeps the brass one.
     const ctx = this.ctx
     ctx.save()
-    ctx.strokeStyle = INK.brass
+    ctx.strokeStyle = bonus ? BONUS_LOOK.snowShade : INK.brass
     ctx.lineWidth = 1
     ctx.setLineDash([3, 2])
     for (const c of layout.connectors) {
@@ -1490,7 +1530,7 @@ export class Renderer {
 
     for (let i = 0; i < layout.nodes.length; i++) {
       const node = layout.nodes[i]
-      this.mapNode(node, i === view.index, map.finished === true && node.id === map.finishedNode)
+      this.mapNode(node, i === view.index, map.finished === true && node.id === map.finishedNode, bonus)
     }
 
     this.centred(hint, cx, hintY, 'echo')
@@ -1498,18 +1538,31 @@ export class Renderer {
 
   /**
    * One map node: a disc carrying the level id, then its line underneath. An open node wears the
-   * brass inks; a locked or unbuilt one wears steel, so it reads as unstartable at a glance.
+   * brass inks; a locked or unbuilt one wears steel, so it reads as unstartable at a glance. On the
+   * bonus area an open node wears snow white (amber when selected) and its line stays snow white.
    */
-  private mapNode(node: MapNodeBox, selected: boolean, finished = false): void {
+  private mapNode(node: MapNodeBox, selected: boolean, finished = false, bonus = false): void {
     const playable = node.state === 'open'
     const discW = 30
     const dx = Math.round(node.x + (node.w - discW) / 2)
     const dy = node.y
-    const rim = playable ? (selected ? INK.brassLight : INK.brass) : selected ? INK.steelLight : INK.steel
+    const rim = playable
+      ? selected
+        ? INK.brassLight
+        : bonus
+          ? BONUS_LOOK.snow
+          : INK.brass
+      : selected
+        ? bonus
+          ? BONUS_LOOK.snowShade
+          : INK.steelLight
+        : bonus
+          ? BONUS_LOOK.iceDark
+          : INK.steel
     const ctx = this.ctx
     ctx.fillStyle = rim
     ctx.fillRect(dx, dy, discW, MAP_DISC_H)
-    ctx.fillStyle = INK.panel
+    ctx.fillStyle = bonus ? BONUS_LOOK.nightTop : INK.panel
     ctx.fillRect(dx + 1, dy + 1, discW - 2, MAP_DISC_H - 2)
     const lx = Math.round(dx + (discW - textWidth(node.label)) / 2)
     const ly = Math.round(dy + (MAP_DISC_H - GLYPH_H) / 2)

@@ -77,7 +77,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
-import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
+import { BONUS_AREA, BONUS_PATH, mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, relicCountWithRun, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -496,20 +496,45 @@ function tileRowSizesNow() {
 }
 
 /**
+ * True while the map screen is showing the bonus world's own area (`?map=1`). The bonus area is a
+ * step off the world map, never a replacement for it: right from the base area's last node enters
+ * it and left from B-1 comes back, so World 5 stays reachable after the unlock.
+ */
+let mapOnBonus = false
+
+/**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
- * a level writes an unlock, and the map must show it on the next frame without a reload.
+ * a level writes an unlock, and the map must show it on the next frame without a reload. The bonus
+ * area's nodes are all open once the bonus world is unlocked: B-1 and B-2 ship a level module, B-3 and
+ * B-4 read NOT BUILT YET and cannot start.
  */
 function mapNodesNow() {
-  return mapNodes((id) => isUnlocked(save, id), undefined, mapAreaNow())
+  const area = mapAreaNow()
+  const unlocked = area === BONUS_AREA ? () => true : (id: string) => isUnlocked(save, id)
+  return mapNodes(unlocked, undefined, area)
 }
 
 /**
  * The world's map the map screen draws: World 5's once The Clockmaker is beaten (the finished game,
- * its last level's tile marked), World 1's otherwise. Read from the save on every call, so a reload
+ * its last level's tile marked), World 1's otherwise — or the bonus world's own area while the player
+ * has stepped into it and the save holds the unlock. Read from the save on every call, so a reload
  * keeps the finished map and every level stays playable.
  */
 function mapAreaNow() {
-  return isClockmakerDefeated(save) ? WORLD5_AREA : WORLD1_AREA
+  const base = isClockmakerDefeated(save) ? WORLD5_AREA : WORLD1_AREA
+  return mapOnBonus && bonusWorldUnlocked(save) ? BONUS_AREA : base
+}
+
+/**
+ * The heading over the map being drawn: World 1's own (absent, the default), World 5's with its last
+ * level named, and the bonus area's own heading — never a level named after it, since its last level
+ * is not built yet.
+ */
+function mapHeadingNow(): string | undefined {
+  const area = mapAreaNow()
+  if (area === WORLD1_AREA) return undefined
+  if (area === BONUS_AREA) return area.heading
+  return `${area.heading} · ${mapFinishedNodeNow()}`
 }
 
 /** The node ids of the map being drawn. */
@@ -535,6 +560,8 @@ function mapItemsNow() {
  * catalogue that somehow lacks it falls back to the first world rather than drawing nothing.
  */
 function mapCompletionNow() {
+  // The bonus world has no total: its set stays out of every tally, so its map draws no `n/m` line.
+  if (mapAreaNow() === BONUS_AREA) return undefined
   const worlds = worldCompletion(save)
   return worlds.find((world) => world.set === mapAreaNow().heading) ?? worlds[0]
 }
@@ -2059,6 +2086,14 @@ function show(next: GameScreen): void {
     tileReturnLevel = menuItems()[selected]?.level ?? lastTileLevel
   }
   screen = next
+  // In map mode, returning from a bonus level (or from the settings opened on the bonus map) reopens
+  // the bonus area; returning from a world's level reopens the world map. The bonus area is a step
+  // off the world map, so the world's own map stays where the player left it.
+  if (next === 'tiles' && mapMode) {
+    const bonusLevel = focusedLevel !== null && BONUS_PATH.includes(focusedLevel)
+    const bonusReturn = tileReturnLevel !== null && BONUS_PATH.includes(tileReturnLevel)
+    mapOnBonus = bonusWorldUnlocked(save) && (bonusLevel || bonusReturn)
+  }
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once. Coming
   // back from the settings restores the tile selected before they opened, resolved by its id.
@@ -2198,8 +2233,34 @@ function tileFocusDirection(code: string): FocusDirection | null {
   return null
 }
 
+/**
+ * On the map (`?map=1`) with the bonus world unlocked, the bonus area is one step off the world map:
+ * right from the base area's last node steps into it at B-1, and left from B-1 steps back to the
+ * base area's last node. Returns true when the press moved between the two areas.
+ */
+function stepMapArea(dir: FocusDirection): boolean {
+  if (!mapMode || !bonusWorldUnlocked(save)) return false
+  const onBonus = mapAreaNow() === BONUS_AREA
+  if (dir === 'right' && !onBonus && selected === mapItemsNow().length - 1) {
+    mapOnBonus = true
+    selected = 0
+    rememberTileSelection()
+    audio.play('ui-tick')
+    return true
+  }
+  if (dir === 'left' && onBonus && selected === 0) {
+    mapOnBonus = false
+    selected = mapItemsNow().length - 1
+    rememberTileSelection()
+    audio.play('ui-tick')
+    return true
+  }
+  return false
+}
+
 /** Move the tile view's focus one step, wrapping per `moveFocus`'s rule, the SETTINGS row included. */
 function moveFocusBy(dir: FocusDirection): void {
+  if (stepMapArea(dir)) return
   const next = moveFocus(tileScreenFocusRows(), selected, dir)
   if (next === selected) return
   selected = next
@@ -2495,10 +2556,11 @@ function menuView(): MenuView | null {
               bestTimes: bestTimesFor(save, mapNodeIdsNow()),
               baronDefeated: save.baronDefeated,
             },
-            // World 1 keeps its own heading; a finished game draws World 5 with its last level named.
-            heading: mapAreaNow() === WORLD1_AREA ? undefined : `${mapAreaNow().heading} · ${mapFinishedNodeNow()}`,
-            finished: isClockmakerDefeated(save),
-            finishedNode: mapFinishedNodeNow(),
+            // World 1 keeps its own heading; a finished game draws World 5 with its last level named;
+            // the bonus area draws its own heading alone.
+            heading: mapHeadingNow(),
+            finished: mapAreaNow() === WORLD5_AREA && isClockmakerDefeated(save),
+            finishedNode: mapAreaNow() === WORLD5_AREA ? mapFinishedNodeNow() : undefined,
             cleared: mapAreaNow() === WORLD1_AREA ? worldCleared(save) : undefined,
             completion: mapCompletionNow(),
             bonusUnlocked: bonusWorldUnlocked(save),

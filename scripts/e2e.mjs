@@ -5687,6 +5687,184 @@ try {
     'confirming the unlocked 1-S node starts the secret level from the map',
   )
 
+  // ---- the bonus world: its own row in the level selection, its own area on the map --------------
+  // SC2: the bonus row is absent before the unlock and present after it. SC3: B-1 starts from its
+  // tile, is cleared by script, its medal and best time are saved, and CONTINUE leads to B-2.
+  // The map: right from World 5's last node steps into the bonus area, left from B-1 steps back.
+  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, '5-B': 80 } }
+  const gridAt = async (target, save) => {
+    await target.evaluate((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+    await target.goto(URL, { waitUntil: 'load' })
+    await target.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+    await target.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+    await target.waitForTimeout(250)
+  }
+  // One coin short: no BONUS WORLD row, no B-1..B-4 tile, no hint of the hidden world in the grid.
+  await gridAt(page, ONE_COIN_SHORT_SAVE)
+  const shortGrid = await page.evaluate(() => ({
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    lines: window.__echoSkyRun.overlayLines(),
+    rows: window.__echoSkyRun.tileScroll().rows,
+    tiles: window.__echoSkyRun.tileBoxes().map((t) => t.level),
+  }))
+  check(
+    shortGrid.rows === 5 &&
+      !shortGrid.items.includes('B-1') &&
+      !shortGrid.items.includes('BONUS WORLD') &&
+      !shortGrid.lines.includes('BONUS WORLD') &&
+      !shortGrid.tiles.some((t) => t.startsWith('B-')),
+    'one coin short: the level selection has no BONUS WORLD row and no B tile',
+    JSON.stringify(shortGrid),
+  )
+  // Complete save: the row is there after World 5, with four tiles B-1 to B-4 in the bonus look,
+  // B-3 and B-4 reading NOT BUILT YET.
+  await gridAt(page, BONUS_SAVE)
+  for (let i = 0; i < 12; i++) {
+    const label = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+    if (String(label).startsWith('B-')) break
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(100)
+  }
+  await page.waitForTimeout(250)
+  const fullGrid = await page.evaluate(() => ({
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    lines: window.__echoSkyRun.overlayLines(),
+    rows: window.__echoSkyRun.tileScroll().rows,
+    tiles: window.__echoSkyRun.tileBoxes().filter((t) => t.level.startsWith('B-')).map((t) => ({ level: t.level, locked: t.locked })),
+  }))
+  check(
+    fullGrid.rows === 6 &&
+      ['B-1', 'B-2', 'B-3', 'B-4'].every((id) => fullGrid.items.includes(id)) &&
+      fullGrid.lines.includes('BONUS WORLD') &&
+      fullGrid.lines.includes('B-3 NOT BUILT YET') &&
+      fullGrid.lines.includes('B-4 NOT BUILT YET') &&
+      fullGrid.tiles.find((t) => t.level === 'B-1')?.locked === false &&
+      fullGrid.tiles.find((t) => t.level === 'B-3')?.locked === true &&
+      fullGrid.tiles.find((t) => t.level === 'B-4')?.locked === true,
+    'a complete save opens the BONUS WORLD row with four tiles B-1 to B-4, B-3 and B-4 NOT BUILT YET',
+    JSON.stringify(fullGrid),
+  )
+  // B-3 can be focused but starts nothing: Space refuses, a mouse click refuses, and the screen stays.
+  const focusOn = async (target, id) => {
+    for (let i = 0; i < 16; i++) {
+      const label = await target.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+      if (String(label).startsWith('B-')) break
+      await target.keyboard.press('ArrowDown')
+      await target.waitForTimeout(80)
+    }
+    for (let i = 0; i < 6; i++) {
+      const label = await target.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+      if (label === id) break
+      await target.keyboard.press('ArrowLeft')
+      await target.waitForTimeout(80)
+    }
+  }
+  await focusOn(page, 'B-3')
+  const focusedB3 = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(250)
+  const keyOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
+  const b3Box = await page.evaluate(() => window.__echoSkyRun.tileBoxes().find((t) => t.level === 'B-3'))
+  // The 960×540 view is 16:9: its logical width is 398 px (VIEW_H 224 × 960 / 540).
+  const viewW = 398
+  if (b3Box) {
+    await page.mouse.click((b3Box.x + b3Box.w / 2) * (960 / viewW), (b3Box.y + b3Box.h / 2) * (540 / 224))
+    await page.waitForTimeout(250)
+  }
+  const clickOnB3 = await page.evaluate(() => window.__echoSkyRun.screen())
+  check(
+    focusedB3 === 'B-3' && keyOnB3 === 'tiles' && clickOnB3 === 'tiles',
+    'B-3 can be focused and starts nothing by key or mouse: it is NOT BUILT YET',
+    JSON.stringify({ focusedB3, keyOnB3, clickOnB3 }),
+  )
+  // SC3: B-1 starts from its tile, is cleared by its own route, the medal and best time are saved,
+  // and CONTINUE leads to B-2.
+  await gridAt(page, BONUS_SAVE)
+  await focusOn(page, 'B-1')
+  const focusedB1 = await page.evaluate(() => window.__echoSkyRun.menu().items[window.__echoSkyRun.menu().index])
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  const b1Level = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  const b1Clear = await page.evaluate(async () => {
+    const api = window.__echoSkyRun
+    api.reset()
+    let frames = 0
+    for (const input of api.routeInputs()) {
+      frames += 1
+      if (api.step(input).goalReached) break
+    }
+    return { frames }
+  })
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'results', null, { timeout: 5000 })
+  const b1Results = await page.evaluate(() => ({
+    lines: window.__echoSkyRun.overlayLines(),
+    items: window.__echoSkyRun.menu()?.items ?? [],
+    save: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'),
+  }))
+  check(
+    focusedB1 === 'B-1' &&
+      b1Level === 'B-1' &&
+      b1Clear.frames > 0 &&
+      b1Results.lines.some((l) => l.startsWith('MEDAL ')) &&
+      b1Results.items[0] === 'CONTINUE' &&
+      b1Results.save?.bestTimes?.['B-1'] > 0 &&
+      b1Results.save?.unlockedLevels?.includes('B-2') === true,
+    'B-1 starts from its tile, clears by script, saves its medal and best time, and offers CONTINUE to B-2',
+    JSON.stringify({ focusedB1, b1Level, b1Clear, items: b1Results.items, best: b1Results.save?.bestTimes?.['B-1'] }),
+  )
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  const nextLevel = await page.evaluate(() => window.__echoSkyRun.debug().fields.level)
+  check(nextLevel === 'B-2', 'CONTINUE on B-1’s results starts B-2', JSON.stringify({ nextLevel }))
+
+  // The map: a complete save shows World 5 with BONUS WORLD OPEN; right from 5-B steps into the bonus
+  // area (B-1 to B-4, B-3 and B-4 NOT BUILT YET), and left from B-1 steps back to World 5.
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), BONUS_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('5-1 ')))
+  const mapBase = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], lines: window.__echoSkyRun.overlayLines() }))
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(250)
+  const mapBonus = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], lines: window.__echoSkyRun.overlayLines() }))
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(250)
+  const mapBack = await page.evaluate(() => ({ items: window.__echoSkyRun.menu()?.items ?? [], index: window.__echoSkyRun.menu()?.index }))
+  check(
+    mapBase.items.includes('5-B') &&
+      mapBase.lines.includes('BONUS WORLD OPEN') &&
+      mapBonus.items.join() === 'B-1,B-2,B-3,B-4' &&
+      mapBonus.lines.includes('BONUS WORLD') &&
+      mapBonus.lines.includes('B-1 ◇◇◇ · --') &&
+      mapBonus.lines.includes('B-2 ◇◇◇ · --') &&
+      mapBonus.lines.includes('B-3 NOT BUILT YET') &&
+      mapBonus.lines.includes('B-4 NOT BUILT YET') &&
+      mapBack.items.includes('5-B') &&
+      mapBack.index === 4,
+    'right from World 5’s last node opens the bonus area on the map, and left from B-1 goes back',
+    JSON.stringify({ mapBase: mapBase.items, mapBonus, mapBack }),
+  )
+  // An old save holding only the room's `test-b-1` time shows it on B-1's node, and keeps the old key.
+  const OLD_ROOM_TIME_SAVE = { ...BONUS_SAVE, bestTimes: { ...BONUS_SAVE.bestTimes, 'test-b-1': 40.5, 'test-b-2': 55.2 } }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), OLD_ROOM_TIME_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('5-1 ')))
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(250)
+  const oldTimeLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  const oldTimeSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
+  check(
+    oldTimeLines.includes('B-1 ◇◇◇ · 40.5 s') &&
+      oldTimeLines.includes('B-2 ◇◇◇ · 55.2 s') &&
+      oldTimeSave?.bestTimes?.['test-b-1'] === 40.5 &&
+      oldTimeSave?.bestTimes?.['B-1'] === undefined,
+    'an old save’s test-b-1 time shows on B-1’s node and its old key stays untouched',
+    JSON.stringify({ oldTimeLines: oldTimeLines.filter((l) => l.startsWith('B-')), best: oldTimeSave?.bestTimes }),
+  )
+
   // ---- The Clockmaker's ending (?ending=clockmaker) and the finished map -------------------------
   // The debug start only shows the ending; the finished game comes from a real win of 5-B, played from a
   // recorded run. The save starts without the flag, so the map before and after can be compared in one browser.

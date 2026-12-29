@@ -6,6 +6,10 @@ import { bestTimeFor, bestTimesFor, freshSave, isUnlocked, loadSave, recordLevel
 import { timesKey } from './revisions.ts'
 import {
   areaForLevel,
+  BONUS_AREA,
+  BONUS_NODE_IDS,
+  BONUS_PATH,
+  BONUS_WORLD_SET,
   builtPathLevels,
   completeLevel,
   continueLevel,
@@ -722,7 +726,7 @@ describe('the world 2 map area', () => {
   })
 
   it('lists all five worlds as areas, each drawing exactly its own path and one spot per node', () => {
-    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5'])
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5', 'bonus'])
     for (const area of MAP_AREAS) {
       expect(area.nodeIds.slice(0, area.path.length)).toEqual(area.path)
       expect(area.spots).toHaveLength(area.nodeIds.length)
@@ -1008,5 +1012,90 @@ describe('the world 5 map area', () => {
       ['5-4', '5-B'],
     ])
     expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(5)
+  })
+})
+
+describe('the bonus world map area', () => {
+  /** The map's real layout box: the panel's 240 px width less its 8 px margins each side. */
+  const MAP_BOX = { x: 0, y: 0, w: 224, h: 145 }
+  const WORLDS = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA, WORLD5_AREA]
+
+  it('is the sixth area, after World 5, drawing B-1 to B-4 in order', () => {
+    expect(MAP_AREAS.map((area) => area.world)).toEqual(['1', '2', '3', '4', '5', 'bonus'])
+    expect(BONUS_PATH).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
+    expect(BONUS_NODE_IDS).toEqual(BONUS_PATH)
+    expect(BONUS_AREA.heading).toBe(BONUS_WORLD_SET)
+    expect(BONUS_AREA.spots).toHaveLength(4)
+    expect(areaForLevel('B-1')?.world).toBe('bonus')
+    expect(areaForLevel('B-2')?.world).toBe('bonus')
+  })
+
+  it('places its spots outside the areas of Worlds 1 to 5', () => {
+    // Every world area laid out in the same map box: the bonus area's spot centres lie outside every
+    // world node box, so the bonus area is its own place and never a world's spot.
+    const worldNodes = WORLDS.flatMap((area) => layoutMap(mapNodes(() => true, () => true, area), {}, MAP_BOX, area).nodes)
+    expect(worldNodes.length).toBe(6 + 5 + 5 + 5 + 5)
+    for (const spot of BONUS_AREA.spots) {
+      const cx = MAP_BOX.x + spot.fx * MAP_BOX.w
+      const cy = MAP_BOX.y + spot.fy * MAP_BOX.h
+      for (const node of worldNodes) {
+        const inside = cx >= node.x && cx <= node.x + node.w && cy >= node.y && cy <= node.y + node.h
+        expect(inside, `bonus spot ${spot.fx},${spot.fy} inside ${node.id}`).toBe(false)
+      }
+    }
+    // Its spots are its own: none is any world area's spot.
+    for (const world of WORLDS) {
+      for (const spot of BONUS_AREA.spots) expect(world.spots).not.toContainEqual(spot)
+    }
+  })
+
+  it('lays out four nodes on its own spots, three connectors, no overlap, all inside the map', () => {
+    const layout = layoutMap(mapNodes(() => true, () => true, BONUS_AREA), {}, MAP_BOX, BONUS_AREA)
+    expect(layout.nodes.map((n) => n.id)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
+    expect(layout.connectors.map((c) => `${c.from}>${c.to}`)).toEqual(['B-1>B-2', 'B-2>B-3', 'B-3>B-4'])
+    expect(new Set(layout.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(4)
+    for (const node of layout.nodes) {
+      expect(node.x).toBeGreaterThanOrEqual(MAP_BOX.x)
+      expect(node.y).toBeGreaterThanOrEqual(MAP_BOX.y)
+      expect(node.x + node.w).toBeLessThanOrEqual(MAP_BOX.x + MAP_BOX.w)
+      expect(node.y + node.h).toBeLessThanOrEqual(MAP_BOX.y + MAP_BOX.h)
+    }
+    for (let i = 0; i < layout.nodes.length; i++) {
+      for (let j = i + 1; j < layout.nodes.length; j++) {
+        const a = layout.nodes[i]
+        const b = layout.nodes[j]
+        const overlaps = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+        expect(overlaps, `${a.id} overlaps ${b.id}`).toBe(false)
+      }
+    }
+  })
+
+  it('draws B-1 and B-2 open, and B-3 and B-4 as not built yet and not startable', () => {
+    const nodes = mapNodes(() => true, undefined, BONUS_AREA)
+    expect(nodes.map((n) => [n.id, n.state])).toEqual([
+      ['B-1', 'open'],
+      ['B-2', 'open'],
+      ['B-3', 'unbuilt'],
+      ['B-4', 'unbuilt'],
+    ])
+    const items = mapItems(nodes)
+    expect(canActivate(items.find((item) => item.level === 'B-1'))).toBe(true)
+    expect(canActivate(items.find((item) => item.level === 'B-2'))).toBe(true)
+    expect(canActivate(items.find((item) => item.level === 'B-3'))).toBe(false)
+    expect(canActivate(items.find((item) => item.level === 'B-4'))).toBe(false)
+    expect(mapNodeMeta(nodes[2], 0, null)).toBe('NOT BUILT YET')
+  })
+
+  it('chains B-1 into B-2, and B-2 offers nothing while B-3 is not built yet', () => {
+    const save = saveWith(['B-1', 'B-2'])
+    expect(nextLevelId('B-1')).toBe('B-2')
+    expect(nextLevelId('B-2')).toBe('B-3')
+    expect(nextLevel('B-1')).toBe('B-2')
+    // B-3 has no level module yet, so CONTINUE offers nothing; the moment one lands, B-2 leads to it.
+    expect(nextLevel('B-2')).toBeUndefined()
+    expect(continueLevel('B-2', (id) => isUnlocked(save, id))).toBeUndefined()
+    const after = completeLevel(save, 'B-1', 60)
+    expect(isUnlocked(after, 'B-2')).toBe(true)
+    expect(continueLevel('B-1', (id) => isUnlocked(after, id))).toBe('B-2')
   })
 })

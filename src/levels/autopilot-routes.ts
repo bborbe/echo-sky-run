@@ -79,8 +79,11 @@ const ROUTES: Readonly<Record<string, LevelRoute>> = {
   '5-2': { driver: createLevel52RouteDriver, run: runLevel52Route, inputs: () => level52RouteInputs() },
   '5-3': { driver: createLevel53RouteDriver, run: runLevel53Route, inputs: () => level53RouteInputs() },
   '5-4': { driver: createLevel54RouteDriver, run: runLevel54Route, inputs: () => level54RouteInputs() },
-  // The bonus world's first room, B-1 The Bell Stair, as a test room: its designer route (no live level yet).
+  // The bonus world's first room, B-1 The Bell Stair, as a test room: its designer route.
   'test-b-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
+  // The bonus world's first level B-1 is the same map and the same route as its accepted room: the
+  // tile view's live preview and the scripted clear play B-1 with it.
+  'B-1': { driver: createTestB1RouteDriver, run: runTestB1Route, inputs: () => testB1RouteInputs() },
 }
 
 /** The scripted route `levelId` is played by, or undefined when the autopilot plays it. */

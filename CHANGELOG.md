@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the hidden bonus world's own place in the level selection and on the map — a save-gated BONUS WORLD row after World 5 (four tiles B-1 to B-4 in The Thirteenth Hour's snow, night and lamps look; B-1 and B-2 start as real levels of the set BONUS WORLD with their look, music, medals, best time, NEXT and saving; B-3 and B-4 read NOT BUILT YET, can be focused and never start), the map's bonus area stepped into from the world map (right from the last node, left from B-1 back), the bonus set kept out of the 100 % that opens it and out of every total, and an old save's `test-b-1` / `test-b-2` best time shown on B-1 / B-2 read-only
+
 ## v0.75.0
 
 - feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.

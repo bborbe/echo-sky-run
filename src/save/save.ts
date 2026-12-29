@@ -591,12 +591,31 @@ function isTime(v: unknown): v is number {
 }
 
 /**
+ * The test rooms the finished bonus levels B-1 and B-2 first shipped as. An older save may hold a best
+ * time under the room's id (`test-b-1`, `test-b-2`); a bonus level shows the better of its own time
+ * and that one, read only — the old key is never rewritten or deleted, so nothing a player recorded is
+ * lost.
+ */
+const LEGACY_TIME_IDS: Readonly<Record<string, string>> = {
+  'B-1': 'test-b-1',
+  'B-2': 'test-b-2',
+}
+
+/**
  * The best time on a level's current layout in seconds, or null before that layout has been cleared.
  * Null does not mean "never cleared": the level may have been rebuilt since. Ask `hasClearTime`.
+ *
+ * A bonus level (B-1, B-2) also reads the test room's own time under its old id and reports the
+ * faster of the two — a read-only alias, so an old save's `test-b-1` time shows on B-1's tile and
+ * results screen without the old key ever being moved.
  */
 export function bestTimeFor(save: Save, id: string): number | null {
-  const v = bestTimesWithAlias(save.bestSeconds, save.bestTimes)[timesKey(id)]
-  return isTime(v) ? v : null
+  const times = bestTimesWithAlias(save.bestSeconds, save.bestTimes)
+  const own = times[timesKey(id)]
+  const legacyId = LEGACY_TIME_IDS[id]
+  const legacy = legacyId === undefined ? undefined : times[timesKey(legacyId)]
+  const best = [own, legacy].filter(isTime)
+  return best.length === 0 ? null : Math.min(...best)
 }
 
 /** The best times to show for `ids`, keyed by level id; a level with none is left out. */
@@ -612,7 +631,10 @@ export function bestTimesFor(save: Save, ids: readonly string[]): LevelCounts {
 /** True when the save holds a clear time for `id` on any layout it has had, the current one or older. */
 export function hasClearTime(save: Save, id: string): boolean {
   const times = bestTimesWithAlias(save.bestSeconds, save.bestTimes)
-  return Object.entries(times).some(([key, seconds]) => isTimeOfLevel(key, id) && isTime(seconds))
+  const legacyId = LEGACY_TIME_IDS[id]
+  return Object.entries(times).some(
+    ([key, seconds]) => (isTimeOfLevel(key, id) || (legacyId !== undefined && isTimeOfLevel(key, legacyId))) && isTime(seconds),
+  )
 }
 
 /**
