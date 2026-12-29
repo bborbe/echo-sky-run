@@ -121,7 +121,6 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
-import { paintMushroomMark } from './art/mushroom-mark.ts'
 import { isSuperFlag } from './super-flag.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
@@ -623,7 +622,8 @@ function flagClaimed(state: WorldState, x: number): boolean {
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
   const claimed = flagClaimed(state, cell.x)
-  // The flag that makes Pip big wears the mushroom mark on its cloth, before and after it is claimed.
+  // The flag that makes Pip big is the same pennant with the ? block's mushroom baked in place of
+  // the pole knob; the other flags keep the plain pennant.
   const name = isSuperFlag(state, cell.x, cell.floor - TILE)
     ? claimed
       ? 'checkpoint-super-claimed'
@@ -5622,11 +5622,8 @@ export class WorldPainter {
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
           const claimed = flagClaimed(state, col * TILE)
-          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, claimed, state.juice.reducedMotion ? 0 : state.frames)
-          if (isSuperFlag(state, col * TILE, row * TILE)) {
-            // The mushroom mark on the flag that makes Pip big: on the flying cloth or the limp one.
-            paintMushroomMark(ctx, col * TILE + (claimed ? 20 : 11), (row + 1) * TILE - (claimed ? 40 : 26), this.palette)
-          }
+          // The flag that makes Pip big carries the Mushroom baked in place of the pole lamp.
+          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, claimed, state.juice.reducedMotion ? 0 : state.frames, isSuperFlag(state, col * TILE, row * TILE))
           continue
         }
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
@@ -5699,11 +5696,8 @@ export class WorldPainter {
     } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
       const claimed = flagClaimed(state, x)
-      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock)
-      if (isSuperFlag(state, x, floor - TILE)) {
-        // The mushroom mark on the flag that makes Pip big: on the flying cloth or the rolled one.
-        paintMushroomMark(ctx, x + dx + (claimed ? 22 : 9), floor - (claimed ? 40 : 36), this.palette)
-      }
+      // The flag that makes Pip big carries the Mushroom baked in place of the pole ball.
+      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock, isSuperFlag(state, x, floor - TILE))
     }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false

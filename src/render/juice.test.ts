@@ -787,27 +787,62 @@ describe('the secret switch’s first touch and the Nimbus glide hint', () => {
       expect(missingGlyphs(nimbusGlideText(keyName(code))), `${code} is in the font`).toEqual([])
     }
     const j = new Juice()
-    step(j, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
     expect([j.nimbusCue, j.nimbusText]).toEqual([NIMBUS_CUE_F, 'HOLD SPACE TO GLIDE'])
-    for (let i = 0; i < NIMBUS_CUE_F; i++) step(j, facts())
+    for (let i = 0; i < NIMBUS_CUE_F; i++) step(j, facts({ nimbusRiding: true }))
     expect(j.nimbusCue).toBe(0)
     // Getting on again in the same run says nothing, even with another key's words offered.
-    step(j, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('W') }))
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('W') }))
     expect([j.nimbusCue, j.nimbusText]).toEqual([0, 'HOLD SPACE TO GLIDE'])
     // A new run arms it again and takes the new key's words.
     j.reset()
-    step(j, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('W') }))
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('W') }))
     expect([j.nimbusCue, j.nimbusText]).toEqual([NIMBUS_CUE_F, 'HOLD W TO GLIDE'])
   })
 
   it('a death clears the hint, and getting on again after it still says nothing in the same run', () => {
     const j = new Juice()
-    step(j, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
     expect(j.nimbusCue).toBe(NIMBUS_CUE_F)
-    step(j, facts({ died: true, grounded: false }))
+    step(j, facts({ nimbusRiding: true })) // one visible frame: the hint counts as shown
+    step(j, facts({ died: true, grounded: false, nimbusRiding: false }))
     expect(j.nimbusCue).toBe(0)
-    step(j, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+    while (j.holding()) j.tickHold()
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
     expect(j.nimbusCue).toBe(0)
+  })
+
+  it('shows only while Pip rides, and a hint queued behind another bubble and lost is not counted as shown', () => {
+    // Visible, then dismounted: the hint ends, and it has counted as shown for the run.
+    const j = new Juice()
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
+    step(j, facts({ nimbusRiding: true }))
+    step(j, facts({ nimbusRiding: false })) // left Nimbus without dying
+    expect(j.nimbusCue).toBe(0)
+    step(j, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
+    expect(j.nimbusCue).toBe(0)
+
+    // Queued behind the secret message: its clock stands still, so it is never on screen. Losing
+    // it there (a death or a dismount) does not count as shown: the next mount shows it again.
+    const k = new Juice()
+    step(k, facts({ secretTouched: true, secretFound: true }))
+    step(k, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
+    expect(k.nimbusCue).toBe(NIMBUS_CUE_F)
+    for (let i = 0; i < 10; i++) step(k, facts({ nimbusRiding: true }))
+    expect(k.nimbusCue, 'queued: its clock does not run').toBe(NIMBUS_CUE_F)
+    step(k, facts({ died: true, grounded: false, nimbusRiding: false }))
+    expect(k.nimbusCue).toBe(0)
+    while (k.holding()) k.tickHold()
+    step(k, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
+    expect(k.nimbusCue, 'never visible, so it shows again').toBe(NIMBUS_CUE_F)
+    // The death's secret message is gone with it, so the hint is on screen on its next frame and
+    // only then counts as shown.
+    step(k, facts({ nimbusRiding: true }))
+    expect(k.nimbusCue).toBe(NIMBUS_CUE_F - 1)
+    step(k, facts({ died: true, grounded: false, nimbusRiding: false }))
+    while (k.holding()) k.tickHold()
+    step(k, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
+    expect(k.nimbusCue, 'it was visible, so no second hint').toBe(0)
   })
 
   it('the secret message waits behind the flag reason, and the Nimbus hint behind the secret message', () => {
@@ -827,19 +862,19 @@ describe('the secret switch’s first touch and the Nimbus glide hint', () => {
 
     const k = new Juice()
     step(k, facts({ secretTouched: true, secretFound: true }))
-    step(k, facts({ nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+    step(k, facts({ nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
     expect([k.secretCue, k.nimbusCue]).toEqual([SECRET_FOUND_F - 1, NIMBUS_CUE_F])
-    for (let i = 0; i < SECRET_FOUND_F - 1; i++) step(k, facts())
+    for (let i = 0; i < SECRET_FOUND_F - 1; i++) step(k, facts({ nimbusRiding: true }))
     expect(k.secretCue).toBe(0)
     expect(k.nimbusCue).toBe(NIMBUS_CUE_F)
-    step(k, facts())
+    step(k, facts({ nimbusRiding: true }))
     expect(k.nimbusCue).toBe(NIMBUS_CUE_F - 1)
   })
 
   it('clears both bubbles on a death, a room restart and a level clear; a held step leaves them', () => {
     for (const ending of [{ died: true }, { roomRestarted: true }] as const) {
       const j = new Juice()
-      step(j, facts({ secretTouched: true, secretFound: true, nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+      step(j, facts({ secretTouched: true, secretFound: true, nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
       expect([j.secretCue > 0, j.nimbusCue > 0]).toEqual([true, true])
       j.tickHold()
       expect([j.secretCue > 0, j.nimbusCue > 0], 'a held step keeps both').toEqual([true, true])
@@ -847,7 +882,7 @@ describe('the secret switch’s first touch and the Nimbus glide hint', () => {
       expect([j.secretCue, j.nimbusCue], JSON.stringify(ending)).toEqual([0, 0])
     }
     const j = new Juice()
-    step(j, facts({ secretTouched: true, secretFound: true, nimbusMounted: true, nimbusText: nimbusGlideText('SPACE') }))
+    step(j, facts({ secretTouched: true, secretFound: true, nimbusMounted: true, nimbusRiding: true, nimbusText: nimbusGlideText('SPACE') }))
     j.clearOnLevelClear()
     expect([j.secretCue, j.nimbusCue]).toEqual([0, 0])
   })

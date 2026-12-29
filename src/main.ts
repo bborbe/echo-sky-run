@@ -77,7 +77,7 @@ import { simRulesFor } from './levels/sim-rules.ts'
 import { showsSignText } from './levels/sign-text.ts'
 import { findTestRoom, isTestRoomId } from './levels/test-rooms.ts'
 import { LEVEL_BARON_ID } from './levels/levelBaron.level.ts'
-import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
+import { mapItems, mapNodes, completeLevel, continueLevel, levelHasSecretExit, openedBy, openEarnedWorlds, secretLevelOpen, unlockSecretLevel, WORLD1_AREA, WORLD5_AREA } from './levels/map.ts'
 import { openBehindFinished } from './levels/open-finished.ts'
 import { bonusWorldUnlocked, recordFoundExit, relicCountWithRun, secretExitFound, tileGroupsWithCompletion, worldCleared, worldCompletion } from './levels/completion.ts'
 import { PLAYER_W, TILE } from './physics/constants.ts'
@@ -109,7 +109,7 @@ import { SaveSession } from './save/save-session.ts'
 import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
 import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
-import { padButtonName } from './ui/gamepad.ts'
+import { controlName, padButtonName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -1611,11 +1611,12 @@ function advance(input: SimInput): void {
   })
   noWarpCueState = noWarp.state
   // The secret switch's first touch of the run: its golden flash plays, and the SECRET LEVEL FOUND
-  // message only when the save did not know this exit before the touch (a practice start records
-  // nothing as before, so the save still decides). Nimbus's glide hint shows when Pip gets on.
+  // message only when this touch really opens the secret level — the save has no secret level open
+  // yet, and this is no practice start (a practice start records nothing as before). Nimbus's glide
+  // hint shows when Pip gets on, naming the jump control of the device in use.
   const secretNimbus = stepSecretNimbus(
     { switchTouched: switchBefore, nimbusMounted: nimbusBefore },
-    { switchTouched: sim.secretSwitchTouched, nimbusMounted: sim.nimbus.mounted, secretExitKnown: secretExitStateNow(currentLevel) === true },
+    { switchTouched: sim.secretSwitchTouched, nimbusMounted: sim.nimbus.mounted, secretKnown: secretLevelOpen(save) || practiceStartRun() },
   )
   const { secretTouched, secretFound, nimbusMounted } = secretNimbus
   const facts: StepFacts = {
@@ -1647,7 +1648,8 @@ function advance(input: SimInput): void {
     secretTouched,
     secretFound,
     nimbusMounted,
-    ...(nimbusMounted ? { nimbusText: nimbusGlideText(keyName(settings.bindings.jump[0])) } : {}),
+    nimbusRiding: sim.nimbus.mounted,
+    ...(nimbusMounted ? { nimbusText: nimbusGlideText(controlName(controls.isPad(), settings.bindings, 'jump')) } : {}),
     // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
     // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
     // refusal there, and its state while he rests on that lift.
@@ -1904,9 +1906,9 @@ function resetGame(): void {
   imperfect?.reset()
   // A new run starts the music from the top; a death inside a run never does.
   audio.restartMusic()
-  // A coin chime still waiting for the unlock or its buffer belonged to the old run: drop it with
-  // the old run's Echoes, so a retry never sounds a coin taken a run ago.
-  audio.stopEvents(['coin'])
+  // A coin chime or a secret-switch chime still waiting for the unlock or its buffer belonged to
+  // the old run: drop them with the old run's Echoes, so a retry never sounds one taken a run ago.
+  audio.stopEvents(['coin', 'secret-found'])
   // A restart silences the ox's still-sounding effects and queued ones: no haul or slam over the fresh room.
   // From his own room it also silences the two fist sounds his fight reuses (the Baron's too, so only there).
   restartOxRoom(audio, oxRoom(currentLevel))

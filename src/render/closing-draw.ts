@@ -13,7 +13,6 @@ import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
 import { pastDoor, shutterFollow } from '../levels/cathedral-cues.ts'
 import { TILE } from '../physics/constants.ts'
 import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, PISTON, PISTON_PHASE_2, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
-import { paintMushroomMark } from './art/mushroom-mark.ts'
 import { isSuperFlag } from './super-flag.ts'
 import {
   DOOR_JAMB_W,
@@ -1067,17 +1066,18 @@ export class RoomArt {
     }
     if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const claimed = state.checkpointClaimed && x <= state.respawnX
-      const img = this.frame(claimed ? 'cave-flag-claimed' : 'cave-flag-open', claimed && !still ? Math.floor(state.frames / FLAG_WAVE_F) : 0, 1)
-      const tall = kit.flagPx ?? img.height
-      if (!onScreen(view, x, floor - tall, img.width, tall)) return true
+      // The flag that makes Pip big is the same cave flag with the ? block's mushroom baked in
+      // place of the pole knob (11 px taller at the top; the cloth below is unchanged).
+      const superFlag = isSuperFlag(state, x, floor - TILE)
+      const name = superFlag ? (claimed ? 'cave-flag-super-claimed' : 'cave-flag-super-open') : claimed ? 'cave-flag-claimed' : 'cave-flag-open'
+      const img = this.frame(name, claimed && !still ? Math.floor(state.frames / FLAG_WAVE_F) : 0, 1)
+      const plainH = superFlag ? img.height - 11 : img.height
+      const tall = kit.flagPx ?? plainH
+      const total = superFlag ? tall + 11 : tall
+      if (!onScreen(view, x, floor - total, img.width, total)) return true
       // Knob, cloth and foot as they are, and as much of the pole between them as the flag is tall.
-      ctx.drawImage(img, 0, 0, img.width, tall - FLAG_FOOT, x, floor - tall, img.width, tall - FLAG_FOOT)
+      ctx.drawImage(img, 0, 0, img.width, total - FLAG_FOOT, x, floor - total, img.width, total - FLAG_FOOT)
       ctx.drawImage(img, 0, img.height - FLAG_FOOT, img.width, FLAG_FOOT, x, floor - FLAG_FOOT, img.width, FLAG_FOOT)
-      // The flag that makes Pip big wears the mushroom mark on its cloth: on the flying cloth when
-      // claimed, on the limp one before.
-      if (isSuperFlag(state, x, floor - TILE)) {
-        paintMushroomMark(ctx, x + (claimed ? 13 : 10), floor - tall + (claimed ? 9 : 11), palette)
-      }
       return true
     }
     return false

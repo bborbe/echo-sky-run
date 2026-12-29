@@ -134,6 +134,7 @@ export const FLAG_KEYS: Keys = {
   f: 'steel',
   F: 'steelLight',
   r: 'capRed',
+  k: 'copperDark',
   W: 'white',
 }
 
@@ -169,112 +170,18 @@ export const CHECKPOINT_OPEN: readonly Mask[] = PENNANT_OPEN.map(checkpoint)
 export const CHECKPOINT_CLAIMED: readonly Mask[] = PENNANT_CLAIMED.map(checkpoint)
 
 /**
- * The flag that makes Pip big: the same pole, with a taller pennant and a small mushroom on its
- * cloth — a 6×7 patch in the Mushroom's own colours (cap red, white spots, cream stem) — so the one
- * flag that grows him Super is told apart before and after it is claimed, at 960×540 and 640×480.
- * The cloth below the patch keeps its grey or green, so claimed still reads as claimed.
+ * The flag that makes Pip big: the same pennant, with the Mushroom from the ? block in place of the
+ * knob on the top of its pole — the same 16×16 drawing and size, baked into the cached flag sprite
+ * (the knob rows are dropped, so the cloth below stays at the same place on the pole and is
+ * unchanged). Open and claimed keep their grey and green cloth.
  */
 function superCheckpoint(pennant: readonly string[]): Mask {
-  const pole = '.......oho......'
-  const rows: string[] = [
-    '......oooo......',
-    '.....ohhaao.....',
-    '.....ohaaso.....',
-    '......osso......',
-    ...pennant,
-  ]
-  while (rows.length < 45) rows.push(pole)
-  rows.push('.....oaaaso.....', '....oassssso....', '....ooooooo.....')
-  return rows.map((r) => r.slice(0, 16).padEnd(16, '.'))
+  return [...MUSHROOM, ...checkpoint(pennant).slice(4)]
 }
 
-/** The marked pennant, three wave frames: the mushroom patch on the cloth and a cloth tail below it. */
-const SUPER_PENNANT_CLAIMED: readonly (readonly string[])[] = [
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohgGGGGgo',
-    '.......ohggggggo',
-    '.......ohooooooo',
-  ],
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohgGgoooo',
-    '.......ohgggoooo',
-    '.......ohooooooo',
-  ],
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohgGGggoo',
-    '.......ohgggggoo',
-    '.......ohooooooo',
-  ],
-]
+export const CHECKPOINT_SUPER_OPEN: readonly Mask[] = PENNANT_OPEN.map(superCheckpoint)
+export const CHECKPOINT_SUPER_CLAIMED: readonly Mask[] = PENNANT_CLAIMED.map(superCheckpoint)
 
-const SUPER_PENNANT_OPEN: readonly (readonly string[])[] = [
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohfFFFFfo',
-    '.......ohffffffo',
-    '.......ohooooooo',
-  ],
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohfFfoooo',
-    '.......ohfffoooo',
-    '.......ohooooooo',
-  ],
-  [
-    '.......ohooooooo',
-    '.......ohooooooo',
-    '.......ohorWWroo',
-    '.......ohorrrroo',
-    '.......ohooooooo',
-    '.......ohoowwooo',
-    '.......ohoowwooo',
-    '.......ohooooooo',
-    '.......ohfFFffoo',
-    '.......ohfffffoo',
-    '.......ohooooooo',
-  ],
-]
-
-export const CHECKPOINT_SUPER_OPEN: readonly Mask[] = SUPER_PENNANT_OPEN.map(superCheckpoint)
-export const CHECKPOINT_SUPER_CLAIMED: readonly Mask[] = SUPER_PENNANT_CLAIMED.map(superCheckpoint)
 
 /** The goal: a taller pole with a gear finial and a cream banner bearing Pip's orange mark. 16×48. */
 function goal(banner: readonly string[]): Mask {

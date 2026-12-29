@@ -112,7 +112,7 @@ export function stepNoWarpCue(
 export interface SecretNimbusCues {
   /** The secret switch was touched for the first time in this run: its golden flash plays. */
   readonly secretTouched: boolean
-  /** The touch found an exit the save did not know yet: the SECRET LEVEL FOUND message shows. */
+  /** The touch really opened the secret level: the SECRET LEVEL FOUND message shows. */
   readonly secretFound: boolean
   /** Pip got on Nimbus this step: the glide hint shows, once per level run. */
   readonly nimbusMounted: boolean
@@ -120,18 +120,19 @@ export interface SecretNimbusCues {
 
 /**
  * The secret switch's first touch and Nimbus's mount, from the simulation's state before and after
- * one fixed step. The touch is the run's latch rising; the message only when the save did not know
- * the exit before the step (the shell reads the save before recording this touch); the hint only on
- * the step the mount rises. Pure, so the shell and its tests read the very same facts.
+ * one fixed step. The touch is the run's latch rising; the message only when this touch really opens
+ * the secret level — the save has no secret level open yet, and this is no practice start (the
+ * shell reads the save before recording this touch); the hint only on the step the mount rises.
+ * Pure, so the shell and its tests read the very same facts.
  */
 export function stepSecretNimbus(
   before: { readonly switchTouched: boolean; readonly nimbusMounted: boolean },
-  after: { readonly switchTouched: boolean; readonly nimbusMounted: boolean; readonly secretExitKnown: boolean },
+  after: { readonly switchTouched: boolean; readonly nimbusMounted: boolean; readonly secretKnown: boolean },
 ): SecretNimbusCues {
   const secretTouched = !before.switchTouched && after.switchTouched
   return {
     secretTouched,
-    secretFound: secretTouched && !after.secretExitKnown,
+    secretFound: secretTouched && !after.secretKnown,
     nimbusMounted: !before.nimbusMounted && after.nimbusMounted,
   }
 }

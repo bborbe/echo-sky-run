@@ -367,6 +367,11 @@ export function unlockSecretLevel(save: Save): Save {
   return unlockLevel(save, SECRET_LEVEL_ID)
 }
 
+/** True once the secret level is open in this save: the first touch of any secret switch has happened. */
+export function secretLevelOpen(save: Save): boolean {
+  return save.unlockedLevels?.includes(SECRET_LEVEL_ID) === true
+}
+
 /** Relic-Coin slots a level holds, the denominator of `◆◆◇`. */
 export const RELIC_SLOTS = 3
 

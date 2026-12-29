@@ -8,9 +8,16 @@ import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { INK } from './art/palette.ts'
 import { stepSecretNimbus } from './cue-facts.ts'
+import { missingGlyphs } from './art/font.ts'
 import { NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F, SECRET_FOUND_TEXT, Juice, nimbusGlideText, type StepFacts } from './juice.ts'
 import { WorldPainter, SECRET_SWITCH_SINK_PX, type WorldState } from './world.ts'
-import { keyName, DEFAULT_BINDINGS } from '../ui/bindings.ts'
+import { DEFAULT_BINDINGS, rebind, type Bindings } from '../ui/bindings.ts'
+import { controlName } from '../ui/gamepad.ts'
+import { isPracticeStart } from '../debug/practice-start.ts'
+import { findLevel } from '../levels/catalogue.ts'
+import { recordFoundExit, secretExitFound } from '../levels/completion.ts'
+import { secretLevelOpen, unlockSecretLevel } from '../levels/map.ts'
+import { freshSave, loadSave, storeSave } from '../save/save.ts'
 
 type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly style: string; readonly alpha: number }
 type ImageCall = { readonly x: number; readonly y: number; readonly srcH: number | null; readonly h: number }
@@ -76,8 +83,14 @@ let painter: WorldPainter | null = null
 class Run {
   readonly sim: SimState
   readonly juice = new Juice()
-  constructor(map: ReturnType<typeof parseLevel>, readonly exitKnown = false) {
+  readonly secretKnown: boolean
+  readonly isPad: boolean
+  readonly bindings: Bindings
+  constructor(map: ReturnType<typeof parseLevel>, options: { secretKnown?: boolean; isPad?: boolean; bindings?: Bindings } = {}) {
     this.sim = createSim(map)
+    this.secretKnown = options.secretKnown ?? false
+    this.isPad = options.isPad ?? false
+    this.bindings = options.bindings ?? DEFAULT_BINDINGS
   }
   step(input: SimInput = IDLE): void {
     const switchBefore = this.sim.secretSwitchTouched
@@ -85,7 +98,7 @@ class Run {
     stepSim(this.sim, input)
     const cues = stepSecretNimbus(
       { switchTouched: switchBefore, nimbusMounted: nimbusBefore },
-      { switchTouched: this.sim.secretSwitchTouched, nimbusMounted: this.sim.nimbus.mounted, secretExitKnown: this.exitKnown },
+      { switchTouched: this.sim.secretSwitchTouched, nimbusMounted: this.sim.nimbus.mounted, secretKnown: this.secretKnown },
     )
     this.juice.tick()
     this.juice.observe(
@@ -94,7 +107,8 @@ class Run {
         secretTouched: cues.secretTouched,
         secretFound: cues.secretFound,
         nimbusMounted: cues.nimbusMounted,
-        ...(cues.nimbusMounted ? { nimbusText: nimbusGlideText(keyName(DEFAULT_BINDINGS.jump[0])) } : {}),
+        nimbusRiding: this.sim.nimbus.mounted,
+        ...(cues.nimbusMounted ? { nimbusText: nimbusGlideText(controlName(this.isPad, this.bindings, 'jump')) } : {}),
       }),
     )
   }
@@ -166,7 +180,7 @@ beforeAll(() => {
 
 describe('the secret switch’s first touch, from the real step to the drawn switch and bubble', () => {
   it('sinks the plate, flashes gold and says SECRET LEVEL FOUND when the exit was not known', () => {
-    const run = new Run(SWITCH_MAP, false)
+    const run = new Run(SWITCH_MAP, { secretKnown: false })
     // Before the touch the plate stands whole on its cell.
     const up = draw(stateOf(run))
     expect(up.secretCue()).toBeNull()
@@ -174,7 +188,7 @@ describe('the secret switch’s first touch, from the real step to the drawn swi
     for (let i = 0; i < 60 && !run.sim.secretSwitchTouched; i++) run.step({ ...IDLE, right: true })
     expect(run.sim.secretSwitchTouched).toBe(true)
     expect([run.juice.secretFlash, run.juice.secretCue]).toEqual([SECRET_FLASH_F, SECRET_FOUND_F])
-    const p = draw(stateOf(run))
+    draw(stateOf(run))
     // The plate is sunk by SECRET_SWITCH_SINK_PX, its foot clipped, and the flash plays round it.
     expect(switchBlits().map((b) => [b.y, b.srcH, b.h])).toEqual([[SWITCH_TOP + SECRET_SWITCH_SINK_PX, TILE - SECRET_SWITCH_SINK_PX, TILE - SECRET_SWITCH_SINK_PX]])
     expect(flashRects().length).toBeGreaterThan(0)
@@ -200,18 +214,18 @@ describe('the secret switch’s first touch, from the real step to the drawn swi
   })
 
   it('a save that already knows the exit gets the sunk plate and the flash, and no message', () => {
-    const run = new Run(SWITCH_MAP, true)
+    const run = new Run(SWITCH_MAP, { secretKnown: true })
     for (let i = 0; i < 60 && !run.sim.secretSwitchTouched; i++) run.step({ ...IDLE, right: true })
     expect(run.sim.secretSwitchTouched).toBe(true)
     expect([run.juice.secretFlash, run.juice.secretCue]).toEqual([SECRET_FLASH_F, 0])
     const p = draw(stateOf(run))
+    expect(p.secretCue()).toBeNull()
     expect(switchBlits().map((b) => b.srcH)).toEqual([TILE - SECRET_SWITCH_SINK_PX])
     expect(flashRects().length).toBeGreaterThan(0)
-    expect(p.secretCue()).toBeNull()
   })
 
   it('still flashes under reduced motion, and counts the flash down', () => {
-    const run = new Run(SWITCH_MAP, false)
+    const run = new Run(SWITCH_MAP, { secretKnown: false })
     run.juice.reducedMotion = true
     for (let i = 0; i < 60 && !run.sim.secretSwitchTouched; i++) run.step({ ...IDLE, right: true })
     expect(run.juice.secretFlash).toBe(SECRET_FLASH_F)
@@ -225,7 +239,7 @@ describe('the secret switch’s first touch, from the real step to the drawn swi
 
 describe('the Nimbus glide hint, from the real mount to the drawn bubble', () => {
   it('shows HOLD <jump key> TO GLIDE on the step Pip gets on, with the bound key’s name, and not again while riding', () => {
-    expect(nimbusGlideText(keyName(DEFAULT_BINDINGS.jump[0]))).toBe('HOLD SPACE TO GLIDE')
+    expect(nimbusGlideText(controlName(false, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD SPACE TO GLIDE')
     const run = new Run(NIMBUS_MAP)
     let mountStep = -1
     for (let i = 0; i < 120 && mountStep < 0; i++) {
@@ -251,5 +265,143 @@ describe('the Nimbus glide hint, from the real mount to the drawn bubble', () =>
     for (let i = 0; i < 60; i++) run.step({ ...IDLE, right: true })
     expect(run.juice.nimbusCue).toBe(0)
     expect(draw(stateOf(run)).nimbusCue()).toBeNull()
+  })
+})
+
+describe('the secret message through the real save: once per save for 1-S', () => {
+  const storage = () => {
+    const data = new Map<string, string>()
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v)
+      },
+    }
+  }
+  const touch = (secretKnown: boolean) =>
+    stepSecretNimbus(
+      { switchTouched: false, nimbusMounted: false },
+      { switchTouched: true, nimbusMounted: false, secretKnown },
+    )
+
+  it('says SECRET LEVEL FOUND on the first switch, and the other level’s switch does not say it again', () => {
+    const store = storage()
+    storeSave(store, freshSave())
+    let save = loadSave(store)
+    expect(secretLevelOpen(save)).toBe(false)
+    // The first touch (in 1-3) really opens the secret level: the message shows, and the shell
+    // records the exit and unlocks 1-S in the real save.
+    expect(touch(secretLevelOpen(save)).secretFound).toBe(true)
+    save = unlockSecretLevel(recordFoundExit(save, '1-3'))
+    storeSave(store, save)
+    // The save round-trips through the real storage key.
+    const reloaded = loadSave(store)
+    expect(secretLevelOpen(reloaded)).toBe(true)
+    expect(secretExitFound(reloaded, findLevel('1-3')!)).toBe(true)
+    expect(secretExitFound(reloaded, findLevel('1-4')!)).toBe(false)
+    // Touching 1-4's switch now finds the exit, but 1-S was already open: no message, and the
+    // flash and chime still happen (the touch is still the run's first).
+    const second = touch(secretLevelOpen(reloaded))
+    expect(second.secretFound).toBe(false)
+    expect(second.secretTouched).toBe(true)
+    const after = unlockSecretLevel(recordFoundExit(reloaded, '1-4'))
+    storeSave(store, after)
+    const twice = loadSave(store)
+    expect(secretExitFound(twice, findLevel('1-3')!)).toBe(true)
+    expect(secretExitFound(twice, findLevel('1-4')!)).toBe(true)
+    expect(secretLevelOpen(twice)).toBe(true)
+  })
+
+  it('opens the secret level the same way when 1-4 is touched first', () => {
+    const store = storage()
+    storeSave(store, freshSave())
+    const save = loadSave(store)
+    expect(touch(secretLevelOpen(save)).secretFound).toBe(true)
+    const after = unlockSecretLevel(recordFoundExit(save, '1-4'))
+    storeSave(store, after)
+    const reloaded = loadSave(store)
+    expect(secretLevelOpen(reloaded)).toBe(true)
+    expect(secretExitFound(reloaded, findLevel('1-4')!)).toBe(true)
+    // 1-3's switch later does not say it again.
+    expect(touch(secretLevelOpen(reloaded)).secretFound).toBe(false)
+  })
+
+  it('never says it in a practice start, though the flash and the chime stay, and records nothing', () => {
+    const practice = isPracticeStart({
+      spawn: true, echoPose: false, freeze: false, fixture: false, phase: false, autopilot: false, agent: false, imperfect: false,
+    })
+    expect(practice).toBe(true)
+    const store = storage()
+    storeSave(store, freshSave())
+    const save = loadSave(store)
+    // A practice start records nothing, so the save still has no secret level; the message is off
+    // anyway, while the touch still flashes and chimes.
+    const touchPractice = stepSecretNimbus(
+      { switchTouched: false, nimbusMounted: false },
+      { switchTouched: true, nimbusMounted: false, secretKnown: secretLevelOpen(save) || practice },
+    )
+    expect(touchPractice.secretTouched).toBe(true)
+    expect(touchPractice.secretFound).toBe(false)
+    expect(secretLevelOpen(loadSave(store))).toBe(false)
+  })
+})
+
+describe('the glide hint names the device in use and follows a rebind', () => {
+  it('names the bound keyboard key, follows a rebind, and names the pad button when a pad is in use', () => {
+    expect(controlName(false, DEFAULT_BINDINGS, 'jump')).toBe('SPACE')
+    expect(nimbusGlideText(controlName(false, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD SPACE TO GLIDE')
+    const rebound = rebind(DEFAULT_BINDINGS, 'jump', ['KeyK'])
+    expect(controlName(false, rebound, 'jump')).toBe('K')
+    expect(nimbusGlideText(controlName(false, rebound, 'jump'))).toBe('HOLD K TO GLIDE')
+    expect(controlName(true, DEFAULT_BINDINGS, 'jump')).toBe('A')
+    expect(nimbusGlideText(controlName(true, DEFAULT_BINDINGS, 'jump'))).toBe('HOLD A TO GLIDE')
+    for (const text of ['HOLD SPACE TO GLIDE', 'HOLD K TO GLIDE', 'HOLD A TO GLIDE']) {
+      expect(missingGlyphs(text), text).toEqual([])
+    }
+  })
+
+  it('shows the pad’s button on a real mount with a pad, and a rebound key with the keyboard', () => {
+    for (const [options, expected] of [
+      [{ isPad: true }, 'HOLD A TO GLIDE'],
+      [{ bindings: rebind(DEFAULT_BINDINGS, 'jump', ['KeyK']) }, 'HOLD K TO GLIDE'],
+    ] as const) {
+      const run = new Run(NIMBUS_MAP, options)
+      for (let i = 0; i < 120 && !run.sim.nimbus.mounted; i++) run.step()
+      expect(run.sim.nimbus.mounted).toBe(true)
+      expect(run.juice.nimbusText).toBe(expected)
+    }
+  })
+})
+
+describe('a queued glide hint is not visible and does not count as shown', () => {
+  it('draws the secret bubble first while the hint waits, and the hint only after', () => {
+    const run = new Run(NIMBUS_MAP)
+    // Queue the hint behind the secret-found bubble on the same step, riding Nimbus.
+    run.juice.observe(facts({
+      secretTouched: true, secretFound: true,
+      nimbusMounted: true, nimbusRiding: true, nimbusText: 'HOLD SPACE TO GLIDE',
+    }))
+    expect(run.juice.secretCue).toBe(SECRET_FOUND_F)
+    expect(run.juice.nimbusCue).toBe(NIMBUS_CUE_F)
+    const queued = draw(stateOf(run))
+    expect(queued.secretCue()?.text).toBe(SECRET_FOUND_TEXT)
+    expect(queued.nimbusCue()).toBeNull()
+    // The hint's clock stands still while it is queued: it has not been shown.
+    for (let i = 0; i < 10; i++) {
+      run.juice.tick()
+      run.juice.observe(facts({ nimbusRiding: true }))
+    }
+    expect(run.juice.nimbusCue).toBe(NIMBUS_CUE_F)
+    // After the secret message runs out, the hint comes up and is drawn.
+    for (let i = 0; i < SECRET_FOUND_F - 10; i++) {
+      run.juice.tick()
+      run.juice.observe(facts({ nimbusRiding: true }))
+    }
+    expect(run.juice.secretCue).toBe(0)
+    run.juice.tick()
+    run.juice.observe(facts({ nimbusRiding: true }))
+    const shown = draw(stateOf(run))
+    expect(shown.nimbusCue()?.text).toBe('HOLD SPACE TO GLIDE')
+    expect(shown.secretCue()).toBeNull()
   })
 })

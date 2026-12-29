@@ -54,6 +54,7 @@ const MOVING = new Set([
   'checkpoint-claimed',
   'checkpoint-super-open',
   'checkpoint-super-claimed',
+  'cave-flag-super-claimed',
   'cave-flag-claimed',
   'live-slime-rest',
   'live-slime-crouch',
