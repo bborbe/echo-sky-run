@@ -150,7 +150,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_PAINT, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -176,6 +176,7 @@ import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CU
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
+import { drawHoleLamp, holeLampLight, type HoleLampSpec } from './hole-lamps.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
 import { drawRoomPicturesBehind, drawRoomPicturesOver, type PictureView, type RoomPicture } from './room-pictures.ts'
@@ -317,6 +318,12 @@ export interface WorldState {
   readonly glassCases?: readonly GlassCase[]
   /** The room's plain-look pictures beyond the tiles: floor rings, slime marks and plate wires. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder showing the hole blade's beat. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning: a faint outline of the wheel while it warns (only where declared). Drawing only. */
+  readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables. Drawing only. */
+  readonly cableEdge?: boolean
   /** Tile regions drawn as a bright frame: an opening a reader must see as a passage (3b's window). */
   readonly openings?: readonly TileRegion[]
   /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
@@ -3022,7 +3029,16 @@ export class WorldPainter {
     this.drawEchoMiss(ctx, state, view)
     this.drawLureCue(ctx, state, camX, camY, viewW)
     this.drawOpenings(ctx, state)
-    if (this.tempest === null) this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, (x, y, w, h) => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H)
+    this.drawHoleLamps(ctx, state, camX, camY, viewW)
+    if (this.tempest === null) {
+      const sawSeen = (x: number, y: number, w: number, h: number): boolean => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H
+      this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, sawSeen)
+      if (state.sawWarningOutline === true) {
+        // On the night sky the plain amber sits near the sky's own lightness: the lighter warm ink reads there.
+        const warnInk = isThirteenthPalette(this.palette) ? THIRTEENTH_PAINT.windowLit : this.palette.amber
+        this.saws.drawWarningOutlines(ctx, state.map, state.frames, juice.reducedMotion, sawSeen, warnInk, this.palette.outline)
+      }
+    }
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {
       this.drawDepartures(ctx, viewW, camX, this.kit, state)
@@ -4228,6 +4244,19 @@ export class WorldPainter {
     ctx.arc(cx, cy, r, 0, Math.PI * 2)
     ctx.stroke()
     ctx.globalAlpha = 1
+  }
+
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder, its light following the hole blade's beat. */
+  private drawHoleLamps(ctx: CanvasRenderingContext2D, state: WorldState, camX: number, camY: number, viewW: number): void {
+    const lamps = state.holeLamps
+    if (lamps === undefined || lamps.length === 0) return
+    const light = holeLampLight(state.frames, state.juice.reducedMotion)
+    for (const lamp of lamps) {
+      const x = lamp.col * TILE
+      const y = lamp.row * TILE - 12
+      if (x + TILE < camX || x > camX + viewW || y > camY + VIEW_H || y + 24 < camY) continue
+      drawHoleLamp(ctx, lamp, light, this.palette)
+    }
   }
 
   /** The ghost lamps: a two-tile post with a round glass head, lit with a small ghost inside when home. */
@@ -6012,6 +6041,7 @@ export class WorldPainter {
         (door) => WorldPainter.cableFlashF(door, state),
         (door) => gateCued(state.switches, door, cues),
         (door) => gateBent(state.switches, door, cues),
+        state.cableEdge === true,
       )
     }
     if (slabs || state.walls === undefined) return

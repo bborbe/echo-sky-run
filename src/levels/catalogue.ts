@@ -21,6 +21,7 @@ import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { GateCue, PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
+import type { HoleLampSpec } from '../render/hole-lamps.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -178,6 +179,12 @@ export interface LevelMeta {
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder showing the hole blade's beat. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning: a faint outline of the wheel while it warns (only where declared). Drawing only. */
+  readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables on the night ground (only where declared). Drawing only. */
+  readonly cableEdge?: boolean
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
   /**
@@ -225,6 +232,23 @@ export interface LevelMeta {
    * clears, the ground stays the reason. Absent keeps every other level on the shipped refusal.
    */
   readonly wallSignOnGround?: boolean
+  /**
+   * A shut Echo gate refuses a new Echo the way a wall does (B-4): a placement whose Echo box overlaps
+   * a shut switch door is refused with reason `'wall'`. Placing only. Off by default, so no other
+   * level's placement changes.
+   */
+  readonly shutGateRefusesEcho?: boolean
+  /**
+   * A latching door that shares its switch with a later door stays open only until the player is
+   * fully past that later door (B-4 step 5's gates 143 and 145). Off by default.
+   */
+  readonly pairedLatch?: boolean
+  /**
+   * In a one-tile mouth between stone shoulders (a gear hole) a grounded Echo press says NO ROOM and
+   * flashes the two ends that stick (B-4). Display only: the placement is refused either way. Off by
+   * default, so every other level keeps the shipped refusal.
+   */
+  readonly gearHoleNoRoom?: boolean
   /**
    * A shut Echo door that stands on a floor pushes a Pip below that floor out of its column to the
    * left (5-4 step 4: the stream under the gate). Off by default, so no other level's doors change.
