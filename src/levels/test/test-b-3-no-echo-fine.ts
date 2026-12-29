@@ -197,6 +197,7 @@ export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
   'step 2 Super': { states: 643940, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
   'step 5 small': { states: 684045, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
   'step 5 Super': { states: 317153, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 6 Super': { states: 826980, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
 }
 
 export const FINE_CHECKSUM = '18132abc71ea9d4140c9720bcf068f4a6b0b46b22be88ff84c6179282845139e'
