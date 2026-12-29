@@ -11,6 +11,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 ## Unreleased
 
 - feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.
+- feat: Add the designer route, fast line, medal table, golden replay and toolkit checks for the hidden B-2 test room, with checkpoints every ≤ 16.3 s and an Echo life reserve of 21.9 % on the gear-92 Echo.
 
 ## v0.74.0
 
