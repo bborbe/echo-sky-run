@@ -77,7 +77,9 @@ describe('B-2 wears the bonus world\'s look and its music', () => {
     // floor), the gears, flags and the bell (16 x 16 at their tile), the gates (16 x 48), the deck
     // tiles and the Dream-Eater (its box on the deck).
     const sim = createSim(map, NO_ASSISTS, rules)
-    const markers: { name: string; x0: number; y0: number; x1: number; y1: number }[] = []
+    // A marker's painted box; a flag's (16 x 48) carries its transparent top-right corner (its first four
+    // rows end at x + 11), which a house's roof overhang may touch (houses 57 and 86 against flags 56 and 85).
+    const markers: { name: string; x0: number; y0: number; x1: number; y1: number; corner?: { x0: number; y0: number; x1: number; y1: number } }[] = []
     for (const sg of LEVEL_META.signs ?? []) {
       const cx = sg.sign.col * TILE + TILE / 2
       const bottom = (sg.sign.row + 1) * TILE - 6
@@ -88,7 +90,18 @@ describe('B-2 wears the bonus world\'s look and its music', () => {
     LEVEL_ROWS.forEach((row, r) => {
       for (let c = 0; c < row.length; c++) {
         const ch = row[c]!
-        if (ch === 'C' || ch === 'S' || ch === 'F') markers.push({ name: `${ch} ${c},${r}`, x0: c * TILE, y0: r * TILE, x1: c * TILE + TILE, y1: r * TILE + TILE })
+        if (ch === 'C' || ch === 'F') {
+          const top = (r + 1) * TILE - 48
+          markers.push({
+            name: `${ch} ${c},${r}`,
+            x0: c * TILE,
+            y0: top,
+            x1: c * TILE + TILE,
+            y1: (r + 1) * TILE,
+            corner: { x0: c * TILE + 12, y0: top, x1: c * TILE + TILE, y1: top + 4 },
+          })
+        }
+        if (ch === 'S') markers.push({ name: `${ch} ${c},${r}`, x0: c * TILE, y0: r * TILE, x1: c * TILE + TILE, y1: r * TILE + TILE })
         if (ch === '=') markers.push({ name: `deck ${c},${r}`, x0: c * TILE, y0: r * TILE, x1: c * TILE + TILE, y1: r * TILE + TILE })
       }
     })
@@ -107,8 +120,13 @@ describe('B-2 wears the bonus world\'s look and its music', () => {
       // side) never overlaps a play marker's painted box.
       for (const box of decorPaintBoxes(d)) {
         for (const m of markers) {
-          const overlap = box.x0 < m.x1 && box.x1 > m.x0 && box.y0 < m.y1 && box.y1 > m.y0
-          expect(overlap, `${d.kind} at col ${d.col} (painted x ${box.x0}..${box.x1 - 1}, y ${box.y0}..${box.y1 - 1}) overlaps ${m.name} (x ${m.x0}..${m.x1 - 1}, y ${m.y0}..${m.y1 - 1})`).toBe(false)
+          const ox0 = Math.max(box.x0, m.x0)
+          const ox1 = Math.min(box.x1, m.x1)
+          const oy0 = Math.max(box.y0, m.y0)
+          const oy1 = Math.min(box.y1, m.y1)
+          if (ox0 >= ox1 || oy0 >= oy1) continue
+          const inCorner = m.corner !== undefined && ox0 >= m.corner.x0 && ox1 <= m.corner.x1 && oy0 >= m.corner.y0 && oy1 <= m.corner.y1
+          expect(inCorner, `${d.kind} at col ${d.col} (painted x ${box.x0}..${box.x1 - 1}, y ${box.y0}..${box.y1 - 1}) overlaps ${m.name} (x ${m.x0}..${m.x1 - 1}, y ${m.y0}..${m.y1 - 1})${m.corner !== undefined ? ' — only its transparent top-right corner is allowed' : ''}`).toBe(true)
         }
       }
     }

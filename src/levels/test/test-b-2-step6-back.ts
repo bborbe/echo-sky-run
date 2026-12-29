@@ -27,14 +27,18 @@ export function backStart(col: number, big: boolean): any {
   return s
 }
 
+/** The bank target's numbers: the row he stands on and the last column his body may reach, with zero deaths and no room restart. */
+export const BACK_TARGET = { zeroDeaths: true, zeroRoomRestarts: true, row: 14, maxCol: 153, bodyWidth: PLAYER_W } as const
+
 /** The bank: grounded on row 14 at or left of col 152, with zero deaths and no room restart, Super stays Super. */
 export function backTarget(big: boolean): (z: any) => boolean {
+  const t = BACK_TARGET
   return (z) =>
-    z.deaths === 0 &&
-    z.roomRestarts === 0 &&
+    (!t.zeroDeaths || z.deaths === 0) &&
+    (!t.zeroRoomRestarts || z.roomRestarts === 0) &&
     z.player.grounded &&
-    Math.abs(z.player.y + z.player.h - 14 * TILE) < 0.1 &&
-    z.player.x + PLAYER_W <= 153 * TILE &&
+    Math.abs(z.player.y + z.player.h - t.row * TILE) < 0.1 &&
+    z.player.x + t.bodyWidth <= t.maxCol * TILE &&
     (!big || z.power === 'super')
 }
 
