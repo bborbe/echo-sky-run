@@ -38,7 +38,7 @@ import {
 import { SMALL_H, SMALL_W, SUPER_H, SUPER_W } from '../../physics/constants.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { CATALOGUE, animation } from './catalogue.ts'
-import { PISTON_ARROW_DOWN, PISTON_ARROW_UP, PISTON_CALM_BAR, PISTON_SYMBOL_BAR, PISTON_SYMBOL_DOWN, PISTON_SYMBOL_UP } from './props.ts'
+import { PISTON_ARROW_DOWN, PISTON_ARROW_UP, PISTON_CALM_BAR, PISTON_TWO_BARS } from './props.ts'
 import { ECHO_PLATFORM, RING_SEGMENTS, litSegments, ringFraction } from './fx.ts'
 import { boundaryKeys, bottomRow, maskColours, maskSize, opaqueBounds, pixelDiff, unionBounds } from './mask.ts'
 import { INK, INK_HEX } from './palette.ts'
@@ -380,7 +380,7 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
     }
   })
 
-  it('gives the head a dark inset window for the lift\'s next action, and one 10 × 8 symbol fills it (H2)', () => {
+  it('gives the head a dark inset window for the lift\'s next action, and the four 10 × 8 symbol sprites (H2)', () => {
     const head = animation('piston-head')
     const headInk = (x: number, y: number): string => INK[head.keys[head.frames[0][y][x]]]
     // The inset window: the deep-steel pane inside its outline frame, with a steel highlight on its top row.
@@ -396,21 +396,24 @@ describe('hitbox and sprite sizes (spec § 4)', () => {
         else expect([INK.steelDeep, INK.steel], `window pixel ${x},${y}`).toContain(ink)
       }
     }
-    // The three symbols: 10 wide, 8 tall, inside the window; the arrow down is the arrow up turned over,
-    // so the two differ by shape and not only by colour; the calm bar sits in the window's middle.
-    expect([PISTON_ARROW_UP.length, PISTON_ARROW_DOWN.length, PISTON_CALM_BAR.length]).toEqual([8, 8, 8])
-    for (const rows of [PISTON_ARROW_UP, PISTON_ARROW_DOWN, PISTON_CALM_BAR]) for (const row of rows) expect(row).toHaveLength(10)
+    // The four symbols are 10 × 8 sprites in the catalogue: arrow up, calm bar, arrow down and the two-bar still sign.
+    const names = ['piston-symbol-up', 'piston-symbol-calm', 'piston-symbol-down', 'piston-symbol-held']
+    for (const name of names) expect(maskSize(animation(name).frames[0]), name).toEqual({ w: 10, h: 8 })
+    expect(animation('piston-symbol-up').keys['#']).toBe('cream')
+    expect(animation('piston-symbol-down').keys['#']).toBe('hazard')
+    expect(animation('piston-symbol-calm').keys['#']).toBe('steelLight')
+    expect(animation('piston-symbol-held').keys['#']).toBe('steelLight')
+    // The arrow down is the arrow up turned over, so the two differ by shape and not only by colour; the
+    // calm bar is one bar in the middle and the still sign two bars apart.
     expect([...PISTON_ARROW_DOWN].reverse()).toEqual([...PISTON_ARROW_UP])
     expect(PISTON_ARROW_UP).not.toEqual(PISTON_ARROW_DOWN)
-    for (const [x, y] of [...PISTON_SYMBOL_UP, ...PISTON_SYMBOL_DOWN, ...PISTON_SYMBOL_BAR]) {
-      expect(x, 'symbol x').toBeGreaterThanOrEqual(7)
-      expect(x, 'symbol x').toBeLessThanOrEqual(28)
-      expect(y, 'symbol y').toBeGreaterThanOrEqual(12)
-      expect(y, 'symbol y').toBeLessThanOrEqual(24)
+    expect(PISTON_CALM_BAR.filter((row) => row.includes('#'))).toHaveLength(2)
+    expect(PISTON_TWO_BARS.filter((row) => row.includes('#'))).toHaveLength(4)
+    expect(PISTON_TWO_BARS).not.toEqual(PISTON_CALM_BAR)
+    for (const rows of [PISTON_ARROW_UP, PISTON_ARROW_DOWN, PISTON_CALM_BAR, PISTON_TWO_BARS]) {
+      expect(rows).toHaveLength(8)
+      for (const row of rows) expect(row).toHaveLength(10)
     }
-    expect(PISTON_SYMBOL_UP.length).toBeGreaterThanOrEqual(30)
-    expect(PISTON_SYMBOL_DOWN.length).toBe(PISTON_SYMBOL_UP.length)
-    expect(PISTON_SYMBOL_BAR.length).toBeGreaterThanOrEqual(16)
   })
 
   it('draws the shoe as a 36×5 plate with a slot, and the rotor base no wider than it, with two blade frames (M2)', () => {

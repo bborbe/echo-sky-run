@@ -273,6 +273,8 @@ describe('the piston and windmill painters', () => {
     if (name === 'piston-legs') return { width: 36, height: 48 }
     if (name === 'piston-shoe') return { width: 36, height: 5 }
     if (name === 'piston-rotor') return { width: 36, height: 12 }
+    if (name.startsWith('piston-symbol-')) return { width: 10, height: 8 }
+    if (name === 'water-crest') return { width: 5, height: 2 }
     if (name === 'windmill-spin') return { width: 144, height: 144 }
     if (name === 'windmill-tread') return { width: 32, height: 6 }
     return { width: 36, height: 32 }
@@ -302,9 +304,10 @@ describe('the piston and windmill painters', () => {
     PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, 0))
 
     // Retracted at frame 0: the shoe, then the head, bottom-aligned on the prop's floor and
-    // centred on it.
-    expect(draws).toHaveLength(2)
-    const body = draws[1]
+    // centred on it (the 10 × 8 window symbol is not part of the body).
+    const solid = draws.filter((d) => d.w !== 10 || d.h !== 8)
+    expect(solid).toHaveLength(2)
+    const body = solid[1]
     expect(body.y + body.h).toBe(piston.y + piston.h)
     expect(body.x + body.w / 2).toBe(piston.x + piston.w / 2)
   })
@@ -316,8 +319,9 @@ describe('the piston and windmill painters', () => {
 
     PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, PISTON_CYCLE_F / 2))
 
-    expect(draws).toHaveLength(3)
-    const [, body, rod] = draws
+    const solid = draws.filter((d) => d.w !== 10 || d.h !== 8)
+    expect(solid).toHaveLength(3)
+    const [, body, rod] = solid
     // The scissor legs stand between the raised head and the floor, their height the frame's extension.
     expect(rod.y).toBe(body.y + body.h)
     expect(rod.h).toBe(PISTON_EXTEND_PX)
@@ -332,7 +336,7 @@ describe('the piston and windmill painters', () => {
       const { ctx, draws } = boxRecorder()
       PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
-      const [, body, rod] = draws
+      const [, body, rod] = draws.filter((d) => d.w !== 10 || d.h !== 8)
       const box = pistonBox(piston, frame)
       // The art is exactly the box's height, so both horizontal edges coincide — the top is the surface
       // a rider stands on. It is 4 px wider, centred, which is the hazard convention and is not stood on.
@@ -351,8 +355,8 @@ describe('the piston and windmill painters', () => {
       const { ctx, draws } = boxRecorder()
       PROP_TILES.get(PISTON)!(ctx, cellOf(2, 4), frameLookup, stateOf(sim, frame))
 
-      // The shoe is drawn first, so at rest the plate and the head are the only draws.
-      expect(draws).toHaveLength(2)
+      // The shoe is drawn first, so at rest the plate, the head and the window's symbol are the only draws.
+      expect(draws).toHaveLength(3)
       expect(pistonBox(piston, frame)).toEqual({ x: piston.x, y: piston.y, w: piston.w, h: piston.h })
     }
   })

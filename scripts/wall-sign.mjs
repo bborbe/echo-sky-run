@@ -5,6 +5,7 @@
 
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
+import { ECHO_REFUSED_F } from '../src/render/juice.ts'
 
 const JUMPS = 6
 
@@ -271,6 +272,155 @@ export async function pressBeforeTheLamp(page, url) {
   })
 }
 
+/** The pad and its buttons, stubbed before the page's own scripts run (headless Chromium has no pad). */
+const PAD_STUB = () => {
+  window.__pads = []
+  window.__makePad = (pressed = [], values = {}) => ({
+    id: 'Xbox Wireless Controller',
+    connected: true,
+    mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, (_, i) => ({
+      pressed: pressed.includes(i),
+      value: values[i] ?? (pressed.includes(i) ? 1 : 0),
+    })),
+  })
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+}
+
+/**
+ * 1-B, a fake clock and real keys or pad: small Pip walks into the arena, the Baron's slam kills him, and
+ * the death pop holds the world. A press made during the hold stays quiet on the first step after it; a
+ * fresh press on the first step after the next death shows the wall's NO ROOM mark, its bubble at full
+ * strength and painted, on the step it is refused. `device` is 'keyboard' (C) or 'pad' (RT).
+ */
+export async function pressAfterDeath(browser, url, device) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  const errors = []
+  page.on('pageerror', (err) => errors.push(`${device}: ${err}`))
+  page.on('console', (msg) => msg.type() === 'error' && errors.push(`${device}: ${msg.text()}`))
+  await page.addInitScript(PAD_STUB)
+  await page.clock.install({ time: 0 })
+  await page.goto(`${url}?level=1-B`, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.clock.pauseAt(60000)
+  await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    api.hideControls()
+    api.skipEntrance()
+    // Into the arena with seam steps, where the Baron's slam reaches small Pip; the real frame loop then runs.
+    for (let i = 0; i < 400 && api.state().x < 110; i++) api.step({ right: true })
+    api.resume()
+  })
+  const read = () =>
+    page.evaluate(() => {
+      const api = window.__echoSkyRun
+      const s = api.state()
+      const j = api.juice()
+      const cue = api.refusalCue()
+      return {
+        frames: s.frames,
+        deaths: s.deaths,
+        deathHold: j.deathHold,
+        grounded: s.grounded,
+        echoes: s.echoes,
+        wall: api.wallSign() !== null,
+        cue: cue?.active === true ? cue.text : null,
+        refusedCue: j.refusedCue,
+      }
+    })
+  let now = await read()
+  const next = async () => {
+    await page.clock.runFor(16)
+    now = await read()
+    return now
+  }
+  // A press the shell sees on one frame: the keyboard's own keydown, or the pad held across one poll.
+  const pressDown = async () => {
+    if (device === 'pad') await page.evaluate(() => { window.__pads = [window.__makePad([7])] })
+    else await page.keyboard.down('KeyC')
+  }
+  const pressUp = async () => {
+    if (device === 'pad') await page.evaluate(() => { window.__pads = [window.__makePad()] })
+    else await page.keyboard.up('KeyC')
+  }
+  // The first death: the slam catches small Pip inside the arena, and the pop holds the world.
+  let f = 0
+  while (now.deaths === 0 && f++ < 1200) await next()
+  const deathFrame = now.frames
+  const popHeld = now.deathHold > 0
+  // A press made during the hold: the pad must be seen by one poll, so it stays down over one held frame.
+  await pressDown()
+  if (device === 'pad') {
+    await next()
+    await pressUp()
+  } else await pressUp()
+  // The first step after the hold is the respawn step; watch it and the few after it for any mark or bubble.
+  f = 0
+  while (now.frames === deathFrame && f++ < 40) await next()
+  const queuedSteps = []
+  for (let i = 0; i < 4; i++) {
+    queuedSteps.push({ wall: now.wall, cue: now.cue, refusedCue: now.refusedCue, echoes: now.echoes })
+    await next()
+  }
+  const queued = {
+    deaths: 1,
+    popHeld,
+    quiet: queuedSteps.every((s) => !s.wall && s.cue === null && s.refusedCue === 0 && s.echoes === 0),
+    steps: queuedSteps,
+  }
+  // The second death: the pop runs out, and a fresh press lands on the first step after the hold.
+  f = 0
+  while (now.deaths === 1 && f++ < 1200) await next()
+  f = 0
+  while (now.deathHold > 0 && f++ < 40) await next()
+  const heldOut = now.frames
+  await pressDown()
+  const freshSteps = []
+  for (let i = 0; i < 4; i++) {
+    await next()
+    freshSteps.push({ frames: now.frames - heldOut, grounded: now.grounded, wall: now.wall, cue: now.cue, refusedCue: now.refusedCue, echoes: now.echoes })
+    if (device === 'pad' && i === 0) await pressUp()
+  }
+  if (device !== 'pad') await pressUp()
+  const shown = freshSteps.find((s) => s.cue !== null) ?? null
+  const painted = await page.evaluate(() => {
+    const api = window.__echoSkyRun
+    const cue = api.refusalCue()
+    if (cue === null || cue.active !== true) return null
+    const { data, width } = document
+      .querySelector('#game')
+      .getContext('2d')
+      .getImageData(Math.round(cue.x - api.drawnCameraX()), Math.round(cue.y - api.drawnCameraY()), cue.w, cue.h)
+    const rim = [data[0], data[1], data[2], data[3]]
+    let rimRow = 0
+    let panel = 0
+    let letters = 0
+    const height = data.length / 4 / width
+    for (let i = 0; i < data.length; i += 4) {
+      const col = (i / 4) % width
+      const row = Math.floor(i / 4 / width)
+      if (row === 0) {
+        if (data[i] === rim[0] && data[i + 1] === rim[1] && data[i + 2] === rim[2]) rimRow++
+      } else if (data[i] === 0x1c && data[i + 1] === 0x18 && data[i + 2] === 0x26) panel++
+      // The letters inside the panel: any opaque interior pixel that is not the panel's fill.
+      else if (col >= 1 && col <= width - 2 && row <= height - 2 && data[i + 3] === 255) letters++
+    }
+    return { rimAlpha: rim[3], rimRow, width, panel, letters }
+  })
+  await page.close()
+  return { queued, fresh: shown, freshSteps, painted, errors }
+}
+
+export const DEATH_PRESS_RULE =
+  '1-B: a C press queued during the death pop leaves no NO ROOM mark or bubble on the first step after it; a fresh press on the first step after a death shows the mark, NO ROOM at full strength and painted, on the step it is refused'
+export const holdsDeathPressRule = (r) =>
+  r.errors.length === 0 &&
+  r.queued.deaths === 1 && r.queued.popHeld && r.queued.quiet &&
+  r.fresh !== null && r.fresh.frames <= 2 && !r.fresh.grounded && r.fresh.wall && r.fresh.cue === 'NO ROOM' &&
+  r.fresh.refusedCue === ECHO_REFUSED_F && r.fresh.echoes === 0 &&
+  r.painted !== null && r.painted.rimAlpha === 255 && r.painted.rimRow === r.painted.width && r.painted.panel > 0 && r.painted.letters >= 10
+
 export const LAMP_SIGN_RULE = 'C with empty hands while the lamp burns names the lamp, in a finished level too'
 export const holdsLampSignRule = (r) => r.lampGhost === 'home' && r.echoesLeft === 0 && r.cue === 'TOUCH THE LAMP'
 
@@ -303,6 +453,8 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const vault = await pressTwiceInTheVault(page, url)
   const supply = await pressWithoutSupply(page, url)
   const lamp = await pressBeforeTheLamp(page, url)
+  const afterDeath = await pressAfterDeath(browser, url, 'keyboard')
+  const afterDeathPad = await pressAfterDeath(browser, url, 'pad')
   await browser.close()
   const results = [
     [holdsWallSignRule(wall), WALL_SIGN_RULE, wall],
@@ -310,6 +462,8 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     [holdsVaultSignRule(vault), VAULT_SIGN_RULE, vault],
     [holdsSupplySignRule(supply), SUPPLY_SIGN_RULE, supply],
     [holdsLampSignRule(lamp), LAMP_SIGN_RULE, lamp],
+    [holdsDeathPressRule(afterDeath), `keyboard: ${DEATH_PRESS_RULE}`, afterDeath],
+    [holdsDeathPressRule(afterDeathPad), `pad: ${DEATH_PRESS_RULE}`, afterDeathPad],
   ]
   for (const [ok, rule, seen] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${rule}: ${JSON.stringify(seen)}`)
   process.exit(results.every(([ok]) => ok) ? 0 : 1)

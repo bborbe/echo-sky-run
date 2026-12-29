@@ -31,8 +31,8 @@ import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
 import {
-  holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, LAMP_SIGN_RULE,
-  OTHER_REASONS_RULE, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
+  holdsDeathPressRule, holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, DEATH_PRESS_RULE, LAMP_SIGN_RULE,
+  OTHER_REASONS_RULE, pressAfterDeath, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
 } from './wall-sign.mjs'
 
 const URL = process.env.E2E_URL || 'http://localhost:4173/echo-sky-run/'
@@ -6609,6 +6609,11 @@ try {
   check(holdsSupplySignRule(supplySign), SUPPLY_SIGN_RULE, JSON.stringify(supplySign))
   const lampSign = await pressBeforeTheLamp(page, URL)
   check(holdsLampSignRule(lampSign), LAMP_SIGN_RULE, JSON.stringify(lampSign))
+  // ---- 1-B: a press queued during the death pop stays quiet; a fresh press on the first step after a death shows NO ROOM ----
+  for (const device of ['keyboard', 'pad']) {
+    const afterDeath = await pressAfterDeath(browser, URL, device)
+    check(holdsDeathPressRule(afterDeath), `${device}: ${DEATH_PRESS_RULE}`, JSON.stringify(afterDeath))
+  }
 
   // ---- the painted bubbles of the new reasons: ONE ECHO and FLAG MAKES YOU BIG ------------------
   // The seam steps do not draw, so each block holds the loop, lets a frame paint and reads the canvas

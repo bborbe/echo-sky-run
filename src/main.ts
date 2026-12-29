@@ -1724,6 +1724,8 @@ function advance(input: SimInput): void {
     liftSpent: cues.liftSpent,
     onSpentLift: cues.onSpentLift,
     echoPressed: input.echoPressed,
+    // A press queued while the death pop held the world: its edge is the one this step consumes.
+    echoQueuedDuringHold: echoQueuedInHold && input.echoPressed === true,
     onNet: wasClimbing,
     echoLimitRefused: noWarp.limitRefused,
     roomRestarted: sim.roomRestarts > roomRestartsBefore,
@@ -1894,6 +1896,12 @@ let runUsedAssists = false
 
 const held = createHeldKeys()
 const edge: KeyEdge = { jump: false, echo: false }
+/**
+ * The Echo key went down while the shell held the world for a death pop: the press is queued and its
+ * edge lands on the first step after the hold. Only a queued press stays quiet — a fresh press on that
+ * same step shows its mark and its reason at once (juice `echoQueuedDuringHold`).
+ */
+let echoQueuedInHold = false
 /** Set while a test-seam step is driving; null means the renderer uses the stepper's own alpha. */
 let renderAlpha: number | null = null
 
@@ -1949,6 +1957,7 @@ function resetGame(): void {
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  echoQueuedInHold = false
   tick = 0
   recorded = false
   secretSwitchRecorded = false
@@ -2639,11 +2648,14 @@ window.addEventListener('keydown', (event) => {
     case 'ignore':
       overlay.onKeyDown(event)
       return
-    case 'game':
+    case 'game': {
       overlay.onKeyDown(event)
       event.preventDefault()
+      const echoWasDown = edge.echo
       pressKey(held, edge, settings.bindings, route.code, route.dedicatedJump, isPadEvent(event) ? 'pad' : 'keyboard')
+      if (juice.holding() && edge.echo && !echoWasDown) echoQueuedInHold = true
       return
+    }
   }
 })
 
@@ -2738,6 +2750,7 @@ function releaseAll(): void {
   edge.jump = false
   edge.echo = false
   edge.jumpShared = false
+  echoQueuedInHold = false
   cancelWaitingRefusal()
 }
 
@@ -2898,6 +2911,7 @@ function frame(now: number): void {
       // An edge is consumed by the first fixed step that sees it.
       edge.jump = false
       edge.echo = false
+      echoQueuedInHold = false
       edge.jumpShared = false
       tick += 1
     })

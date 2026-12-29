@@ -1349,7 +1349,7 @@ const DRAW_PISTON: PropPainter = (ctx, cell, frame, state, palette = INK) => {
     move === 'up' ? 'piston-symbol-up' : move === 'standing' ? 'piston-symbol-calm' : move === 'held' ? 'piston-symbol-held' : 'piston-symbol-down'
   const blinkOff =
     move === 'down' &&
-    !state.juice.reducedMotion &&
+    state.juice?.reducedMotion !== true &&
     pistonWarning(prop, state.frames) &&
     Math.floor((t - (PISTON_CYCLE_F - PISTON_WARN_F)) / LAMP_BEAT_F) % 2 === 1
   if (!blinkOff) ctx.drawImage(frame(symbol, 0, 1), left + PISTON_WINDOW_X, headY + PISTON_WINDOW_Y)

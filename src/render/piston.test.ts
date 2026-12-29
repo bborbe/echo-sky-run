@@ -20,8 +20,10 @@ import {
 import { PLAYER_W } from '../physics/constants.ts'
 import { PISTON, parseLevel } from '../physics/tilemap.ts'
 import { LEVEL_ROWS } from '../levels/test/test-piston-gym.level.ts'
+import { LEVEL_1_4_ROWS } from '../levels/level1-4.level.ts'
+import { LEVEL_2_4_ROWS } from '../levels/level2-4.level.ts'
+import { LEVEL_4_3_ROWS } from '../levels/level4-3.level.ts'
 import { INK } from './art/palette.ts'
-import { PISTON_SYMBOL_BAR, PISTON_SYMBOL_DOWN, PISTON_SYMBOL_UP, PISTON_WINDOW_H, PISTON_WINDOW_W, PISTON_WINDOW_X, PISTON_WINDOW_Y } from './art/props.ts'
 import { PROP_TILES, type FrameLookup, type PropCell, type WorldState } from './world.ts'
 
 /**
@@ -100,6 +102,10 @@ const SPRITE_SIZES: Readonly<Record<string, { width: number; height: number }>> 
   'piston-legs': { width: 36, height: 48 },
   'piston-shoe': { width: 36, height: 5 },
   'piston-rotor': { width: 36, height: 12 },
+  'piston-symbol-up': { width: 10, height: 8 },
+  'piston-symbol-calm': { width: 10, height: 8 },
+  'piston-symbol-down': { width: 10, height: 8 },
+  'piston-symbol-held': { width: 10, height: 8 },
 }
 const frameLookup = ((name: string, index: number): Sprite => {
   const size = SPRITE_SIZES[name]
@@ -130,7 +136,7 @@ function cellOf(col: number, row: number): PropCell {
   return { x: col * 16, floor: (row + 1) * 16, wave: 0 }
 }
 
-function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState {
+function stateOf(sim: ReturnType<typeof createSim>, frames: number, reducedMotion = false): WorldState {
   return {
     props: sim.props,
     frames,
@@ -139,6 +145,7 @@ function stateOf(sim: ReturnType<typeof createSim>, frames: number): WorldState 
     player: sim.player,
     echoes: sim.field.echoes,
     map: sim.map,
+    juice: { reducedMotion },
   } as unknown as WorldState
 }
 
@@ -195,88 +202,151 @@ describe('the piston body is drawn on the box the sim collides with', () => {
   })
 })
 
-describe('the window shows what the lift does next (D2)', () => {
+describe('the window shows what the head really does next (D2)', () => {
   const sim = createSim(LEVEL)
   const piston = sim.props.props.find((p) => p.kind === 'piston')!
   const cell = cellOf(2, 2)
-
-  function paint(frame: number): { draws: Recorded[]; fills: Fill[] } {
-    const { ctx, draws, fills } = recorder()
-    PROP_TILES.get(PISTON)!(ctx, cell, frameLookup, stateOf(sim, frame))
-    return { draws, fills }
-  }
-  /** The symbol's lit pixels in head-local coordinates, by ink. */
-  const symbol = (frame: number, ink: string): string[] => {
-    const { draws, fills } = paint(frame)
-    const body = only(draws, 'piston-head')
-    return fills
-      .filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1 && f.style === ink)
-      .map((f) => `${Math.round(f.x - body.x)},${Math.round(f.y - body.y)}`)
-      .sort()
-  }
-  const UP = PISTON_SYMBOL_UP.map(([x, y]) => `${x},${y}`).sort()
-  const DOWN = PISTON_SYMBOL_DOWN.map(([x, y]) => `${x},${y}`).sort()
-  const BAR = PISTON_SYMBOL_BAR.map(([x, y]) => `${x},${y}`).sort()
-
-  /** The warning frames still stand on legs (the head is 14.4 px out at t 102). */
+  /** The window in head-local pixels, and the four symbol sprites' names. */
+  const WINDOW = { x: 13, y: 14, w: 10, h: 8 }
+  const SYMBOLS = ['piston-symbol-up', 'piston-symbol-calm', 'piston-symbol-down', 'piston-symbol-held']
   const WARN = PISTON_CYCLE_F - PISTON_WARN_F
 
-  it('draws an arrow up while it waits to rise and rises (t 0–59), and nothing else', () => {
-    for (let frame = 0; frame < PISTON_HALF_F; frame += 1) {
-      expect(symbol(frame, INK.cream), `frame ${frame} up arrow`).toEqual(UP)
-      expect(symbol(frame, INK.hazard), `frame ${frame} no down arrow`).toEqual([])
-      expect(symbol(frame, INK.steelLight), `frame ${frame} no bar`).toEqual([])
+  function paint(frame: number, at = sim, reducedMotion = false): { draws: Recorded[]; fills: Fill[] } {
+    const { ctx, draws, fills } = recorder()
+    PROP_TILES.get(PISTON)!(ctx, cell, frameLookup, stateOf(at, frame, reducedMotion))
+    return { draws, fills }
+  }
+  /** The symbol blitted on this frame, in head-local coordinates; null when the window is dark. */
+  const symbolAt = (frame: number, at = sim, reducedMotion = false): { name: string; x: number; y: number; w: number; h: number } | null => {
+    const { draws } = paint(frame, at, reducedMotion)
+    const body = only(draws, 'piston-head')
+    const marks = draws.filter((d) => SYMBOLS.includes(d.name))
+    expect(marks.length, `frame ${frame} symbols`).toBeLessThanOrEqual(1)
+    if (marks.length === 0) return null
+    const m = marks[0]!
+    return { name: m.name, x: Math.round(m.x - body.x), y: Math.round(m.y - body.y), w: m.w, h: m.h }
+  }
+  const atWindow = (name: string): { name: string; x: number; y: number; w: number; h: number } => ({ name, ...WINDOW })
+
+  it('blits the arrow up while it waits to rise and rises (t 0–59), inside the head\'s window', () => {
+    for (let frame = 0; frame < PISTON_HALF_F; frame += 1) expect(symbolAt(frame), `frame ${frame}`).toEqual(atWindow('piston-symbol-up'))
+  })
+
+  it('blits the calm bar at full reach (t 60)', () => {
+    expect(symbolAt(PISTON_HALF_F)).toEqual(atWindow('piston-symbol-calm'))
+  })
+
+  it('blits the arrow down while it drops: steady before the warning, blinking 3 on / 3 off through it', () => {
+    for (let frame = PISTON_HALF_F + 1; frame < WARN; frame += 1) expect(symbolAt(frame)?.name, `frame ${frame}`).toBe('piston-symbol-down')
+    const beats: readonly (readonly [number, boolean])[] = [[0, true], [1, true], [2, true], [3, false], [6, true], [9, false], [12, true], [15, false]]
+    for (const [offset, lit] of beats) {
+      expect(symbolAt(WARN + offset) !== null, `warning frame ${offset}`).toBe(lit)
+      if (lit) expect(symbolAt(WARN + offset)?.name).toBe('piston-symbol-down')
     }
   })
 
-  it('draws a calm bar at full reach (t 60) and no arrow', () => {
-    expect(symbol(PISTON_HALF_F, INK.steelLight), 'the calm bar').toEqual(BAR)
-    expect(symbol(PISTON_HALF_F, INK.cream)).toEqual([])
-    expect(symbol(PISTON_HALF_F, INK.hazard)).toEqual([])
-  })
-
-  it('draws an orange arrow down while it drops, steady before the warning and blinking 3 on / 3 off through it', () => {
-    // Steady through the descent before the warning window.
-    for (let frame = PISTON_HALF_F + 1; frame < WARN; frame += 1) {
-      expect(symbol(frame, INK.hazard), `frame ${frame} down arrow`).toEqual(DOWN)
-      expect(symbol(frame, INK.cream), `frame ${frame} no up arrow`).toEqual([])
+  it('keeps the arrow down steady under reduced motion', () => {
+    for (let frame = WARN; frame < PISTON_CYCLE_F; frame += 1) {
+      expect(symbolAt(frame, sim, true)?.name, `frame ${frame}`).toBe('piston-symbol-down')
     }
-    // In the warning window the same arrow blinks in 3-frame beats: lit on its first frame, dark on the
-    // fourth, lit on the seventh — the lamp's old beat, and the warning still starts on the same frame.
-    expect(symbol(WARN, INK.hazard), 'warning frame 0').toEqual(DOWN)
-    expect(symbol(WARN + 1, INK.hazard)).toEqual(DOWN)
-    expect(symbol(WARN + 2, INK.hazard)).toEqual(DOWN)
-    expect(symbol(WARN + 3, INK.hazard), 'warning frame 3 dark').toEqual([])
-    expect(symbol(WARN + 6, INK.hazard), 'warning frame 6 lit').toEqual(DOWN)
-    expect(symbol(WARN + 9, INK.hazard), 'warning frame 9 dark').toEqual([])
-    expect(symbol(WARN + 12, INK.hazard), 'warning frame 12 lit').toEqual(DOWN)
-    expect(symbol(WARN + 15, INK.hazard), 'warning frame 15 dark').toEqual([])
-    // No blit of a lamp or a needle any more: the head, the shoe, the rotor and the legs are the draws.
-    expect(paint(WARN).draws.filter((d) => d.name === 'piston-lamp')).toHaveLength(0)
-    expect(paint(WARN).draws).toHaveLength(4)
-    expect(paint(WARN - 1).draws).toHaveLength(4)
   })
 
-  it('keeps every symbol pixel inside the head\'s window, on every frame of the cycle', () => {
+  it('draws one symbol blit per frame and no loose-pixel fills for it', () => {
+    const { draws, fills } = paint(WARN)
+    expect(draws.filter((d) => d.name === 'piston-lamp')).toHaveLength(0)
+    // Floating piston: rotor, shoe, head, symbol, legs — one blit of the symbol, never fills.
+    expect(draws).toHaveLength(5)
+    expect(fills.filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1)).toHaveLength(0)
+  })
+
+  it('keeps the symbol inside the window and the body on the box on every frame', () => {
     for (let frame = 0; frame < PISTON_CYCLE_F; frame += 1) {
-      const { draws, fills } = paint(frame)
-      const body = only(draws, 'piston-head')
-      const marks = fills.filter((f) => f.alpha === 1 && f.w === 1 && f.h === 1 && (f.style === INK.cream || f.style === INK.hazard || f.style === INK.steelLight))
-      // The warning window blinks the arrow down: its dark beats carry no symbol at all.
-      const darkBeat = frame >= PISTON_CYCLE_F - PISTON_WARN_F && Math.floor((frame - (PISTON_CYCLE_F - PISTON_WARN_F)) / 3) % 2 === 1
-      expect(marks.length > 0, `frame ${frame} has a symbol`).toBe(!darkBeat)
-      for (const m of marks) {
-        const x = Math.round(m.x - body.x)
-        const y = Math.round(m.y - body.y)
-        expect(x, `frame ${frame} x`).toBeGreaterThanOrEqual(PISTON_WINDOW_X)
-        expect(x, `frame ${frame} x`).toBeLessThan(PISTON_WINDOW_X + PISTON_WINDOW_W)
-        expect(y, `frame ${frame} y`).toBeGreaterThanOrEqual(PISTON_WINDOW_Y)
-        expect(y, `frame ${frame} y`).toBeLessThan(PISTON_WINDOW_Y + PISTON_WINDOW_H)
-      }
-      // And the drawn body never moves: the head is still the sim's box on every frame.
+      const s = symbolAt(frame)
+      if (s !== null) expect({ x: s.x, y: s.y, w: s.w, h: s.h }, `frame ${frame}`).toEqual(WINDOW)
+      const body = only(paint(frame).draws, 'piston-head')
       const box = pistonBox(piston, frame)
       expect(body.y, `frame ${frame} top`).toBe(box.y)
       expect(body.y + body.h, `frame ${frame} bottom`).toBe(box.y + box.h)
+    }
+  })
+})
+
+describe('the window follows the head\'s real movement, not only the clock', () => {
+  // A grounded piston at col 2, row 4: its box top is y 48 at rest (p.y = row * 16 - 16), full reach 48 px up.
+  const cell = cellOf(2, 4)
+  const symbolName = (sim: ReturnType<typeof createSim>, frame: number, c: PropCell = cell): string | null => {
+    const { ctx, draws } = recorder()
+    PROP_TILES.get(PISTON)!(ctx, c, frameLookup, stateOf(sim, frame))
+    const marks = draws.filter((d) => d.name.startsWith('piston-symbol-'))
+    return marks.length === 0 ? null : marks[0]!.name
+  }
+  /** An Echo over the rod's columns that lets the head reach `travel` px: its underside at p.y - travel. */
+  const echoAt = (p: Prop, travel: number): { x: number; y: number; w: number; h: number; life: number } => ({
+    x: p.x,
+    y: p.y - travel - 4,
+    w: 32,
+    h: 4,
+    life: 240,
+  })
+
+  it('holds the head still under an Echo while the clock rises: the two-bar still sign', () => {
+    const sim = createSim(GROUND)
+    const rod = sim.props.props.find((p) => p.kind === 'piston')!
+    sim.field.echoes.push(echoAt(rod, 24))
+    let held = 0
+    for (let frame = 1; frame < PISTON_HALF_F; frame += 1) {
+      stepSim(sim, STILL)
+      if (frame >= 31) {
+        // From frame 31 the head sits on the Echo's underside (24 px at 0.8 px a frame) while the clock rises.
+        expect(symbolName(sim, frame), `frame ${frame}`).toBe('piston-symbol-held')
+        held += 1
+      }
+    }
+    expect(held).toBeGreaterThan(0)
+  })
+
+  it('pulls the head down under a rising clock when an Echo is placed below it: the arrow down', () => {
+    const sim = createSim(GROUND)
+    const rod = sim.props.props.find((p) => p.kind === 'piston')!
+    for (let frame = 1; frame <= 50; frame += 1) stepSim(sim, STILL) // the head is 40 px out, the clock still rising
+    expect(symbolName(sim, 50)).toBe('piston-symbol-up')
+    sim.field.echoes.push(echoAt(rod, 12)) // below the raised head: the Echo draws it down at 4 px a frame
+    for (let frame = 51; frame <= 57; frame += 1) {
+      stepSim(sim, STILL)
+      expect(symbolName(sim, frame), `frame ${frame} pulled down`).toBe('piston-symbol-down')
+    }
+    stepSim(sim, STILL) // frame 58: seated on the Echo's underside, still
+    expect(symbolName(sim, 58), 'resting on the Echo').toBe('piston-symbol-held')
+  })
+
+  it('rises again when the Echo lets go under a falling clock: the arrow up', () => {
+    const sim = createSim(GROUND)
+    const rod = sim.props.props.find((p) => p.kind === 'piston')!
+    sim.field.echoes.push(echoAt(rod, 24))
+    for (let frame = 1; frame <= 80; frame += 1) stepSim(sim, STILL) // t 80: the clock falls, the head held at 24
+    expect(symbolName(sim, 80)).toBe('piston-symbol-held')
+    sim.field.echoes.length = 0 // released
+    stepSim(sim, STILL) // frame 81: the reach climbs 0.8 px, the head rises although the clock falls
+    expect(symbolName(sim, 81), 'let go and rising').toBe('piston-symbol-up')
+  })
+
+  it('shows the same real-movement symbols on the pistons of 1-4, 2-4 and 4-3', () => {
+    for (const [name, rows] of [['1-4', LEVEL_1_4_ROWS], ['2-4', LEVEL_2_4_ROWS], ['4-3', LEVEL_4_3_ROWS]] as const) {
+      const sim = createSim(parseLevel(rows))
+      const p = sim.props.props.find((q) => q.kind === 'piston')!
+      const c: PropCell = { x: p.x, floor: p.y + p.h, wave: 0 }
+      for (let frame = 1; frame <= 20; frame += 1) stepSim(sim, STILL)
+      expect(symbolName(sim, 20, c), `${name} rising`).toBe('piston-symbol-up')
+      sim.field.echoes.push(echoAt(p, 8)) // below the head (16 px out): pulled down at 4 px a frame
+      stepSim(sim, STILL)
+      expect(symbolName(sim, 21, c), `${name} pulled down`).toBe('piston-symbol-down')
+      stepSim(sim, STILL)
+      expect(symbolName(sim, 22, c), `${name} pulled down`).toBe('piston-symbol-down')
+      stepSim(sim, STILL)
+      expect(symbolName(sim, 23, c), `${name} held`).toBe('piston-symbol-held')
+      sim.field.echoes.length = 0 // let go
+      stepSim(sim, STILL)
+      expect(symbolName(sim, 24, c), `${name} released`).toBe('piston-symbol-up')
     }
   })
 })
@@ -373,7 +443,7 @@ describe('a piston whose base hangs in the air hovers on the rotor base (M2)', (
 
   it('is the body alone on its shoe and rotor at rest', () => {
     const { draws } = paintAt(sim, 2, 2, 0)
-    expect(draws.map((d) => d.name)).toEqual(['piston-rotor', 'piston-shoe', 'piston-head'])
+    expect(draws.map((d) => d.name)).toEqual(['piston-rotor', 'piston-shoe', 'piston-head', 'piston-symbol-up'])
   })
 
   it('alternates the wide and the narrow blade every two frames of the cycle', () => {
