@@ -12,6 +12,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 - fix: 3-1: after a warp back the light is drawn only where it really is; the light that seemed to climb at the ghost's height is gone
 - feat: Add the designer route, fast line, medal table, golden replay and toolkit checks for the hidden B-2 test room, with checkpoints every ≤ 16.3 s est. and an Echo-life reserve of 21.9 % over the whole route (tightest at the gear-92 Echo, gate 107: 67 f left).
+- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime and, the first time a touch opens the secret level, the message SECRET LEVEL FOUND; getting on Nimbus shows HOLD <jump key> TO GLIDE for the control in hand while Pip rides, and the flag that makes Pip big carries the ? block's mushroom on its pole top in every world's look. Drawing, text and sound only; the stored live-level baselines change in drawing only for the 19 levels with such a flag.
 
 ## v0.75.0
 

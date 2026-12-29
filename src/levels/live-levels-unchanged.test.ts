@@ -389,6 +389,7 @@ function drawState(
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     goggles: meta.goggles,
     pose: animator.pose,
     poseFrame: animator.frame,
