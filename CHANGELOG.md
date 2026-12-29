@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: 5-4 The Eleventh Hour's first gap comes one tile closer: the far bank is solid at col 41, rows 36..51 (the flag stays at (44,35), the pit is cols 10..40, the room's won box covers cols 41..43), so the stomp, Echo, jump line both fresh test players tried lands — the second player's two near misses of 2026-12-29 (stomps at frames 1455 and 1977) replay with their own keys and land, while the gap still cannot be crossed without the Echo (the conservative right-edge bound of the wheel, the pillar and the beetle's bounce stops at 601 px, 55 px short of the bank at 656; a launch sweep finds no way onto the bank, and the same sweep finds a way onto a nearer bank as its control). The first sign is a wide two-picture board at the boards' size — Pip bounces off the Royal Beetle with the Jump key held, then the still Echo stands in the gap with the Echo key and an arrow from Pip up and over to the bank; the keycaps read the player's bound keys, no words — and the first look is 10 → 44, so the far bank is in view before the stomp at 16:9 and 4:3 while Pip, the wheel and the beetle stay in the picture. The recorded route, its splits and finish (2,799 f) and the medal thresholds (52.9 / 70.5 / 88.1 / 105.7 s) are unchanged, so old best times are kept (no layout revision bump)
+
 ## v0.73.0
 
 - feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row

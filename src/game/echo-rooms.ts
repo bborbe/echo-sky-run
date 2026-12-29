@@ -25,9 +25,12 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
  * crossing on two crates with no Echo in the room (5-2 step 2). `turns` is the gear: the Echo sits on a
- * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6).
+ * gear and the gate it opens stands open (B-1's steps 1, 4, 5 and 6). `stompStep` is 5-4 step 1's wide
+ * sign, two pictures side by side at the board size of the game's boards: Pip bounces off the Royal Beetle
+ * with the Jump key held, then the still Echo stands in the gap (Echo key) with an arrow from it up and
+ * over to the far bank. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'stompStep'
 
 /**
  * An in-room lure cue for a room whose sign only shows the second half: a faint ghost outline at the

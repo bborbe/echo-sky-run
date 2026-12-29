@@ -174,6 +174,7 @@ import { VIEW_H } from './camera.ts'
 import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
+import { drawStompSign, stompSignBox, type StompSignArt } from './stomp-sign.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
 import { drawDoorWires } from './door-wire.ts'
 import { drawCaseFrame, drawCasePane, type GlassCase } from './glass-case.ts'
@@ -2009,6 +2010,12 @@ interface SignBox {
  * own left edge) wraps into lines, and every extra line grows the board upward (the bottom stays on its post).
  */
 function echoSignBox(room: EchoRoomRule, state: WorldState): SignBox {
+  if (room.picture === 'stompStep') {
+    // The wide step-1 sign: two panels side by side at the boards' size, between the wall and the wheel,
+    // its foot lifted clear of the ghost display and the lamp (see `stomp-sign.ts`).
+    const box = stompSignBox(room.sign.col, room.sign.row)
+    return { left: box.x, top: box.y, w: box.w, h: box.h, picW: 24, keyLines: null, keyW: 0 }
+  }
   const ghosts = room.echoes ?? 0
   const rowW = ghosts > 0 ? ghosts * WorldPainter.GHOST_W + (ghosts - 1) * WorldPainter.GHOST_GAP : 0
   const picW = room.picture === 'lures' ? 52 : 24
@@ -2571,6 +2578,7 @@ export class WorldPainter {
   private lights: readonly { readonly light: PrismLight; readonly glow: HTMLCanvasElement }[] | null = null
   private board: BoardArt | null = null
   private leapBoard: LeapBoardArt | null = null
+  private stompSign: StompSignArt | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
   /** The steps of a puff of steam. Baked on first use. */
@@ -3313,17 +3321,21 @@ export class WorldPainter {
    * to the left only), so it never reaches a lamp or a flag beside its cell; a long key name wraps into
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
+   *
+   * `stompStep` (5-4 step 1) is the wide two-picture board instead: 150 x 44 px, hung above the ground
+   * on the same post, its two panels painted by `stomp-sign.ts` with the player's bound keys.
    */
-  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox): void {
+  private drawEchoSign(ctx: CanvasRenderingContext2D, room: EchoRoomRule, box: SignBox, state: WorldState): void {
     const ghosts = room.echoes ?? 0
     const ghostW = WorldPainter.GHOST_W
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
     const { left, top, w: boardW, h: boardH, picW, keyLines, keyW } = box
-    const postH = 6
     const cellX = Math.round(room.sign.col * TILE + TILE / 2)
     const bottom = top + boardH
-    // The post, bottom on the ground, and the board on top of it.
+    // The post, bottom on the ground, and the board on top of it: a raised board's post reaches down to
+    // its ground row (the wide step-1 sign hangs 40 px up, on the sign's own post).
+    const postH = Math.max(6, (room.sign.row + 1) * TILE - bottom)
     ctx.fillStyle = this.palette.outline
     ctx.fillRect(cellX - 2, bottom, 4, postH)
     ctx.fillStyle = this.palette.brass
@@ -3334,6 +3346,11 @@ export class WorldPainter {
     ctx.fillRect(left + 1, top + 1, boardW - 2, boardH - 2)
     ctx.fillStyle = this.palette.panel
     ctx.fillRect(left + 2, top + 2, boardW - 4, boardH - 4)
+    if (room.picture === 'stompStep') {
+      // 5-4 step 1's wide sign: two pictures side by side, the player's own bound keys on the keycaps.
+      this.drawStompSignPanels(ctx, left + 3, top + 3, state)
+      return
+    }
     if (keyLines !== null) {
       // The keycap in the top row, the picture below it (moved down for every extra line of the keycap).
       const capH = 13 + (keyLines.length - 1) * KEYCAP_LINE_H
@@ -3350,6 +3367,18 @@ export class WorldPainter {
     } else {
       this.drawEchoPicture(ctx, left + Math.round((boardW - picW) / 2), top + 9, room.picture)
     }
+  }
+
+  /** 5-4 step 1's wide sign: the two pictures, painted from the room's own sprites (see `stomp-sign.ts`). */
+  private drawStompSignPanels(ctx: CanvasRenderingContext2D, left: number, top: number, state: WorldState): void {
+    this.stompSign ??= {
+      pipJump: this.frame('pip-small-jump', 0, 1),
+      pipStand: this.frame('pip-small-idle', 0, 1),
+      beetle: this.frame('royal-beetle-walk', 0, 1),
+      platform: this.frame('echo-platform', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+    }
+    drawStompSign(ctx, left, top, this.stompSign, this.palette, state.jumpKey ?? DEFAULT_JUMP_KEY, state.echoKey ?? DEFAULT_ECHO_KEY)
   }
 
   /** The sign's keycap: dark rim, white face, coloured side, the key's name in the outline ink, one line per line. */
@@ -3421,7 +3450,7 @@ export class WorldPainter {
       const box = echoSignBox(room, state)
       // Nothing off screen is drawn: cull by the board's own box and its post's foot.
       if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-      this.drawEchoSign(ctx, room, box)
+      this.drawEchoSign(ctx, room, box, state)
     }
   }
 

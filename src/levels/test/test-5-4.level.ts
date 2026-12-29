@@ -3,8 +3,8 @@
 // `?level=test-5-4`.
 //
 // The sketches are the page's own, placed at their join points:
-//   step 1  cols 0..46    spawn (3,37), windmill m (15,36), coin (16,28), pit cols 10..41, pillar col 24
-//                         with the Royal Beetle y (24,35), far bank cols 42..46 top row 36, flag (44,35)
+//   step 1  cols 0..46    spawn (3,37), windmill m (15,36), coin (16,28), pit cols 10..40, pillar col 24
+//                         with the Royal Beetle y (24,35), far bank cols 41..46 top row 36, flag (44,35)
 //   step 2  cols 42..78   chamber cols 46..58 floor row 36 with a two-tile threshold cols 59..60 at the same
 //                         row, hall cols 59..75 floor row 37, Chaser u (61,36), net R cols 63..64 rows 28..35,
 //                         deck cols 65..78 top row 28, flag (67,27). The threshold (cols 59..60 row 36 solid) puts
@@ -58,10 +58,10 @@ export const ROOM_5_4_COLS = {
   windmill: { col: 15, row: 36 },
   coin1: { col: 16, row: 28 },
   pit1First: 10,
-  pit1Last: 41,
+  pit1Last: 40,
   pillar: 24,
   beetle1: { col: 24, row: 35 },
-  bank1First: 42,
+  bank1First: 41,
   bank1Last: 46,
   lamp0: { col: 5, row: 38 },
   sign0: { col: 2, row: 37 },
@@ -347,6 +347,10 @@ function buildRows(): readonly string[] {
   g[36]![59] = '#'
   g[36]![60] = '#'
   g[36]![61] = 'u'
+  // Step 1's far bank comes one tile closer (2026-12-29, the first gap's repair): col 41 is solid from the
+  // bank's top row 36 down to the map's floor row 51, so the stomp, Echo, jump line the players try lands.
+  // The flag stays at (44,35); the pit is cols 10..40.
+  for (let r = 36; r < ROWS; r++) g[r]![ROOM_5_4_COLS.bank1First] = '#'
   return g.map((row) => row.join(''))
 }
 
@@ -375,11 +379,15 @@ export const LEVEL_META = {
   // the exit (warps), drifting in the stream past the switch while Pip waits at the gate (drifts).
   echoRooms: [
     {
-      // Step 1 the wheel: the ghost is left in the air and stands there as Pip's step to the far bank.
+      // Step 1 the wheel: the sign shows the whole move in two pictures — Pip bounces off the Royal Beetle
+      // with the Jump key held, then the still Echo stands in the gap (Echo key) with an arrow from it up
+      // and over to the far bank. The ghost is left in the air and stands there as Pip's step to the bank.
       echoes: 1,
-      picture: 'stands',
+      picture: 'stompStep',
       sign: ROOM_5_4_COLS.sign0,
-      won: [{ col: ROOM_5_4_COLS.bank1First, row: 0, cols: 2, rows: ROWS }],
+      // The room's won box on the bank: cols 41..43, the first landing tiles behind the lip (the flag
+      // stands at col 44).
+      won: [{ col: ROOM_5_4_COLS.bank1First, row: 0, cols: 3, rows: ROWS }],
       lamp: ROOM_5_4_COLS.lamp0,
       enemiesReturn: true,
     },
@@ -487,11 +495,13 @@ export const LEVEL_META = {
     { kind: 'wire', plate: ROOM_5_4_COLS.switch4, gate: ROOM_5_4_COLS.gate4 },
   ],
   // The landings that lie outside the plain view (5-4 § 10 point 5): step 1 the far bank from the
-  // wheel (the look starts at the windmill, so the jump off the wheel's top shows the Echo step and the
-  // far bank is in view by the time he leaves the ghost), step 2 the net and the way out from the chamber,
+  // pit's edge (the look starts at the pit's first column 10 and holds the view over until the flag's
+  // column 44 is in it, so the far bank — now col 41 — is in view before the stomp on the pillar at
+  // col 24 at 16:9 and 4:3, while Pip, the wheel and the beetle stay in the picture; repair 2's
+  // 10 → 44 look), step 2 the net and the way out from the chamber,
   // step 3 plate and gate from the first warp spot, 3b the deck's end and the wall from the front lamp.
   looks: [
-    { fromCol: ROOM_5_4_COLS.windmill.col, showCol: ROOM_5_4_COLS.bank1First + 1 },
+    { fromCol: 10, showCol: ROOM_5_4_COLS.checkpoint0.col },
     { fromCol: ROOM_5_4_COLS.chamberFirst, showCol: ROOM_5_4_COLS.checkpoint1.col + 1 },
     { fromCol: 76, showCol: ROOM_5_4_COLS.gate3.col + 1 },
     // 3b: the deck's end is in view by the time Pip stands at the front lamp (the choice is made
