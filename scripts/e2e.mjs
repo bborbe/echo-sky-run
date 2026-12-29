@@ -5509,7 +5509,7 @@ try {
   await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
   const emptyLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
-  check(emptyLines.includes('1-1 ◇◇◇ · --'), 'an empty store opens 1-1', JSON.stringify(emptyLines))
+  check(emptyLines.includes('1-1 --'), 'an empty store opens 1-1 (no coin marks: 1-1 places no coins)', JSON.stringify(emptyLines))
   check(emptyLines.includes('1-2 LOCKED'), 'an empty store locks 1-2', JSON.stringify(emptyLines))
   check(emptyLines.includes('1-3 LOCKED'), 'an empty store locks 1-3', JSON.stringify(emptyLines))
   check(emptyLines.includes('1-4 LOCKED'), 'an empty store locks 1-4', JSON.stringify(emptyLines))
@@ -5560,12 +5560,12 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
   const mapLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    mapLines.includes('1-1 ◆◆◇ · 42.3 s'),
-    'the 1-1 node draws its Relic Coins and its best time',
+    mapLines.includes('1-1 42.3 s') && !mapLines.some((line) => line.startsWith('1-1 ') && /[◆◇]/.test(line)),
+    'the 1-1 node draws its best time and no coin marks: the level places no Relic Coins',
     JSON.stringify(mapLines),
   )
   check(mapLines.includes('1-3 LOCKED'), 'a locked node draws LOCKED, not a time', JSON.stringify(mapLines))
-  check(mapLines.includes('1-2 ◇◇◇ · --'), 'a save that finished 1-1 without holding 1-2 finds 1-2 open', JSON.stringify(mapLines))
+  check(mapLines.includes('1-2 --'), 'a save that finished 1-1 without holding 1-2 finds 1-2 open', JSON.stringify(mapLines))
 
   // The header answers "what is left" for both dimensions. World 1 places no Relic Coins, so its coin
   // half is left off rather than drawn as a pointless `0/0`; the save's 1-1 count of 2 adds nothing
@@ -5576,8 +5576,9 @@ try {
     JSON.stringify(mapLines),
   )
 
-  // A save with ONE coin counted on a listed level: the node fills its first slot and leaves the
-  // other two hollow — `◆◇◇`, not the `◇◇◇` an empty save draws.
+  // Coin marks stand only under a level that places coins, as the tiles show them: a save claiming a
+  // coin on 1-1 (which places none) draws no slot, and World 5's 5-1 (which places three) fills its
+  // first slot for one coin — `◆◇◇` — while 5-B, which places none, shows its time alone.
   const ONE_COIN_SAVE = { ...MAP_SAVE, relics: { '1-1': 1 } }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), ONE_COIN_SAVE)
   await page.goto(MAP_URL, { waitUntil: 'load' })
@@ -5585,9 +5586,27 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')))
   const oneCoinLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    oneCoinLines.includes('1-1 ◆◇◇ · 42.3 s') && !oneCoinLines.includes('1-1 ◇◇◇'),
-    'a saved count of one draws 1-1 as ◆◇◇ on the map',
+    oneCoinLines.includes('1-1 42.3 s') && !oneCoinLines.some((line) => line.startsWith('1-1 ') && /[◆◇]/.test(line)),
+    'a saved count of one draws no coin marks on 1-1, which places no coins',
     JSON.stringify(oneCoinLines),
+  )
+  const WORLD5_COIN_SAVE = {
+    ...MAP_SAVE,
+    unlockedLevels: ['1-1', '5-1', '5-2', '5-3', '5-4', '5-B'],
+    bestTimes: { [BEST_1_1]: 42.3, '5-B': 80 },
+    relics: { '5-1': 1 },
+  }
+  await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD5_COIN_SAVE)
+  await page.goto(MAP_URL, { waitUntil: 'load' })
+  await page.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('5-1 ')))
+  const world5CoinLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
+  check(
+    world5CoinLines.includes('5-1 ◆◇◇ · --') &&
+      world5CoinLines.includes('5-B 1:20.0 s') &&
+      !world5CoinLines.some((line) => line.startsWith('5-B ') && /[◆◇]/.test(line)),
+    'a saved count of one draws 5-1 as ◆◇◇ (it places coins), and 5-B with its time and no coin marks (it places none)',
+    JSON.stringify(world5CoinLines),
   )
 
   // A save that has found 1-3's secret exit and collected more coins: the node grows its marker and
@@ -5608,7 +5627,7 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-3 ')))
   const secretExitLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    secretExitLines.includes('1-3 ◆◆◆ · 42.3 s ◫'),
+    secretExitLines.includes('1-3 42.3 s ◫'),
     'the 1-3 node marks its secret exit as found',
     JSON.stringify(secretExitLines),
   )
@@ -5728,7 +5747,7 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-S ')))
   const secretLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   check(
-    !secretLines.includes('1-S NOT BUILT YET') && secretLines.includes('1-S ◇◇◇ · --'),
+    !secretLines.includes('1-S NOT BUILT YET') && secretLines.includes('1-S --'),
     'the secret level ships a module, so the map draws it as an open level, not NOT BUILT YET',
     JSON.stringify(secretLines),
   )
@@ -5907,8 +5926,9 @@ try {
       mapBase.lines.includes('BONUS WORLD OPEN') &&
       mapBonus.items.join() === 'B-1,B-2,B-3,B-4' &&
       mapBonus.lines.includes('BONUS WORLD') &&
-      mapBonus.lines.includes('B-1 ◇◇◇ · --') &&
-      mapBonus.lines.includes('B-2 ◇◇◇ · --') &&
+      mapBonus.lines.includes('B-1 --') &&
+      mapBonus.lines.includes('B-2 --') &&
+      !mapBonus.lines.includes('BONUS WORLD OPEN') &&
       mapBonus.lines.includes('B-3 NOT BUILT YET') &&
       mapBonus.lines.includes('B-4 NOT BUILT YET') &&
       mapBack.items.includes('5-B') &&
@@ -6005,8 +6025,8 @@ try {
   const oldTimeLines = await page.evaluate(() => window.__echoSkyRun.overlayLines())
   const oldTimeSave = await page.evaluate(() => JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null'))
   check(
-    oldTimeLines.includes('B-1 ◇◇◇ · 40.5 s') &&
-      oldTimeLines.includes('B-2 ◇◇◇ · 55.2 s') &&
+    oldTimeLines.includes('B-1 40.5 s') &&
+      oldTimeLines.includes('B-2 55.2 s') &&
       oldTimeSave?.bestTimes?.['test-b-1'] === 40.5 &&
       oldTimeSave?.bestTimes?.['B-1'] === undefined,
     'an old save’s test-b-1 time shows on B-1’s node and its old key stays untouched',

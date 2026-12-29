@@ -1613,8 +1613,9 @@ export class Renderer {
         rowsTop += 10
       }
     }
-    // The payoff line: every world has collected everything the bonus world gates on.
-    if (map.bonusUnlocked === true) {
+    // The payoff line: every world has collected everything the bonus world gates on. It stands on a
+    // world's own map, where the gate opens; the bonus area itself carries only its title BONUS WORLD.
+    if (map.bonusUnlocked === true && !bonus) {
       this.centred(OVERLAY_TEXT.bonusUnlocked, cx, rowsTop, 'brassLight')
       this.overlayLines.push(OVERLAY_TEXT.bonusUnlocked)
       rowsTop += 10

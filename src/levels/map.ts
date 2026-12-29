@@ -488,13 +488,18 @@ export function mapNodeMeta(
   bestSeconds: number | null,
   defeated = false,
   secretExit: boolean | null = null,
+  placed: number = RELIC_SLOTS,
 ): string {
   if (node.state === 'unbuilt') return 'NOT BUILT YET'
   if (node.state === 'locked') return 'LOCKED'
   // The Baron's node reads its own defeat, so the flag the ending sets is visible on the map.
   if (defeated) return 'BARON DEFEATED'
   const time = bestSeconds === null ? '--' : formatMapTime(bestSeconds)
-  const base = `${relicGlyphs(relics)} · ${time}`
+  // The coin slots stand only under a level that places coins, as the tiles show them only there: a
+  // level without coins (the bonus levels, World 1's, the bosses) shows its time alone, so a player
+  // who collected everything never sees empty slots that look like something missing.
+  const slots = Math.max(0, Math.min(RELIC_SLOTS, Math.floor(placed)))
+  const base = slots === 0 ? time : `${relicGlyphs(relics, slots)} · ${time}`
   if (secretExit === null) return base
   return `${base} ${secretExit ? SECRET_EXIT_OPEN_GLYPH : SECRET_EXIT_SHUT_GLYPH}`
 }
@@ -572,6 +577,9 @@ export function layoutMap(
     if (spot === undefined) throw new Error(`no layout spot for map node ${i} (${node.id})`)
     const cx = box.x + spot.fx * box.w
     const cy = box.y + spot.fy * box.h
+    // The coins the node's own level places: a node with no level module yet (or none at all) places none.
+    const level = findLevel(node.id)
+    const placed = level === undefined ? 0 : relicCoinsInLevel(level)
     return {
       id: node.id,
       state: node.state,
@@ -586,6 +594,7 @@ export function layoutMap(
         counts.bestTimes?.[node.id] ?? null,
         counts.baronDefeated === true && node.id === LEVEL_BARON_ID,
         secretExit(node.id),
+        placed,
       ),
     }
   })

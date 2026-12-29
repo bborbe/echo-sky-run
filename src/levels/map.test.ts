@@ -243,14 +243,14 @@ describe('the map against two seeded saves', () => {
       h: 160,
     })
 
-  it('labels the node from state A with its coins and its best time', () => {
+  it('labels the node from state A with its best time — and no coin marks, since 1-1 places no coins', () => {
     const node = layoutFor(STATE_A).nodes.find((n) => n.id === '1-1')
-    expect(node?.meta).toBe('◆◆◇ · 42.3 s')
+    expect(node?.meta).toBe('42.3 s')
   })
 
   it('labels the node from state B differently, so a save-blind renderer fails', () => {
     const node = layoutFor(STATE_B).nodes.find((n) => n.id === '1-1')
-    expect(node?.meta).toBe('◆◇◇ · 31.0 s')
+    expect(node?.meta).toBe('31.0 s')
   })
 
   it('joins the linear path and hangs the secret branch off 1-3, never off 1-4', () => {
@@ -270,15 +270,37 @@ describe('the map against two seeded saves', () => {
   it('draws a locked node and an open node with their own reasons, not a time', () => {
     const save = { ...STATE_A, unlockedLevels: ['1-1', '1-2', '1-3', '1-S'] }
     const layout = layoutFor(save)
-    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('--')
     // 1-S ships a module now, so it reads as an open level with no time rather than a placeholder.
-    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-S')?.meta).toBe('--')
     expect(layout.nodes.find((n) => n.id === '1-4')?.meta).toBe('LOCKED')
   })
 
-  it('shows a level with no recorded time as coins and a dash', () => {
-    const node = mapNodeMeta({ id: '1-1', state: 'open' }, 0, null)
-    expect(node).toBe('◇◇◇ · --')
+  it('shows a level with no recorded time as coins and a dash where it places coins, and a bare dash where it places none', () => {
+    // The default `placed` is the three slots (a caller that does not know the level's map).
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, null)).toBe('◇◇◇ · --')
+    // A level without coins shows its time slot alone.
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, null, false, null, 0)).toBe('--')
+    expect(mapNodeMeta({ id: '1-1', state: 'open' }, 0, 42.3, false, null, 0)).toBe('42.3 s')
+    // A level with coins shows its slots, clamped to the coins it places.
+    expect(mapNodeMeta({ id: '2-1', state: 'open' }, 2, null, false, null, 3)).toBe('◆◆◇ · --')
+    expect(mapNodeMeta({ id: '2-1', state: 'open' }, 9, 42.3, false, null, 3)).toBe('◆◆◆ · 42.3 s')
+  })
+
+  it('draws the coin slots only under a level that places coins, as the tiles do', () => {
+    // A save claiming coins on a level that places none (1-1 has no Relic Coins in its map) shows no
+    // slots; a level that places them (2-1) does. No empty slots a 100 % player could read as missing.
+    const world1 = layoutMap(mapNodes(() => true), { relics: { '1-1': 2 }, bestTimes: { '1-1': 42.3 } }, { x: 0, y: 0, w: 224, h: 160 })
+    expect(world1.nodes.find((n) => n.id === '1-1')?.meta).toBe('42.3 s')
+    expect(world1.nodes.every((n) => !/[◇◆]/.test(n.meta))).toBe(true)
+    const world2 = layoutMap(mapNodes(() => true, () => true, WORLD2_AREA), { relics: { '2-1': 2 } }, { x: 0, y: 0, w: 240, h: 160 }, WORLD2_AREA)
+    expect(world2.nodes.find((n) => n.id === '2-1')?.meta).toBe('◆◆◇ · --')
+    // 2-B is the world 2 boss and places no coins: no slots under it either.
+    expect(world2.nodes.find((n) => n.id === '2-B')?.meta).toBe('--')
+    // The bonus levels place no Relic Coins (the circular-gate trap): no coin slots under B-1 or B-2.
+    const bonus = layoutMap(mapNodes(() => true, undefined, BONUS_AREA), { relics: { 'B-1': 3 } }, { x: 0, y: 0, w: 224, h: 145 }, BONUS_AREA)
+    expect(bonus.nodes.find((n) => n.id === 'B-1')?.meta).toBe('--')
+    expect(bonus.nodes.find((n) => n.id === 'B-2')?.meta).toBe('--')
   })
 
   it('marks a secret exit as found, hidden, or absent', () => {
@@ -289,6 +311,8 @@ describe('the map against two seeded saves', () => {
     // No secret exit on the level: the line is byte-identical to the pre-marker shape.
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3, false, null)).toBe('◆◆◇ · 42.3 s')
     expect(mapNodeMeta({ id: '1-1', state: 'open' }, 2, 42.3)).toBe('◆◆◇ · 42.3 s')
+    // A level without coins keeps the door after its time, with no slots.
+    expect(mapNodeMeta({ id: '1-3', state: 'open' }, 0, 42.3, false, true, 0)).toBe('42.3 s ◫')
   })
 
   it('draws the marker only on the node whose level carries a secret exit', () => {
@@ -296,8 +320,8 @@ describe('the map against two seeded saves', () => {
     const layout = layoutMap(nodes, { relics: {}, bestTimes: {} }, { x: 0, y: 0, w: 224, h: 160 }, undefined, (id) =>
       id === '1-3' ? false : null,
     )
-    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('◇◇◇ · -- ▯')
-    expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('◇◇◇ · --')
+    expect(layout.nodes.find((n) => n.id === '1-3')?.meta).toBe('-- ▯')
+    expect(layout.nodes.find((n) => n.id === '1-1')?.meta).toBe('--')
   })
 })
 
@@ -347,8 +371,8 @@ describe('clearing a level unlocks the next one through the completion path', ()
     const meta = (save: typeof old) =>
       layoutMap(mapNodes((id) => isUnlocked(save, id)), { bestTimes: bestTimesFor(save, MAP_NODE_IDS) }, { x: 0, y: 0, w: 224, h: 160 })
         .nodes.find((n) => n.id === '1-1')?.meta
-    expect(meta(old)).toBe('◇◇◇ · --')
-    expect(meta({ ...old, ...completeLevel(old, '1-1', 25) } as typeof old)).toBe('◇◇◇ · 25.0 s')
+    expect(meta(old)).toBe('--')
+    expect(meta({ ...old, ...completeLevel(old, '1-1', 25) } as typeof old)).toBe('25.0 s')
   })
 
   it('refuses a locked node, while an open one is activatable', () => {
