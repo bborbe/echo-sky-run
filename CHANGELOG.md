@@ -8,10 +8,13 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime and, the first time a touch opens the secret level, the message SECRET LEVEL FOUND; getting on Nimbus shows HOLD <jump key> TO GLIDE for the control in hand while Pip rides, and the flag that makes Pip big carries the ? block's mushroom on its pole top in every world's look. Drawing, text and sound only; the stored live-level baselines change in drawing only for the 19 levels with such a flag.
+
 ## v0.75.0
 
 - feat: Add result medals, scripted routes and a golden replay for the hidden B-1 test room. The level checker verifies structure and leaves capped searches unverified.
-- feat: the secret switch sinks on its first touch of a run with a golden flash, a short chime and, the first time a touch opens the secret level, the message SECRET LEVEL FOUND; getting on Nimbus shows HOLD <jump key> TO GLIDE for the control in hand while Pip rides, and the flag that makes Pip big carries the ? block's mushroom on its pole top in every world's look. Drawing, text and sound only; the stored live-level baselines change in drawing only for the 19 levels with such a flag.
 
 ## v0.74.0
 
