@@ -14,6 +14,8 @@ import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './art/palette.ts'
 import { paint } from './atlas.ts'
 import { fade } from './prism-scene.ts'
 import type { FixtureSprite, WorldState } from './world.ts'
+import { artCanvas, scratchCanvas } from './art-store.ts'
+
 
 type Ctx = CanvasRenderingContext2D
 
@@ -330,12 +332,12 @@ export class KeeperPainter {
     if (ray > 0) {
       const mid = this.dir > 0 ? x + KEEPER_DOME_BACK_PX : x + KEEPER_BODY_W - KEEPER_DOME_BACK_PX
       if (this.beam === null) {
-        const { canvas, ctx: c } = canvasOf(2 * BEAM_PX, 1)
-        const g = c.createLinearGradient(0, 0, 2 * BEAM_PX, 0)
-        for (const [at, ink, much] of [[0, PRISM_PAINT.amber, 0], [0.25, PRISM_PAINT.amberLit, 0.35], [0.42, this.palette.white, 0.9], [0.58, this.palette.white, 0.9], [0.75, PRISM_PAINT.amberLit, 0.35], [1, PRISM_PAINT.amber, 0]] as const) g.addColorStop(at, fade(ink, much))
-        c.fillStyle = g
-        c.fillRect(0, 0, 2 * BEAM_PX, 1)
-        this.beam = canvas
+        this.beam = artCanvas(2 * BEAM_PX, 1, (c) => {
+          const g = c.createLinearGradient(0, 0, 2 * BEAM_PX, 0)
+          for (const [at, ink, much] of [[0, PRISM_PAINT.amber, 0], [0.25, PRISM_PAINT.amberLit, 0.35], [0.42, this.palette.white, 0.9], [0.58, this.palette.white, 0.9], [0.75, PRISM_PAINT.amberLit, 0.35], [1, PRISM_PAINT.amber, 0]] as const) g.addColorStop(at, fade(ink, much))
+          c.fillStyle = g
+          c.fillRect(0, 0, 2 * BEAM_PX, 1)
+        })
       }
       ctx.globalAlpha = ray
       ctx.drawImage(this.beam, mid - BEAM_PX, ROOF_Y, 2 * BEAM_PX, KEEPER_DOME_Y + 6 - ROOF_Y)
@@ -360,17 +362,17 @@ export class KeeperPainter {
   /** The light on its way through the cave: every colour, soft at both sides. */
   private sweep(ctx: Ctx, s: FixtureSprite): void {
     if (this.band === null) {
-      const { canvas, ctx: c } = canvasOf(SWEEP_PX, 1)
       const p = this.palette
-      const g = c.createLinearGradient(0, 0, SWEEP_PX, 0)
-      const inks = [PRISM_PAINT.violet, PRISM_PAINT.cyan, p.leaf, p.brassLight, PRISM_PAINT.amber, PRISM_PAINT.rose]
-      g.addColorStop(0, fade(inks[0], 0))
-      inks.forEach((ink, i) => g.addColorStop(0.12 + i * 0.1, fade(ink, 0.55)))
-      g.addColorStop(0.72, fade(p.white, 0.85))
-      g.addColorStop(1, fade(p.white, 0))
-      c.fillStyle = g
-      c.fillRect(0, 0, SWEEP_PX, 1)
-      this.band = canvas
+      this.band = artCanvas(SWEEP_PX, 1, (c) => {
+        const g = c.createLinearGradient(0, 0, SWEEP_PX, 0)
+        const inks = [PRISM_PAINT.violet, PRISM_PAINT.cyan, p.leaf, p.brassLight, PRISM_PAINT.amber, PRISM_PAINT.rose]
+        g.addColorStop(0, fade(inks[0], 0))
+        inks.forEach((ink, i) => g.addColorStop(0.12 + i * 0.1, fade(ink, 0.55)))
+        g.addColorStop(0.72, fade(p.white, 0.85))
+        g.addColorStop(1, fade(p.white, 0))
+        c.fillStyle = g
+        c.fillRect(0, 0, SWEEP_PX, 1)
+      })
     }
     const right = Math.min(KEEPER_ROOM_RIGHT, Math.round(s.x + s.w / 2 + SWEEP_PX * 0.28))
     const left = Math.max(KEEPER_ROOM_LEFT, right - SWEEP_PX)
@@ -454,13 +456,13 @@ export class KeeperPainter {
   /** Rose light standing over a stretch of floor that is about to hurt, or does. */
   private floorLight(ctx: Ctx, s: FixtureSprite, much: number): void {
     if (this.rose === null) {
-      const { canvas, ctx: c } = canvasOf(1, ROSE_PX)
-      const g = c.createLinearGradient(0, 0, 0, ROSE_PX)
-      g.addColorStop(0, fade(this.palette.glowRose, 0))
-      g.addColorStop(1, fade(this.palette.glowRose, 0.7))
-      c.fillStyle = g
-      c.fillRect(0, 0, 1, ROSE_PX)
-      this.rose = canvas
+      this.rose = artCanvas(1, ROSE_PX, (c) => {
+        const g = c.createLinearGradient(0, 0, 0, ROSE_PX)
+        g.addColorStop(0, fade(this.palette.glowRose, 0))
+        g.addColorStop(1, fade(this.palette.glowRose, 0.7))
+        c.fillStyle = g
+        c.fillRect(0, 0, 1, ROSE_PX)
+      })
     }
     ctx.globalAlpha = much
     ctx.drawImage(this.rose, s.x, KEEPER_FLOOR_Y - ROSE_PX, s.w, ROSE_PX)
@@ -632,20 +634,20 @@ export class KeeperPainter {
   }
 
   private makeSheet(): NonNullable<KeeperPainter['sheet']> {
-    const { canvas, ctx } = canvasOf(KEEPER_RIG_W, KEEPER_RIG_H)
+    const { canvas, ctx } = scratchCanvas(KEEPER_RIG_W, KEEPER_RIG_H)
     const image = ctx.createImageData(KEEPER_RIG_W, KEEPER_RIG_H)
     return { canvas, ctx, image, data: new Uint32Array(image.data.buffer) }
   }
 
   private makeHalo(): HTMLCanvasElement {
-    const { canvas, ctx } = canvasOf(2 * GLOW_R, 2 * GLOW_R)
-    const g = ctx.createRadialGradient(GLOW_R, GLOW_R, 6, GLOW_R, GLOW_R, GLOW_R)
-    g.addColorStop(0, fade(PRISM_PAINT.amberLit, 0.75))
-    g.addColorStop(0.45, fade(PRISM_PAINT.amber, 0.3))
-    g.addColorStop(1, fade(PRISM_PAINT.amber, 0))
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 2 * GLOW_R, 2 * GLOW_R)
-    return canvas
+    return artCanvas(2 * GLOW_R, 2 * GLOW_R, (ctx) => {
+      const g = ctx.createRadialGradient(GLOW_R, GLOW_R, 6, GLOW_R, GLOW_R, GLOW_R)
+      g.addColorStop(0, fade(PRISM_PAINT.amberLit, 0.75))
+      g.addColorStop(0.45, fade(PRISM_PAINT.amber, 0.3))
+      g.addColorStop(1, fade(PRISM_PAINT.amber, 0))
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, 2 * GLOW_R, 2 * GLOW_R)
+    })
   }
 }
 
@@ -655,11 +657,3 @@ function domeShown(look: KeeperLook, still: boolean): KeeperDomeLook {
   return look.hurt < KEEPER_PRESS_F && !still ? 'pressed' : 'sunken'
 }
 
-function canvasOf(w: number, h: number): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return { canvas, ctx }
-}

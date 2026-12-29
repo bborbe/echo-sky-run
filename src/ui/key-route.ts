@@ -106,6 +106,10 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
     // Esc is a fixed menu key on the level selection and on the settings opened from it, whatever
     // Pause and Spin are bound to; a waiting rebind row and fullscreen keep their handling above.
     const fixedMenuBack = code === 'Escape' && (state.screen === 'tiles' || (state.screen === 'settings' && state.settingsOrigin === 'tiles'))
+    // An arrow moves the menu selection, and a held arrow keeps moving it: it always belongs to the
+    // menu, even when Controls is bound to it.
+    const menuArrow = code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight'
+    if (menuArrow) return { kind: 'menu', code }
     const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code) || fixedMenuBack
     if (once) return options.repeat === true ? { kind: 'repeat' } : { kind: 'menu', code }
     // The Controls key opens the card outside a level only after the fixed menu keys: a Controls key

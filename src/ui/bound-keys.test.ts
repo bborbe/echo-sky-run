@@ -1,7 +1,7 @@
 // The key names every text shows are the keys the player really set: the controls card, the level
 // hints, the settings footer and the refusal bubble; with the default bindings every line stays
 // exactly as it was, and a keyboard layout letter (German KeyY -> Z) is shown when the browser gives it.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
 import { LEVEL_META as TEST_2_3_META } from '../levels/test/test-2-3.level.ts'
 import { Juice, echoRefusedText, nimbusGlideText, type StepFacts } from '../render/juice.ts'
@@ -163,27 +163,49 @@ describe('long key names fit their box', () => {
 describe('the sign plate shows the live Echo name, and the default art with C', () => {
   const cell = { x: 16, floor: 48, wave: 0 }
   const palette = INK
-  function drawPlate(echoKey: string): { drawn: string[]; fills: { x: number; y: number; style: string }[] } {
-    const drawn: string[] = []
+  function drawPlate(echoKey: string): { drawn: { name?: string; width?: number }[]; fills: { x: number; y: number; style: string }[] } {
+    const drawn: { name?: string; width?: number }[] = []
     const fills: { x: number; y: number; style: string }[] = []
-    const ctx = {
-      fillStyle: '',
-      fillRect: (x: number, y: number, w: number, h: number) => {
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) fills.push({ x: x + i, y: y + j, style: String(ctx.fillStyle) })
+    function paintCtx(): Record<string, unknown> {
+      const ctx: Record<string, unknown> = {
+        fillStyle: '',
+        clearRect: () => {},
+        drawImage: () => {},
+        fillRect: (x: number, y: number, w: number, h: number) => {
+          for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) fills.push({ x: x + i, y: y + j, style: String(ctx.fillStyle) })
+        },
+      }
+      return ctx
+    }
+    const documentStub = {
+      createElement: () => {
+        const ctx = paintCtx()
+        return { width: 0, height: 0, getContext: () => ctx }
       },
-      drawImage: (img: { name: string }) => drawn.push(img.name),
-    } as unknown as CanvasRenderingContext2D
-    const frame = ((name: string) => ({ name, width: 16, height: 32 })) as unknown as Parameters<typeof drawSignPlate>[2]
-    drawSignPlate(ctx, cell as never, frame, echoKey, palette)
+    }
+    vi.stubGlobal('document', documentStub)
+    try {
+      const ctx = {
+        fillStyle: '',
+        fillRect: () => {},
+        drawImage: (img: { name?: string; width?: number }) => drawn.push(img),
+      } as unknown as CanvasRenderingContext2D
+      const frame = ((name: string) => ({ name, width: 16, height: 32 })) as unknown as Parameters<typeof drawSignPlate>[2]
+      drawSignPlate(ctx, cell as never, frame, echoKey, palette)
+    } finally {
+      vi.unstubAllGlobals()
+    }
     return { drawn, fills }
   }
   it('draws the original sign with C, and the blank plate with the live name otherwise', () => {
-    expect(drawPlate('C').drawn).toEqual(['sign'])
+    expect(drawPlate('C').drawn.map((d) => d.name)).toEqual(['sign'])
     const q = drawPlate('Q')
-    expect(q.drawn).toEqual(['sign-blank'])
-    expect(q.fills.some((f) => f.style === palette.steel && f.x >= cell.x && f.x < cell.x + 16)).toBe(true)
+    expect(q.drawn.length).toBe(1)
+    expect(q.drawn[0]?.width).toBe(16)
+    expect(q.fills.some((f) => f.style === palette.steel && f.x >= 0 && f.x < 16)).toBe(true)
     const pad = drawPlate('RT')
-    expect(pad.drawn).toEqual(['sign-blank'])
+    expect(pad.drawn.length).toBe(1)
+    expect(pad.drawn[0]?.width).toBeGreaterThan(16)
     expect(pad.fills.length).toBeGreaterThan(q.fills.length)
   })
 })

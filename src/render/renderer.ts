@@ -1,6 +1,7 @@
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, OVERLAY_TEXT, textWidth } from './art/font.ts'
 import { INK, SKY, THEMES, skyFor, type InkName } from './art/palette.ts'
 import { paint } from './atlas.ts'
+import { context2d } from './art-store.ts'
 import { animation } from './art/catalogue.ts'
 import { artKitFor } from '../levels/art-kit.ts'
 import { LEVEL_CATALOGUE } from '../levels/catalogue.ts'
@@ -573,10 +574,8 @@ export class Renderer {
   private readonly glyphs = new Map<InkName, Map<string, HTMLCanvasElement>>()
 
   constructor(canvas: HTMLCanvasElement, sky: HTMLCanvasElement, leadPx: number = CAMERA_LEAD_X) {
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('no 2d context')
     this.canvas = canvas
-    this.ctx = ctx
+    this.ctx = context2d(canvas)
     this.camera = new Camera(leadPx)
     this.background = new Background(sky)
     this.fit()
@@ -668,6 +667,28 @@ export class Renderer {
     this.canvas.style.imageRendering = 'pixelated'
     this.ctx.imageSmoothingEnabled = false
     this.background.fit(viewW, window.innerWidth, window.innerHeight)
+  }
+
+  /**
+   * After the browser restored a lost context its state is back to defaults: set the two views' own
+   * again (nearest-neighbour for the pixel layer, smooth for the painted sky). The pictures themselves
+   * repaint on their first drawImage after the reset (art-store).
+   */
+  restoreContexts(): void {
+    this.ctx.imageSmoothingEnabled = false
+    this.background.restoreContexts()
+  }
+
+  /** Blank both view canvases: a frame that met a still-lost picture is never shown half. */
+  clearViews(): void {
+    const ctx = this.ctx
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    ctx.restore()
+    this.background.clear()
   }
 
   draw(state: RenderState): void {
