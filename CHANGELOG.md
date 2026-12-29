@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.81.0
 
 - feat: B-4 The Thirteenth Hour passes the level toolkit and ships as a real level of BONUS WORLD: its robust designer route (2376 f, 0 deaths, every jump pressed from the ground with margin so a press 0–3 frames late still lands) and fast line (2196 f), medal table from the designer run (author 2693, gold 3590, silver 4488, bronze 5386), golden replay, checkpoints every ≤ 12.1 s est., the step-4 warp holding from Echo x 1948.5 (clear of the blade's cutting circle, safe for all 180 blade beats and both sizes) so the Echo leaves 49 of its 240 frames (20.4 %) at the warp and the shortest life that clears is 192 f — exactly the 20 % floor, not above it, the level's tile (B-3 still NOT BUILT), its catalogue entry and tests; the plank outline's culling bounds are two tiles wide, and the clock face's centre reuses one object per frame. Level check PASS (2 decided, 10 unverified at the state cap); rating 78.
 
