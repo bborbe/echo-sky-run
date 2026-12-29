@@ -51,7 +51,8 @@ export const TEST_B_2_SPEC: LevelSpec = {
   forbiddenSolutions: [],
   notes: [
     'The Dream-Eater on the deck is the room’s one enemy; the no-Echo sweep strips it, so on the check’s map the searches hit their cap before deciding.',
-    'The no-Echo proofs on the populated room: `test/test-b-2-no-echo-step-{1..7}.slow.test.ts` (one per step, zero clears), the controls in `test/test-b-2-no-echo.slow.test.ts` and step 6’s water-back search in `test/test-b-2-step6-back.slow.test.ts`.',
+    'Every unverified line above is a capped search on that stripped map (the Dream-Eater is not on it): the slow suite runs the same stripped-map searches (`src/toolkit/level-check.test-b-2.slow.test.ts` pins them), so the room is searched there without its one enemy.',
+    'The no-Echo proofs on the populated room (the Dream-Eater alive on its deck): `test/test-b-2-no-echo-step-{1..7}.slow.test.ts` (one per step, zero clears), the controls in `test/test-b-2-no-echo.slow.test.ts` and step 6’s water-back search in `test/test-b-2-step6-back.slow.test.ts`.',
   ],
   // The room's Dream-Eater and its Echo-gated crossings put every search on the stripped map at its cap
   // before it can decide: 1,000 states keeps the check under a minute on the laptop and claims only the

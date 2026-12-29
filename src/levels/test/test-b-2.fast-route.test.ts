@@ -19,11 +19,13 @@ import { blindJumps, unseenFalls } from '../../toolkit/blind-jump.ts'
 import { LEVEL_ROWS } from './test-b-2.level.ts'
 import {
   createTestB2FastRouteDriver,
+  dropLandsSafely,
   runTestB2FastRoute,
   runTestB2Route,
   TEST_B_2_FAST_FRAMES,
   TEST_B_2_PROFILE,
   testB2FastRouteInputs,
+  testB2WalkOffDrops,
 } from './test-b-2.route.ts'
 import { TEST_B_2_AUTOPILOT_FRAMES, TEST_B_2_MEDAL_TIMES } from './test-b-2.times.ts'
 
@@ -117,9 +119,20 @@ describe('B-2 fast route', () => {
     expect({ won: sim.goalReached, deaths: sim.deaths, frames }).toEqual({ won: true, deaths: 0, frames: TEST_B_2_FAST_FRAMES })
   })
 
-  it('adds no blind landing and no unseen fall with the room’s camera looks (E)', () => {
+  it('adds no blind landing and no unseen fall with the room’s camera looks (E), and its walk-off drops are named apart', () => {
     const takeoffs = runTestB2FastRoute().takeoffs
+    // A visibility check over an empty list passes vacuously: the route must have completed landings.
+    const landed = takeoffs.filter((takeoff) => takeoff.landingFrame !== null)
+    expect(landed.length).toBeGreaterThan(0)
+    expect(landed.length).toBe(takeoffs.length)
     expect(blindJumps(takeoffs, VIEW_W)).toEqual([])
     expect(unseenFalls(takeoffs, 224, MAP.rows * TILE)).toEqual([])
+    // The walk-off drops are not jump take-offs: three of the 17 fall unseen (frames 243, 1457, 2455),
+    // and frame 2455 lands on step 7's ghost in the pit (the falls sign's move) — on an Echo, not a hazard.
+    const drops = testB2WalkOffDrops(true)
+    expect(drops.length).toBe(17)
+    expect(unseenFalls(drops.map((drop) => drop.takeoff), 224, MAP.rows * TILE).map((fall) => fall.frame)).toEqual([243, 1457, 2455])
+    expect(blindJumps(drops.map((drop) => drop.takeoff), VIEW_W).map((jump) => jump.frame)).toEqual([2455])
+    for (const drop of drops) expect(dropLandsSafely(drop), `drop at frame ${drop.takeoff.frame}`).toBe(true)
   })
 })

@@ -12,9 +12,12 @@
  */
 
 import type { AutopilotDriver } from '../../autopilot-driver.ts'
-import { stepSim, type SimInput, type SimState } from '../../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { TILE } from '../../physics/constants.ts'
-import type { AutopilotRun } from '../../toolkit/autopilot.ts'
+import { isOneWay, isSolid, parseLevel, tileAt } from '../../physics/tilemap.ts'
+import { Camera, CAMERA_LOOK_MARGIN_X, logicalViewWidth, lookBottomMargin, lookInAir, lookRight, lookTop, lookTopDown } from '../../render/camera.ts'
+import { viewSettles } from '../../render/view-rest.ts'
+import { TOOLKIT_VIEWPORT, type AutopilotRun, type Takeoff } from '../../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../../toolkit/level.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-2.level.ts'
@@ -369,4 +372,69 @@ export function testB2RouteInputs(rows: readonly string[] = LEVEL_ROWS): SimInpu
 /** The fast route's per-frame input stream. */
 export function testB2FastRouteInputs(rows: readonly string[] = LEVEL_ROWS): SimInput[] {
   return driverRouteInputs(testB2Driver(true), rows, TEST_B_2_PROFILE.rules)
+}
+
+/** A walk-off drop: footing lost without a jump press, tracked to its landing. */
+export interface WalkOffDrop {
+  readonly takeoff: Takeoff
+  /** True when the landing was on an Echo platform rather than the room's own ground. */
+  readonly onPlatform: boolean
+  /** The tile under the feet on the landing frame (the room's own ground when not on an Echo). */
+  readonly landingTile: string
+}
+
+/**
+ * The walk-off drops of a route: every frame footing is lost without a jump press, tracked to its
+ * landing with the same camera and `looks` as the run, so check E's visibility checks can see them
+ * too. A jump (`jumpPressed` while on footing) is not a drop — it is already in the route's takeoffs.
+ */
+export function testB2WalkOffDrops(fast: boolean): readonly WalkOffDrop[] {
+  const inputs = fast ? testB2FastRouteInputs() : testB2RouteInputs()
+  const map = parseLevel(LEVEL_ROWS)
+  const sim = createSim(map, undefined, TEST_B_2_PROFILE.rules)
+  const camera = new Camera()
+  camera.setViewWidth(logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height))
+  const worldW = map.cols * TILE
+  const worldH = map.rows * TILE
+  const looks = LEVEL_META.looks
+  const drops: WalkOffDrop[] = []
+  let open: Takeoff | null = null
+  let apex = 0
+  for (let frame = 0; frame < inputs.length; frame++) {
+    const p = sim.player
+    const look = lookRight(looks, p.x, p.y)
+    camera.update(p.x, p.y, p.h, worldW, worldH, p.vx, viewSettles(p, sim.field.echoes, sim.cargo.cargo), 1, undefined, look, lookTop(looks, p.x, p.y), look === undefined ? undefined : CAMERA_LOOK_MARGIN_X, lookTopDown(looks, p.x, p.y), lookInAir(looks, p.x, p.y), lookBottomMargin(looks, p.x, p.y), sim.cameraStop)
+    const input = inputs[frame]!
+    const hadFooting = p.grounded || p.climb
+    const x = p.x
+    const y = p.y
+    const viewLeft = camera.x
+    const viewTop = camera.y
+    stepSim(sim, input)
+    if (open !== null && sim.player.y < apex) apex = sim.player.y
+    if (open !== null && (sim.player.grounded || sim.player.climb)) {
+      const feet = sim.player.y + sim.player.h
+      const tile = tileAt(map, Math.floor(sim.player.x / TILE), Math.floor((feet + 1) / TILE))
+      drops.push({
+        takeoff: { ...open, apexY: apex, landingFrame: frame, landingX: sim.player.x, landingY: sim.player.y },
+        onPlatform: sim.player.onPlatform,
+        landingTile: tile,
+      })
+      open = null
+    }
+    if (open === null && hadFooting && input.jumpPressed !== true && input.jump !== true && !sim.player.grounded && !sim.player.climb) {
+      apex = y
+      open = { frame, x, y, viewLeft, viewTop, apexY: y, landingFrame: null, landingX: null, landingY: null }
+    }
+  }
+  if (open !== null) drops.push({ takeoff: open, onPlatform: false, landingTile: '' })
+  return drops
+}
+
+/**
+ * True when a walk-off drop's landing is a safe footing: an Echo platform, the room's own solid floor,
+ * its one-way deck, or its water surface (B-2's water is waded, not lethal; the Dream-Eater is the one hazard).
+ */
+export function dropLandsSafely(drop: WalkOffDrop): boolean {
+  return drop.onPlatform || isSolid(drop.landingTile) || isOneWay(drop.landingTile) || '~}{'.includes(drop.landingTile)
 }

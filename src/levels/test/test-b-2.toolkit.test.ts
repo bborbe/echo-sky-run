@@ -11,13 +11,14 @@
  *      within 18 frames, and the route is 30 to 90 s on that base
  *   E. no jump on either route lands outside the view it was made from, with the room's own camera
  *      looks, and every long fall shows five tiles below the landing; a planted off-screen landing is
- *      flagged (positive control)
+ *      flagged (positive control). The walk-off drops (footing lost without a jump press) are checked
+ *      apart: 18 on the designer route, 17 on the fast line, three unseen falls each, none on a hazard
  *   H. the critical path clears with every jump press up to 3 frames late (uniform late-press jitter),
  *      with a safe spot every ≤ 20 s on the guide's proxy
  *   K. random input from the real flags and the last landing finds no sampled soft-lock, solid overlap
  *      or crash
  *   M. the shortest Echo life the route still clears with leaves at least a fifth of 360 f, and step 4's
- *      gear-92 Echo leaves 68 f when Pip is clear of gate 107
+ *      gear-92 Echo has 67 f of life left when Pip is clear of gate 107
  *
  * Check M's route reading (`echoTimingMargin`) counts the gear Echoes to the goal because they are still
  * holding their switches when they expire — their job is done at the gate, long before. The shortest-life
@@ -42,17 +43,20 @@ import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_ROWS } from './test-b-2.level.ts'
 import {
   createTestB2RouteDriver,
+  dropLandsSafely,
   runTestB2FastRoute,
   runTestB2Route,
   TEST_B_2_PROFILE,
   testB2RouteInputs,
+  testB2WalkOffDrops,
 } from './test-b-2.route.ts'
 import { TEST_B_2_SPEC } from './test-b-2.spec.ts'
 import { TEST_B_2_AUTOPILOT_FRAMES, TEST_B_2_MEDAL_TIMES } from './test-b-2.times.ts'
 
 const MAP = profileMap(TEST_B_2_PROFILE)
 const VIEW_W = logicalViewWidth(TOOLKIT_VIEWPORT.width, TOOLKIT_VIEWPORT.height)
-const LIFE = TEST_B_2_PROFILE.rules.echoLifeF ?? 360
+// The room's configured Echo life; -1 when the room configures none, so the assertion below fails loudly.
+const LIFE = TEST_B_2_PROFILE.rules.echoLifeF ?? -1
 
 interface Trace {
   readonly checkpoints: readonly number[]
@@ -139,14 +143,40 @@ describe('B-2 passes the level toolkit', () => {
     expect([run.won, run.died, run.deaths, run.echoPlacementsX.length]).toEqual([true, false, 0, 14])
   })
 
-  it('keeps both checks on both routes with the room’s camera looks (E)', () => {
+  it('keeps both checks on both routes with the room’s camera looks (E), and reports the walk-off drops apart', () => {
     const careful = runTestB2Route()
     const fast = runTestB2FastRoute()
+    // A visibility check over an empty list passes vacuously: both routes must have completed landings.
+    for (const [name, run] of [['careful', careful], ['fast', fast]] as const) {
+      const landed = run.takeoffs.filter((takeoff) => takeoff.landingFrame !== null)
+      expect(landed.length, `${name}: completed jump landings`).toBeGreaterThan(0)
+      expect(landed.length, `${name}: every jump take-off landed`).toBe(run.takeoffs.length)
+    }
     expect(careful.takeoffs.length).toBeGreaterThanOrEqual(16)
     expect(blindJumps(careful.takeoffs, VIEW_W)).toEqual([])
     expect(unseenFalls(careful.takeoffs, 224, MAP.rows * TILE)).toEqual([])
     expect(blindJumps(fast.takeoffs, VIEW_W)).toEqual([])
     expect(unseenFalls(fast.takeoffs, 224, MAP.rows * TILE)).toEqual([])
+    // Walk-off drops (footing lost without a jump press) are not jump take-offs: they are collected
+    // with the same camera looks and checked apart, never mixed into the jump lists above.
+    const carefulDrops = testB2WalkOffDrops(false)
+    const fastDrops = testB2WalkOffDrops(true)
+    expect(carefulDrops.length).toBe(18)
+    expect(fastDrops.length).toBe(17)
+    expect(unseenFalls(carefulDrops.map((drop) => drop.takeoff), 224, MAP.rows * TILE).map((fall) => fall.frame)).toEqual([251, 1512, 2498])
+    expect(unseenFalls(fastDrops.map((drop) => drop.takeoff), 224, MAP.rows * TILE).map((fall) => fall.frame)).toEqual([243, 1457, 2455])
+    expect(blindJumps(carefulDrops.map((drop) => drop.takeoff), VIEW_W)).toEqual([])
+    expect(blindJumps(fastDrops.map((drop) => drop.takeoff), VIEW_W).map((jump) => jump.frame)).toEqual([2455])
+    // None of them lands on a hazard: every drop lands on the room's own floor or on the Echo the route
+    // places for it (fast route, frame 2455, step 7's ghost in the pit — the falls sign's move).
+    for (const [name, drops] of [['careful', carefulDrops], ['fast', fastDrops]] as const) {
+      for (const drop of drops) {
+        expect(drop.takeoff.landingFrame, `${name}: drop at frame ${drop.takeoff.frame} landed`).not.toBeNull()
+        expect(dropLandsSafely(drop), `${name}: drop at frame ${drop.takeoff.frame} lands on floor, water, deck or Echo`).toBe(true)
+      }
+    }
+    const ghostLanding = fastDrops.find((drop) => drop.takeoff.frame === 2455)!
+    expect([ghostLanding.onPlatform, Math.round(ghostLanding.takeoff.landingX! / TILE)]).toEqual([true, 195])
   })
 
   it('has a blind-jump check that actually fires: a planted off-screen landing is flagged', () => {
@@ -222,8 +252,9 @@ describe('B-2 passes the level toolkit', () => {
   })
 
   it('leaves over a fifth of its life on the Echo its route needs longest (M)', () => {
-    // The same keys with a shorter Echo life: 281 f is the shortest life the route still clears with (it
-    // was swept 1–360 f); at 280 f gate 107 shuts at frame 1471 with Pip at col 106.2, still left of it.
+    // The room's configured Echo life is 360; the same keys are played with shorter lives and the first
+    // winning life is found by a coarse-to-fine sweep (step 10, then one by one inside the bracket).
+    expect(LIFE).toBe(360)
     const map = parseLevel(TEST_B_2_PROFILE.rows)
     const inputs = testB2RouteInputs()
     const play = (echoLifeF: number) => {
@@ -234,33 +265,50 @@ describe('B-2 passes the level toolkit', () => {
       }
       return { won: sim.goalReached, deaths: sim.deaths, frames: sim.frames }
     }
-    expect(play(281)).toEqual({ won: true, deaths: 0, frames: TEST_B_2_AUTOPILOT_FRAMES })
-    const short = play(280)
-    expect(short.won, 'one frame less and the route fails').toBe(false)
-    expect(1 - 281 / LIFE).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
-    expect(281, 'inside the 20 % floor (288 f of 360)').toBeLessThanOrEqual(LIFE * (1 - ECHO_MARGIN_FLOOR))
+    expect(play(LIFE)).toEqual({ won: true, deaths: 0, frames: TEST_B_2_AUTOPILOT_FRAMES })
+    let bracket = -1
+    for (let life = 10; life <= LIFE; life += 10) {
+      if (play(life).won) {
+        bracket = life
+        break
+      }
+    }
+    expect(bracket, 'some life wins').toBeGreaterThan(0)
+    let shortest = bracket
+    for (let life = Math.max(1, bracket - 9); life <= bracket; life++) {
+      if (play(life).won) {
+        shortest = life
+        break
+      }
+    }
+    expect(shortest).toBe(281)
+    expect(play(shortest - 1).won, 'one frame less and the route fails').toBe(false)
+    expect(1 - shortest / LIFE).toBeGreaterThanOrEqual(ECHO_MARGIN_FLOOR)
+    expect(shortest, 'inside the 20 % floor (288 f of 360)').toBeLessThanOrEqual(LIFE * (1 - ECHO_MARGIN_FLOOR))
   })
 
-  it('leaves step 4’s gear-92 Echo 68 frames when Pip is clear of gate 107', () => {
+  it('leaves step 4’s gear-92 Echo 67 frames of life when Pip is clear of gate 107', () => {
     const map = parseLevel(TEST_B_2_PROFILE.rows)
     const inputs = testB2RouteInputs()
     const sim = createSim(map, undefined, TEST_B_2_PROFILE.rules)
     const door = sim.switches.doors.find((d) => d.x === 107 * TILE)!
+    const gear92 = () => sim.field.echoes.find((echo) => echo.x / TILE > 91 && echo.x / TILE < 93)
     let placedFrame = -1
     let clearFrame = -1
+    let lifeAtClear = -1
     for (let f = 0; f < inputs.length; f++) {
       const before = sim.field.echoes.length
       stepSim(sim, inputs[f]!)
-      if (placedFrame < 0 && sim.field.echoes.length > before) {
-        const echo = sim.field.echoes[sim.field.echoes.length - 1]!
-        if (echo.x / TILE > 91 && echo.x / TILE < 93) placedFrame = f + 1
-      }
+      if (placedFrame < 0 && sim.field.echoes.length > before && gear92() !== undefined) placedFrame = f + 1
       // Fully clear of gate 107: Pip's left edge is past the gate column's right edge (col 108).
-      if (clearFrame < 0 && placedFrame >= 0 && sim.player.x > door.x + door.w) clearFrame = f + 1
+      if (clearFrame < 0 && placedFrame >= 0 && sim.player.x > door.x + door.w) {
+        clearFrame = f + 1
+        lifeAtClear = gear92()?.life ?? -1
+      }
     }
     expect(placedFrame).toBe(1192)
     expect(clearFrame).toBe(1484)
-    expect(LIFE - (clearFrame - placedFrame)).toBe(68)
+    expect(lifeAtClear).toBe(67)
   })
 
   it('carries the room’s medal table: the designer run and the fast line each win and earn the author medal', () => {
