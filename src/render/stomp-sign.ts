@@ -41,10 +41,8 @@ const CAP_MAX_CHARS = 7
 const CAP_TOP = 1
 
 export interface StompSignArt {
-  /** Pip's jump sprite (16 x 16): bouncing off the beetle, and falling above the Echo. */
+  /** Pip's jump sprite (16 x 16): bouncing off the beetle, and standing on the Echo above the ledge. */
   readonly pipJump: HTMLCanvasElement
-  /** Pip's standing sprite (16 x 16): the plain fallback sign's picture. */
-  readonly pipStand: HTMLCanvasElement
   /** The plain Royal Beetle sprite (18 x 18): used when the painter has no Crown guards. */
   readonly beetle: HTMLCanvasElement
   /** The Echo's platform (32 x 4). */
@@ -249,7 +247,9 @@ export function drawStompSign(
     }
     // The keys at the top: Run and Jump both held, as in picture 1 (side by side, centred). Long key names
     // wrap narrower so the pair still sits in one row — stacked, they would reach down over Pip, the
-    // Echo and the arrow.
+    // Echo and the arrow. A name that would still need more than two lines is too tall for this picture:
+    // the two held caps are drawn there without letters (picture 1 names them), one line tall, so nothing
+    // ever covers Pip, the Echo or the arrow.
     let run = keyLayout(runKey)
     let jump = keyLayout(jumpKey)
     if (run.w + 2 + jump.w > STOMP_PANEL_W - 2) {
@@ -259,10 +259,13 @@ export function drawStompSign(
         if (run.w + 2 + jump.w <= STOMP_PANEL_W - 2) break
       }
     }
-    const x0 = x + Math.floor((STOMP_PANEL_W - (run.w + 2 + jump.w)) / 2)
-    drawKeycap(ctx, art, palette, run, x0, y + CAP_TOP, true, 1)
-    drawKeycap(ctx, art, palette, jump, x0 + run.w + 2, y + CAP_TOP, true, 1)
-    const capBottom = CAP_TOP + Math.max(run.h, jump.h)
+    const named = run.h <= CAP_H + CAP_LINE_H && jump.h <= CAP_H + CAP_LINE_H
+    const runCap = named ? run : { lines: [], w: run.w, h: CAP_H }
+    const jumpCap = named ? jump : { lines: [], w: jump.w, h: CAP_H }
+    const x0 = x + Math.floor((STOMP_PANEL_W - (runCap.w + 2 + jumpCap.w)) / 2)
+    drawKeycap(ctx, art, palette, runCap, x0, y + CAP_TOP, true, 1)
+    drawKeycap(ctx, art, palette, jumpCap, x0 + runCap.w + 2, y + CAP_TOP, true, 1)
+    const capBottom = CAP_TOP + Math.max(runCap.h, jumpCap.h)
     // The ghost: Pip on the Echo he cast in the air, high above the ledge — a little lower when the caps
     // wrap to two lines, so they never cover him.
     const ghostTop = Math.min(24, Math.max(16, capBottom + 1))

@@ -3668,8 +3668,8 @@ export class WorldPainter {
    * more lines inside the space left of that edge, growing the board upward, so the label never leaves
    * the board or the map.
    *
-   * `stompStep` (5-4 step 1) is the wide two-picture board instead: 150 x 44 px, hung above the ground
-   * on the same post, its two panels painted by `stomp-sign.ts` with the player's bound keys.
+   * `stompStep` (5-4 step 1) is the wide two-picture board instead: 150 x 78 px, hung 40 px above the
+   * ground on the same post, its two panels painted by `stomp-sign.ts` with the player's bound keys.
    */
   private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox, state: WorldState): void {
     const ghosts = room.echoes ?? 0
@@ -3732,7 +3732,6 @@ export class WorldPainter {
   private drawStompSignPanels(ctx: CanvasRenderingContext2D, left: number, top: number, state: WorldState): void {
     this.stompSign ??= {
       pipJump: this.frame('pip-small-jump', 0, 1),
-      pipStand: this.frame('pip-small-idle', 0, 1),
       beetle: this.frame('royal-beetle-walk', 0, 1),
       platform: this.frame('echo-platform', 0, 1),
       glyph: (ch) => this.glyph(ch, 'outline'),
@@ -3832,8 +3831,10 @@ export class WorldPainter {
       for (let i = 0; i < rooms.length; i++) {
         const room = rooms[i]!
         const box = echoSignBox(room, state)
-        // Nothing off screen is drawn: cull by the board's own box and its post's foot.
-        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        // Nothing off screen is drawn: cull by the board's own box and its post's foot (the post reaches
+        // down to the floor row under the sign: 6 px for the 44 px board, 40 px for the wide step-1 sign).
+        const post = Math.max(0, (room.sign.row + 1) * TILE - (box.top + box.h))
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + post < camY) continue
         this.drawEchoSign(ctx, room, box, state)
       }
     }
@@ -3842,7 +3843,8 @@ export class WorldPainter {
     if (state.signs !== undefined) {
       for (const sign of state.signs) {
         const box = echoSignBox(sign, state)
-        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        const post = Math.max(0, (sign.sign.row + 1) * TILE - (box.top + box.h))
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + post < camY) continue
         this.drawEchoSign(ctx, sign, box, state)
       }
     }

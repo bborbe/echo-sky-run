@@ -10,9 +10,10 @@
 //     picture on every frame of the route and both tries at both sizes (a look's shift holds the view
 //     at its 16 px margin — a jump from a standstill used to let it run off with Pip at the left edge);
 //   * the gap still cannot be crossed without the Echo: the conservative right-edge bound of every
-//     launch (wheel, pillar, beetle's bounce) lies at least 54 px short of the bank, and a real launch
-//     sweep — small and super Pip, coyote launches off the pillar and the wheel, the beetle's bounce —
-//     finds no way onto it, with a control that finds a way onto a bank seven tiles nearer.
+//     launch (wheel, pillar, beetle's bounce), Pip's box overhanging the edge by its width, lies at
+//     least 43 px short of the bank, and a real launch sweep — small and super Pip, coyote launches off
+//     the pillar and the wheel, the beetle's bounce — finds no way onto it, with a control that finds a
+//     way onto a bank seven tiles nearer.
 //
 // The recorded inputs are the player's own, replayed from the respawn frame through the real `stepSim`:
 // the respawn keeps the level's clock (`sim.frames`), so each try starts from a fresh sim at the frame
@@ -286,13 +287,17 @@ function rightEdgeBound(rightEdge: number, feetY: number, vy0: number, coyoteF: 
   return best
 }
 
-/** The no-Echo launches: the wheel's highest tread and furthest-right edge granted at once, the pillar lip, the beetle's bounce. */
+/**
+ * The no-Echo launches: the wheel's highest tread and furthest-right edge granted at once, the pillar
+ * lip, the beetle's bounce. Each grants Pip's whole box past the edge — his right edge PLAYER_W beyond
+ * the lip or tread — so the bound includes the overhang of his box.
+ */
 function noEchoBounds(): { readonly wheel: number; readonly pillar: number; readonly beetle: number } {
   const hubX = C.windmill.col * TILE + TILE / 2
   const hubY = C.windmill.row * TILE + TILE / 2
-  const wheel = rightEdgeBound(hubX + WINDMILL_RADIUS + WINDMILL_TREAD_W / 2, hubY - WINDMILL_RADIUS, -JUMP_V_SPRINT, COYOTE_F)
-  const pillar = rightEdgeBound((C.pillar + 1) * TILE, BANK_TOP, -JUMP_V_SPRINT, COYOTE_F)
-  const beetle = rightEdgeBound(C.beetle1.col * TILE + ROYAL_BEETLE_W, C.beetle1.row * TILE, -STOMP_BOUNCE, 0)
+  const wheel = rightEdgeBound(hubX + WINDMILL_RADIUS + WINDMILL_TREAD_W / 2 + PLAYER_W, hubY - WINDMILL_RADIUS, -JUMP_V_SPRINT, COYOTE_F)
+  const pillar = rightEdgeBound((C.pillar + 1) * TILE + PLAYER_W, BANK_TOP, -JUMP_V_SPRINT, COYOTE_F)
+  const beetle = rightEdgeBound(C.beetle1.col * TILE + ROYAL_BEETLE_W + PLAYER_W, C.beetle1.row * TILE, -STOMP_BOUNCE, 0)
   return { wheel, pillar, beetle }
 }
 
@@ -364,16 +369,17 @@ function noEchoLaunches(): readonly Launch[] {
 }
 
 describe('the gap still cannot be crossed without the Echo', () => {
-  it('the conservative right-edge bound of every launch stops at least 54 px short of the bank', () => {
+  it('the conservative right-edge bound of every launch stops at least 43 px short of the bank', () => {
     const b = noEchoBounds()
     const strongest = Math.max(b.wheel, b.pillar, b.beetle)
     const bankLeft = C.bank1First * TILE
-    // Measured 2026-12-29: wheel 571, pillar 601, beetle 553 px (the repair's own bound: 574 / 602 / 552).
+    // Measured 2026-12-29: wheel 583, pillar 613, beetle 565 px — the right edge of Pip's box, overhanging
+    // the edge by his width (571 / 601 / 553 px for the box's x alone; the repair's own bound was 574 / 602 / 552).
     expect(b.pillar).toBeGreaterThan(b.wheel)
     expect(b.wheel).toBeGreaterThan(b.beetle)
-    expect(bankLeft - strongest, 'the bank lies at least 54 px beyond the strongest bound').toBeGreaterThanOrEqual(54)
-    // The closest bank the repair considered (col 40, x 640) leaves at least 38 px beyond the strongest bound.
-    expect((C.bank1First - 1) * TILE - strongest).toBeGreaterThanOrEqual(38)
+    expect(bankLeft - strongest, 'the bank lies at least 43 px beyond the strongest bound').toBeGreaterThanOrEqual(43)
+    // The closest bank the repair considered (col 40, x 640) leaves at least 27 px beyond the strongest bound.
+    expect((C.bank1First - 1) * TILE - strongest).toBeGreaterThanOrEqual(27)
     // And the bank's left edge is solid from its top row down, so a bound below it cannot land.
     expect(tileAt(map, C.bank1First, 36)).toBe('#')
     expect(tileAt(map, C.bank1First, 51)).toBe('#')

@@ -112,8 +112,7 @@ const ART_KIT: CrownKit = {
     { kind: 'plaque', col: 159, row: 19.3 },
   ],
   // Flags beside a sign board are drawn 13 px right so they clear it; each still claims on its own column (the
-  // trigger stays on the tile). 3b's board at col 109 is drawn 18 px right instead: the deck's two lamps and its
-  // flag stand close together, and the board clears both the front lamp and the flag that way.
+  // trigger stays on the tile). The rooms' own signs are drawn by `drawEchoRoomSigns`, not from an `i` board.
   flagDx: [
     { col: C.checkpoint0.col, dx: 13 }, // clear of step 2's board at col 42
     { col: C.checkpoint1.col, dx: 13 }, // clear of step 3's board at col 65

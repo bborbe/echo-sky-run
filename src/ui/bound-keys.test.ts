@@ -105,9 +105,9 @@ describe('the hint lines and settings footer', () => {
 
   it('names Numpad Enter apart from Enter', () => {
     expect(keyName('Enter')).toBe('ENTER')
-    expect(keyName('NumpadEnter')).toBe('NUM ENTER')
+    expect(keyName('NumpadEnter')).toBe('NUM ENT')
     expect(keyName('NumpadEnter')).not.toBe(keyName('Enter'))
-    expect(missingGlyphs('NUM ENTER')).toEqual([])
+    expect(missingGlyphs('NUM ENT')).toEqual([])
   })
 })
 
