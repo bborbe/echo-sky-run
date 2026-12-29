@@ -33,17 +33,58 @@ import { flagRules } from '../level-rules.ts'
 import { createBossFor } from '../boss-for.ts'
 import { LEVEL_META } from './test-b-2.level.ts'
 import * as PHYSICS from '../../physics/constants.ts'
+import * as FORCES from '../../game/forces.ts'
+import * as POWER from '../../game/power.ts'
 import * as ENEMIES from '../../game/enemies.ts'
 import { noEchoWorld, startsAtFlag } from '../../toolkit/no-echo-ways.ts'
+import { BACK_STARTS, BACK_TARGET } from './test-b-2-step6-back.ts'
+
+/** The fine search's options, one object the tool and the checksum both read. */
+export const FINE_SEARCH = {
+  holds: [1, 2, 6] as readonly number[],
+  fullMeter: true,
+  keyMeter: false,
+  keyEnemiesInKey: false,
+  followDeaths: false,
+  maxFrames: 400,
+  maxStates: 2_000_000,
+  maxMs: 25 * 60_000,
+  seeds: 'startsAtFlag: standing and already moving at walk speed, meter empty and full',
+  target: 'steps 1-6: the respawn at the next flag; step 7: the bell (goalReached)',
+} as const
 
 /** The fine search's move lengths: 1, 2 and 6 frames, so taps and releases off the 6-frame grid exist. */
-export const FINE_HOLDS: readonly number[] = [1, 2, 6]
+export const FINE_HOLDS: readonly number[] = FINE_SEARCH.holds
 
-/** The rule fields the sim runs on (flagRules minus gateCues, the cable and sound cue only), plus the boss a level resolves. */
+/** The options object the fine command and the back search run with, built from FINE_SEARCH. */
+export function fineOptions(holds: readonly number[] = FINE_SEARCH.holds): {
+  keyEnemies: () => boolean
+  keyMeter: boolean
+  fullMeter: boolean
+  followDeaths: boolean
+  holdFrames: readonly number[]
+  maxStates: number
+  maxMs: number
+  maxFrames: number
+} {
+  return {
+    keyEnemies: () => false,
+    keyMeter: FINE_SEARCH.keyMeter,
+    fullMeter: FINE_SEARCH.fullMeter,
+    followDeaths: FINE_SEARCH.followDeaths,
+    holdFrames: holds,
+    maxStates: FINE_SEARCH.maxStates,
+    maxMs: FINE_SEARCH.maxMs,
+    maxFrames: FINE_SEARCH.maxFrames,
+  }
+}
+
+/** The rule fields the sim runs on (flagRules minus gateCues, the cable and sound cue only), plus the boss a level resolves (its `bossId` when declared). */
 export function effectiveRules(meta: typeof LEVEL_META): Record<string, unknown> {
   const { gateCues: _gateCues, ...rest } = flagRules(meta as never)
   const boss = createBossFor(meta as never) ?? null
-  return { ...rest, boss: boss === null ? null : String((boss as { id?: string }).id ?? 'boss') }
+  const bossWord = boss !== null ? String((meta as { bossId?: string }).bossId ?? 'boss') : null
+  return { ...rest, boss: bossWord }
 }
 
 /** The number, string, boolean and primitive-array constants a module exports (functions and objects are skipped). */
@@ -57,51 +98,69 @@ function constantFingerprint(mod: Record<string, unknown>): Record<string, unkno
   return out
 }
 
-/** The search settings the fine results were produced with. */
-export const FINE_SETTINGS = {
-  holds: '1, 2, 6',
-  fullMeter: true,
-  keyMeter: false,
-  keyEnemies: 'none (the enemies are simulated, not in the state key)',
-  followDeaths: false,
-  maxFrames: 400,
-  seeds: 'startsAtFlag: standing and already moving at walk speed, meter empty and full',
-  target: 'steps 1-6: the respawn at the next flag; step 7: the bell (goalReached)',
-} as const
-
-/** The seed player states and the step targets, as the search sees them: a change to either changes the search. */
-export function seedAndTargetSignature(rows: readonly string[], meta: typeof LEVEL_META): string {
+/** The seed player states, as the search sees them (two decimals: a walk seed's 2.25 px/f is not a whole number). */
+export function seedSignature(rows: readonly string[], meta: typeof LEVEL_META): string {
   const w = noEchoWorld(rows, flagRules(meta as never), [])
   const parts: string[] = []
   for (let room = 0; room < 7; room++) {
     for (const big of [false, true]) {
       const starts = startsAtFlag(w, room, big)
-      parts.push(`r${room}${big ? 'B' : 's'}:` + starts.map((st) => `${Math.round(st.player.x)},${Math.round(st.player.y)},${Math.round(st.player.vx)},${Math.round(st.player.meter)},${st.power}`).join('|'))
+      parts.push(`r${room}${big ? 'B' : 's'}:` + starts.map((st) => `${st.player.x.toFixed(2)},${st.player.y.toFixed(2)},${st.player.vx.toFixed(2)},${st.player.meter},${st.power}`).join('|'))
     }
+  }
+  return parts.join(';')
+}
+
+/** The step targets: the next flag's column, the bell for step 7. */
+export function targetSignature(rows: readonly string[], meta: typeof LEVEL_META): string {
+  const w = noEchoWorld(rows, flagRules(meta as never), [])
+  const parts: string[] = []
+  for (let room = 0; room < 7; room++) {
     const next = w.starts[room + 1]
     parts.push(`t${room}:${next === undefined ? 'bell' : next}`)
   }
   return parts.join(';')
 }
 
+/** Everything the fine results depend on, one field per group: the rows are hashed beside these. */
+export interface ChecksumParts {
+  rules: Record<string, unknown>
+  physics: Record<string, unknown>
+  forces: Record<string, unknown>
+  power: Record<string, unknown>
+  enemies: Record<string, unknown>
+  settings: Record<string, unknown>
+  seeds: string
+  targets: string
+  back: { starts: readonly number[]; target: Record<string, unknown> }
+}
+
+export function checksumParts(rows: readonly string[], meta: typeof LEVEL_META): ChecksumParts {
+  return {
+    rules: effectiveRules(meta),
+    physics: constantFingerprint(PHYSICS as unknown as Record<string, unknown>),
+    forces: constantFingerprint(FORCES as unknown as Record<string, unknown>),
+    power: constantFingerprint(POWER as unknown as Record<string, unknown>),
+    enemies: constantFingerprint(ENEMIES as unknown as Record<string, unknown>),
+    settings: FINE_SEARCH,
+    seeds: seedSignature(rows, meta),
+    targets: targetSignature(rows, meta),
+    back: { starts: BACK_STARTS, target: BACK_TARGET },
+  }
+}
+
 /**
- * The checksum of everything the fine results depend on: the rows, the effective rules, the physics
- * and enemy constants, the search settings, and the seeds and targets. A change to any of them needs
- * the fine search run again.
+ * The checksum of everything the fine results depend on: the rows, the effective rules, the physics,
+ * water and enemy constants, the invulnerability constant, the search options, the seeds (to two
+ * decimals), the step targets, and the back search's starts and bank target. A change to any of them
+ * needs the fine search run again. `overrides` lets a test change one group and see another checksum.
  */
-export function fineChecksum(rows: readonly string[], meta: typeof LEVEL_META): string {
+export function fineChecksum(rows: readonly string[], meta: typeof LEVEL_META, overrides?: Partial<ChecksumParts>): string {
+  const parts = { ...checksumParts(rows, meta), ...(overrides ?? {}) }
   return createHash('sha256')
     .update(rows.join('\n'))
     .update('\n')
-    .update(
-      JSON.stringify({
-        rules: effectiveRules(meta),
-        physics: constantFingerprint(PHYSICS as unknown as Record<string, unknown>),
-        enemies: constantFingerprint(ENEMIES as unknown as Record<string, unknown>),
-        settings: FINE_SETTINGS,
-        seedsAndTargets: seedAndTargetSignature(rows, meta),
-      }),
-    )
+    .update(JSON.stringify(parts))
     .digest('hex')
 }
 
@@ -110,6 +169,8 @@ export const BACK_VERDICT = 'found a way back to the bank'
 
 export interface FineResult {
   readonly states: number
+  /** The search's found flag: false for the steps (nothing found), true for the way back. */
+  readonly found: boolean
   readonly verdict: string
   /** The search's own move lengths: 1, 2 and 6 frames (fine) or 6 frames (the coarser search). */
   readonly holds: string
@@ -117,24 +178,24 @@ export interface FineResult {
 
 /** The 7 steps, small and Super: frontier empty, nothing found (the 1, 2 and 6 frame search). */
 export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
-  'step 1 small': { states: 482375, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 1 Super': { states: 482327, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 2 small': { states: 284549, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 2 Super': { states: 273903, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 3 small': { states: 877215, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 3 Super': { states: 852640, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 4 small': { states: 461672, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 4 Super': { states: 427536, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 5 small': { states: 580947, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 5 Super': { states: 580947, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 6 small': { states: 691536, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 6 Super': { states: 1908784, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 7 small': { states: 191089, verdict: FINE_VERDICT, holds: '1, 2, 6' },
-  'step 7 Super': { states: 189330, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 1 small': { states: 482375, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 1 Super': { states: 482327, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 2 small': { states: 284549, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 2 Super': { states: 273903, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 3 small': { states: 877215, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 3 Super': { states: 852640, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 4 small': { states: 461672, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 4 Super': { states: 427536, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 small': { states: 580947, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 Super': { states: 580947, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 6 small': { states: 691536, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 6 Super': { states: 1908784, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 7 small': { states: 191089, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 7 Super': { states: 189330, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
 }
 
 /** Step 6 Super with the coarser 6-frame search of the nightly: too big for it (535,751 states), stored here instead. */
-export const STEP6_SUPER_COARSE: FineResult = { states: 535751, verdict: FINE_VERDICT, holds: '6' }
+export const STEP6_SUPER_COARSE: FineResult = { states: 535751, found: false, verdict: FINE_VERDICT, holds: '6' }
 
 /**
  * Step 6 from the water right of the stone back to the bank, zero deaths: each start on its own, small
@@ -142,15 +203,15 @@ export const STEP6_SUPER_COARSE: FineResult = { states: 535751, verdict: FINE_VE
  * counted dying and coming back at the flag as a way back).
  */
 export const BACK_RESULTS: Readonly<Record<string, FineResult>> = {
-  'col 157.2 small': { states: 7217, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 160 small': { states: 6173, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 162 small': { states: 20256, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 165 small': { states: 67762, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 157.2 Super': { states: 48678, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 160 Super': { states: 627869, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 162 Super': { states: 342148, verdict: BACK_VERDICT, holds: '1, 2, 6' },
-  'col 165 Super': { states: 143678, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 157.2 small': { states: 7217, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 160 small': { states: 6173, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 162 small': { states: 20256, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 165 small': { states: 67762, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 157.2 Super': { states: 48678, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 160 Super': { states: 627869, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 162 Super': { states: 342148, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
+  'col 165 Super': { states: 143678, found: true, verdict: BACK_VERDICT, holds: '1, 2, 6' },
 }
 
 /** The checksum of LEVEL_ROWS and the machine fields the fine results above were measured on. */
-export const FINE_CHECKSUM = '4ae970cf139587dcd2decc39df9b76df7befec8184b548fa50c802c31c9dcced'
+export const FINE_CHECKSUM = '0d1f3964490783805b3f91ada4591cc57fdc9313cdb5a77bcfa1a110593b4eb6'
