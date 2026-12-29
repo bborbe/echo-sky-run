@@ -176,6 +176,8 @@ import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CU
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawStompSign, stompSignBox, type StompSignArt } from './stomp-sign.ts'
+import { drawLeadSign, leadSignBox, type LeadSignArt } from './lead-sign.ts'
+import { keyLayout, type KeyLayout } from './sign-keycap.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
 import { drawHoleLamp, holeLampLight, type HoleLampSpec } from './hole-lamps.ts'
 import { drawDoorWires } from './door-wire.ts'
@@ -2260,6 +2262,12 @@ function echoSignBox(room: SignSpec, state: WorldState): SignBox {
     const box = stompSignBox(room.sign.col, room.sign.row)
     return { left: box.x, top: box.y, w: box.w, h: box.h, picW: 24, keyLines: null, keyW: 0 }
   }
+  if (room.picture === 'leads') {
+    // The wide step-2 sign: two panels side by side at the boards' size, on the chamber floor before the
+    // threshold (see `lead-sign.ts`).
+    const box = leadSignBox(room.sign.col, room.sign.row)
+    return { left: box.x, top: box.y, w: box.w, h: box.h, picW: 24, keyLines: null, keyW: 0 }
+  }
   if (room.picture === 'thrownLeft') {
     // 5-3's thrown-left sign: two dark scenes stacked on the board's own face (see `thrown-sign.ts`).
     const box = thrownSignBox(room.sign.col, room.sign.row)
@@ -2821,6 +2829,9 @@ export class WorldPainter {
   private board: BoardArt | null = null
   private leapBoard: LeapBoardArt | null = null
   private stompSign: StompSignArt | null = null
+  private leadSign: LeadSignArt | null = null
+  /** The wide step-2 sign's Echo key layout, kept per bound key name so a frame allocates nothing. */
+  private leadSignKey: { readonly name: string; readonly layout: KeyLayout } | null = null
   private lureArt: LureArt | undefined
   private departArt: DepartArt | undefined
   /** 5-3's wide thrown-left sign art: its glyphs and mini Pip, baked on first use. */
@@ -3782,6 +3793,8 @@ export class WorldPainter {
    *
    * `stompStep` (5-4 step 1) is the wide two-picture board instead: 150 x 78 px, hung 40 px above the
    * ground on the same post, its two panels painted by `stomp-sign.ts` with the player's bound keys.
+   * `leads` (5-4 step 2) is the other wide two-picture board: 140 x 78 px, on the standard post, its two
+   * panels painted by `lead-sign.ts` with the player's bound Echo key.
    */
   private drawEchoSign(ctx: CanvasRenderingContext2D, room: SignSpec, box: SignBox, state: WorldState): void {
     const ghosts = room.echoes ?? 0
@@ -3808,6 +3821,11 @@ export class WorldPainter {
     if (room.picture === 'stompStep') {
       // 5-4 step 1's wide sign: two pictures side by side, the player's own bound keys on the keycaps.
       this.drawStompSignPanels(ctx, left + 3, top + 3, state)
+      return
+    }
+    if (room.picture === 'leads') {
+      // 5-4 step 2's wide sign: two pictures side by side, the player's own bound Echo key on the keycap.
+      this.drawLeadSignPanels(ctx, left + 3, top + 3, state)
       return
     }
     if (room.picture === 'thrownLeft') {
@@ -3872,6 +3890,28 @@ export class WorldPainter {
       state.jumpKey ?? DEFAULT_JUMP_KEY,
       state.echoKey ?? DEFAULT_ECHO_KEY,
     )
+  }
+
+  /** 5-4 step 2's wide sign: the two pictures, painted from the room's own sprites (see `lead-sign.ts`). */
+  private drawLeadSignPanels(ctx: CanvasRenderingContext2D, left: number, top: number, state: WorldState): void {
+    this.leadSign ??= {
+      pipJump: this.frame('pip-small-jump', 0, 1),
+      pipClimb: this.frame('pip-small-climb', 0, 1),
+      platform: this.frame('echo-platform', 0, 1),
+      glyph: (ch) => this.glyph(ch, 'outline'),
+      // The Crown's own Royal Chaser (blue-violet with his gold crown), rolling after the ghost: the
+      // guards' own picture, his visor's one band the ghost's light.
+      ...(this.crown !== null
+        ? {
+            drawChaser: (c: CanvasRenderingContext2D, cx: number, floor: number): void => {
+              this.crown?.guards.drawChaser(c, cx, floor, { does: 'roll', prey: 'ghost', right: true, turn: 0, way: 3 }, 0)
+            },
+          }
+        : {}),
+    }
+    const echoKey = state.echoKey ?? DEFAULT_ECHO_KEY
+    if (this.leadSignKey === null || this.leadSignKey.name !== echoKey) this.leadSignKey = { name: echoKey, layout: keyLayout(echoKey) }
+    drawLeadSign(ctx, left, top, this.leadSign, this.palette, this.leadSignKey.layout)
   }
 
   /** 5-3's wide thrown-left sign: the two dark scenes, painted from the painter's palette and the bound left key. */

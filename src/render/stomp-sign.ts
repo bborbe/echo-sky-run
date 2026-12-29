@@ -15,8 +15,8 @@
 // sign's own post.
 
 import { TILE } from '../physics/constants.ts'
-import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import type { InkName, Palette } from './art/palette.ts'
+import { CAP_H, CAP_LINE_H, CAP_MAX_CHARS, CAP_TOP, drawKeycap, keyLayout } from './sign-keycap.ts'
 
 /** The wide step-1 sign: two panels side by side inside its frame. */
 export const STOMP_SIGN_W = 150
@@ -32,13 +32,6 @@ export const STOMP_PANEL_H = 72
 export const STOMP_SIGN_LIFT = 40
 /** The gap between the two panels (filled with the board's brass as a divider). */
 const PANEL_GAP = 2
-/** A keycap's height for one line, and the extra for each wrapped line. */
-const CAP_H = 14
-const CAP_LINE_H = 8
-/** The most characters one keycap line holds. */
-const CAP_MAX_CHARS = 7
-/** The keycaps sit this far from the panel's top edge (their rim starts 2 px lower when pressed). */
-const CAP_TOP = 1
 
 export interface StompSignArt {
   /** Pip's jump sprite (16 x 16): bouncing off the beetle, and standing on the Echo above the ledge. */
@@ -70,78 +63,6 @@ export function stompSignBox(col: number, row: number): StompSignBox {
   const bottom = (row + 1) * TILE - STOMP_SIGN_LIFT
   const left = Math.max(TILE, Math.round(cellX - STOMP_SIGN_W / 2))
   return { x: left, y: bottom - STOMP_SIGN_H, w: STOMP_SIGN_W, h: STOMP_SIGN_H }
-}
-
-/** Split a key name into lines of at most `max` characters, at a '+' where one falls inside the line. */
-function wrapKey(label: string, max: number): string[] {
-  const lines: string[] = []
-  let rest = label
-  while (rest.length > max) {
-    let cut = max
-    const plus = rest.lastIndexOf('+', max - 1)
-    if (plus >= 0) cut = plus + 1
-    lines.push(rest.slice(0, cut))
-    rest = rest.slice(cut)
-  }
-  lines.push(rest)
-  return lines
-}
-
-interface KeyLayout {
-  readonly lines: readonly string[]
-  readonly w: number
-  readonly h: number
-}
-
-/**
- * A keycap's lines, width (the widest line plus 4 px, at least 15: the 2 px side padding lets the
- * Run and Jump caps of 'SHIFT' and 'SPACE' sit side by side in the 71 px panel) and height (14 px a
- * line, 8 px each extra).
- */
-function keyLayout(label: string, max: number = CAP_MAX_CHARS): KeyLayout {
-  const lines = wrapKey(label, max)
-  let widest = 0
-  for (const line of lines) widest = Math.max(widest, textWidth(line))
-  return { lines, w: Math.max(15, widest + 4), h: CAP_H + (lines.length - 1) * CAP_LINE_H }
-}
-
-/**
- * A keycap with its left edge at `x`, its top at `top`: dark rim, white face, the key's name in the
- * outline ink. Down (pressed) the cap sinks 2 px and loses its coloured side; a held key shows its
- * hold bar filled across the face (`full` 1 for a full hold), a tapped one shows no bar.
- */
-function drawKeycap(
-  ctx: CanvasRenderingContext2D,
-  art: StompSignArt,
-  palette: Palette,
-  key: KeyLayout,
-  x: number,
-  top: number,
-  down: boolean,
-  full: number,
-): void {
-  const { lines, w, h } = key
-  const sink = down ? 2 : 0
-  ctx.fillStyle = '#4A5878'
-  ctx.fillRect(x, top + sink, w, h - sink)
-  ctx.fillStyle = '#FFFFFF'
-  ctx.fillRect(x + 1, top + 1 + sink, w - 2, h - 5)
-  if (full > 0) {
-    ctx.fillStyle = palette.echo
-    ctx.fillRect(x + 1, top + 1 + sink, Math.round((w - 2) * full), h - 5)
-  }
-  if (!down) {
-    ctx.fillStyle = palette.steelPale
-    ctx.fillRect(x + 1, top + h - 3, w - 2, 2)
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    let gx = Math.round(x + Math.floor((w - textWidth(line)) / 2))
-    for (const ch of line) {
-      ctx.drawImage(art.glyph(ch), gx, top + sink + 2 + i * CAP_LINE_H)
-      gx += GLYPH_W + GLYPH_GAP
-    }
-  }
 }
 
 /**
@@ -227,11 +148,11 @@ export function drawStompSign(
     const jump = keyLayout(jumpKey)
     if (run.w + 2 + jump.w <= STOMP_PANEL_W - 2) {
       const x0 = x + Math.floor((STOMP_PANEL_W - (run.w + 2 + jump.w)) / 2)
-      drawKeycap(ctx, art, palette, run, x0, y + CAP_TOP, true, 1)
-      drawKeycap(ctx, art, palette, jump, x0 + run.w + 2, y + CAP_TOP, true, 1)
+      drawKeycap(ctx, palette, run, x0, y + CAP_TOP, true, 1, art.glyph)
+      drawKeycap(ctx, palette, jump, x0 + run.w + 2, y + CAP_TOP, true, 1, art.glyph)
     } else {
-      drawKeycap(ctx, art, palette, run, x + STOMP_PANEL_W - 4 - run.w, y + CAP_TOP, true, 1)
-      drawKeycap(ctx, art, palette, jump, x + STOMP_PANEL_W - 4 - jump.w, y + CAP_TOP + run.h + 2, true, 1)
+      drawKeycap(ctx, palette, run, x + STOMP_PANEL_W - 4 - run.w, y + CAP_TOP, true, 1, art.glyph)
+      drawKeycap(ctx, palette, jump, x + STOMP_PANEL_W - 4 - jump.w, y + CAP_TOP + run.h + 2, true, 1, art.glyph)
     }
   }
 
@@ -263,8 +184,8 @@ export function drawStompSign(
     const runCap = named ? run : { lines: [], w: run.w, h: CAP_H }
     const jumpCap = named ? jump : { lines: [], w: jump.w, h: CAP_H }
     const x0 = x + Math.floor((STOMP_PANEL_W - (runCap.w + 2 + jumpCap.w)) / 2)
-    drawKeycap(ctx, art, palette, runCap, x0, y + CAP_TOP, true, 1)
-    drawKeycap(ctx, art, palette, jumpCap, x0 + runCap.w + 2, y + CAP_TOP, true, 1)
+    drawKeycap(ctx, palette, runCap, x0, y + CAP_TOP, true, 1, art.glyph)
+    drawKeycap(ctx, palette, jumpCap, x0 + runCap.w + 2, y + CAP_TOP, true, 1, art.glyph)
     const capBottom = CAP_TOP + Math.max(runCap.h, jumpCap.h)
     // The ghost: Pip on the Echo he cast in the air, high above the ledge — a little lower when the caps
     // wrap to two lines, so they never cover him.
@@ -281,7 +202,7 @@ export function drawStompSign(
     const echo = keyLayout(echoKey)
     const echoX = x + Math.max(1, 2 + Math.floor((32 - echo.w) / 2))
     const echoTop = Math.min(ghostTop + 22, STOMP_PANEL_H - 4 - echo.h)
-    drawKeycap(ctx, art, palette, echo, echoX, y + echoTop, true, 0)
+    drawKeycap(ctx, palette, echo, echoX, y + echoTop, true, 0, art.glyph)
     // The jump off the ghost: a small rise first, then down onto the bank's lip. The peak lies below the
     // top-row caps and above the Echo key.
     const peak = Math.max(8, capBottom + 4)
