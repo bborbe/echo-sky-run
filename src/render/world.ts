@@ -3858,8 +3858,8 @@ export class WorldPainter {
       return
     }
     if (room.picture === 'leapStep') {
-      // 5-4 step 3: the slime leaps to the place Pip warps away from — Pip stands on the gear plate and
-      // warps back to the Echo at the door, the Echo key on its keycap (see `leap-step-sign.ts`).
+      // 5-4 step 3: the slime leaps to the place Pip has just left — the ring, then the gear plate —
+      // the Echo keycap above the real Pip at the door (see `leap-step-sign.ts`).
       const echoKey = state.echoKey ?? DEFAULT_ECHO_KEY
       if (this.leapStepKey === null || this.leapStepKey.name !== echoKey) this.leapStepKey = { name: echoKey, layout: keyLayout(echoKey) }
       drawLeapStepSign(ctx, left + 5, top + 3, this.leapStepSignArt(), this.palette, this.leapStepKey.layout)

@@ -1619,7 +1619,7 @@ function advance(input: SimInput): void {
   const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
   const framesBefore = sim.frames
-  // A bob passing through an airborne Pip: the soft cue's own sound on the pass's first frame.
+  // A bob passing through an airborne Pip: the dull pass sound on the pass's first frame.
   const pendulumPassBefore = sim.pendulumPassF
   // The Baron's hit count is the only read that tells a landed hit from a refused one; the status
   // before the step also carries what the FISTS juice compares against.
@@ -1669,7 +1669,7 @@ function advance(input: SimInput): void {
     if (lampFly.frames >= 24) lampFly = null
   }
   for (const sound of sounds.after(sim, input)) audio.play(sound)
-  // Nothing took hold when the bob passed through an airborne Pip: a soft breath of air, played once on the pass.
+  // Nothing took hold when the bob pushed the airborne Pip sideways: a short dull breath, played once on the pass.
   if (pendulumPassBefore === 0 && sim.pendulumPassF > 0) audio.play('bob-pass')
   if (sim.frames !== framesBefore) {
     harbour?.step(sim)
