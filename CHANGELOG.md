@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.82.0
 
 - feat: B-3 The Clockmaker's Yard passes the level toolkit and ships as a real level of BONUS WORLD — all four bonus levels are built (B-3's tile, the map and the level selection follow): its designer route through the real `stepSim` (2120 f, 0 deaths: the paper's pause-free route with the step-4 Dream-Eater stomp beat chosen so a press 0–3 frames late still lands; jitter 0–3 f late clear, 18 of 18 presses delivered), fast line (1761 f, 16.9 % shorter: step 4 without the stomp wait), medal table from the designer run (author 2403, gold 3204, silver 4004, bronze 4805), golden replay, checkpoints every ≤ 12.2 s est., every Echo's sequence leaving at least 20 % of the Goggles' 360 f (tightest 32.8 %, step 3's still Echo: 118 f left), and step 4's look holds its view down to row 9 (`showRowDown`) so the stomp jump's landing in the pit is in view (Pip stays whole at the apex, 48 px below the top); the real level `levelB-3` (rows, flags 28/55/81/107/128, hero at the step-3 trough), `LEGACY_TIME_IDS` B-3 → test-b-3, `medal-times` B-3, `BONUS_PATH` all four, and the lists that name live levels (music, camera looks, wall sign, sign boards, Echo combinations, the slow per-room Echo check, the browser checks). Level check PASS (3 decided, 15 unverified at the state cap); rating 78.
 
