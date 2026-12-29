@@ -213,6 +213,30 @@ export function thirteenthClockRadius(face: { readonly fromCol: number; readonly
 }
 
 /**
+ * The great clock face's centre on the screen at a camera: the anchors' `x` (a fraction of the view
+ * width) and `y` (px from the top), interpolated linearly by the camera's centre column, clamped at
+ * both ends. Continuous in the camera, so the face glides rather than jumps as the camera runs.
+ */
+export function thirteenthClockCentre(
+  face: { readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] },
+  cameraX: number,
+  viewW: number,
+): { readonly x: number; readonly y: number } {
+  const anchors = face.anchors
+  if (anchors.length === 0) return { x: viewW * 0.5, y: 72 }
+  const col = (cameraX + viewW / 2) / 16
+  if (col <= anchors[0]!.col) return { x: anchors[0]!.x * viewW, y: anchors[0]!.y }
+  const last = anchors[anchors.length - 1]!
+  if (col >= last.col) return { x: last.x * viewW, y: last.y }
+  let i = 0
+  while (anchors[i + 1]!.col < col) i++
+  const a = anchors[i]!
+  const b = anchors[i + 1]!
+  const u = (col - a.col) / (b.col - a.col)
+  return { x: (a.x + (b.x - a.x) * u) * viewW, y: a.y + (b.y - a.y) * u }
+}
+
+/**
  * The great clock face, baked once at its largest reach: thirteen marks round the dial, the thirteenth
  * at the top longer, thicker and amber (a shape, not a colour alone), the hand stopped on it. No moon.
  */

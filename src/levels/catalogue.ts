@@ -183,6 +183,8 @@ export interface LevelMeta {
   readonly holeLamps?: readonly HoleLampSpec[]
   /** B-4's tall blade warning: a faint outline of the wheel while it warns (only where declared). Drawing only. */
   readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables on the night ground (only where declared). Drawing only. */
+  readonly cableEdge?: boolean
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
   /**

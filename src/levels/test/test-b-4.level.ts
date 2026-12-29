@@ -101,7 +101,45 @@ const ART_KIT: ThirteenthHourKit = {
     { kind: 'house', col: 124, floorRow: 16, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
     { kind: 'house', col: 129, floorRow: 16, tiles: 4, height: 64, roof: 'slate', window: 'dark', shutter: 'open' },
   ],
-  clockFace: { fromCol: 1, toCol: 152, startR: 18, endR: 56, x: 0.72, y: 70 },
+  // The great clock face: radius 18 -> 56 px over the level; its centre per part keeps the hand and the
+  // thirteenth mark in open sky (part 5 left of the rock above the houses, part 3 left of the shaft) and
+  // glides between anchors as the camera runs.
+  clockFace: {
+    fromCol: 1,
+    toCol: 152,
+    startR: 18,
+    endR: 56,
+    anchors: [
+      { col: 9.25, x: 0.14, y: 74 },
+      { col: 9.5, x: 0.14, y: 74 },
+      { col: 12.5, x: 0.14, y: 74 },
+      { col: 21.5, x: 0.14, y: 74 },
+      { col: 24.75, x: 0.14, y: 78 },
+      { col: 31.5, x: 0.16, y: 82 },
+      { col: 45.5, x: 0.18, y: 86 },
+      { col: 48.75, x: 0.24, y: 90 },
+      { col: 55.5, x: 0.34, y: 110 },
+      { col: 72.5, x: 0.18, y: 104 },
+      { col: 75.75, x: 0.18, y: 100 },
+      { col: 77.5, x: 0.22, y: 100 },
+      { col: 84.5, x: 0.3, y: 100 },
+      { col: 87.75, x: 0.22, y: 104 },
+      { col: 90.5, x: 0.18, y: 110 },
+      { col: 96.5, x: 0.16, y: 118 },
+      { col: 111.5, x: 0.14, y: 86 },
+      { col: 112.5, x: 0.14, y: 60 },
+      { col: 113.5, x: 0.16, y: 64 },
+      { col: 114.5, x: 0.18, y: 68 },
+      { col: 115.75, x: 0.18, y: 72 },
+      { col: 121.5, x: 0.2, y: 76 },
+      { col: 139.5, x: 0.26, y: 78 },
+      { col: 142.5, x: 0.2, y: 82 },
+      { col: 142.75, x: 0.18, y: 86 },
+      { col: 143.5, x: 0.18, y: 98 },
+      { col: 144.5, x: 0.16, y: 112 },
+      { col: 146.75, x: 0.16, y: 130 },
+    ],
+  },
   sounds: { sawWarn: true, goalStrike: true },
 }
 
@@ -130,4 +168,5 @@ export const LEVEL_META = {
   roomPictures: ROOM_PICTURES,
   holeLamps: HOLE_LAMPS,
   sawWarningOutline: true,
+  cableEdge: true,
 } as const

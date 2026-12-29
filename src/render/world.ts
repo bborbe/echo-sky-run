@@ -319,6 +319,8 @@ export interface WorldState {
   readonly holeLamps?: readonly HoleLampSpec[]
   /** B-4's tall blade warning: a faint outline of the wheel while it warns (only where declared). Drawing only. */
   readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables. Drawing only. */
+  readonly cableEdge?: boolean
   /** Tile regions drawn as a bright frame: an opening a reader must see as a passage (3b's window). */
   readonly openings?: readonly TileRegion[]
   /** The throw pictures beside each pivot: the worn strip, the ledge lip and its guide lights. */
@@ -5753,6 +5755,7 @@ export class WorldPainter {
         (door) => WorldPainter.cableFlashF(door, state),
         (door) => gateCued(state.switches, door, cues),
         (door) => gateBent(state.switches, door, cues),
+        state.cableEdge === true,
       )
     }
     if (slabs || state.walls === undefined) return

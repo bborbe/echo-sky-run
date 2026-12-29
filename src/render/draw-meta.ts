@@ -21,6 +21,8 @@ export interface LevelDrawMeta {
   readonly holeLamps?: readonly HoleLampSpec[]
   /** B-4's tall blade warning: a faint outline of the wheel while it warns. Drawing only. */
   readonly sawWarningOutline?: boolean
+  /** B-4's unlit cables get a pale edge on the night ground; every other room keeps the dark outline. Drawing only. */
+  readonly cableEdge?: boolean
   readonly openings?: LevelMeta['openings']
   readonly throwStrips?: readonly ThrowStrip[]
   /** 5-3's lure cue: the mark that shows where a ghost draws the chaser or the slime. */
@@ -51,6 +53,7 @@ export const LEVEL_DRAW_META_FIELDS = [
   'roomPictures',
   'holeLamps',
   'sawWarningOutline',
+  'cableEdge',
   'openings',
   'throwStrips',
   'lureCue',
@@ -72,6 +75,7 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     roomPictures: meta?.roomPictures,
     holeLamps: meta?.holeLamps,
     sawWarningOutline: meta?.sawWarningOutline === true ? true : undefined,
+    cableEdge: meta?.cableEdge === true ? true : undefined,
     openings: meta?.openings,
     throwStrips: meta?.throwStrips,
     lureCue: meta?.lureCue,

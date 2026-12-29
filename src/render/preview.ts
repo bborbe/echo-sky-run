@@ -62,6 +62,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
       roomPictures: level.roomPictures,
       holeLamps: level.holeLamps,
       sawWarningOutline: level.sawWarningOutline === true,
+      cableEdge: level.cableEdge === true,
     }),
   }
 }
@@ -79,6 +80,8 @@ export interface PreviewDraw {
   readonly holeLamps?: readonly HoleLampSpec[]
   /** B-4's tall blade warning outline. Drawing only. */
   readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables. Drawing only. */
+  readonly cableEdge?: boolean
 }
 
 /**
@@ -94,6 +97,7 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
     roomPictures: draw.roomPictures,
     holeLamps: draw.holeLamps,
     sawWarningOutline: draw.sawWarningOutline === true ? true : undefined,
+    cableEdge: draw.cableEdge === true ? true : undefined,
     player: sim.player,
     prevX: sim.player.x,
     prevY: sim.player.y,
@@ -163,6 +167,7 @@ export function worldStateOf(
     roomPictures: draw.roomPictures,
     holeLamps: draw.holeLamps,
     sawWarningOutline: draw.sawWarningOutline === true ? true : undefined,
+    cableEdge: draw.cableEdge === true ? true : undefined,
     player: sim.player,
     prevX,
     prevY,

@@ -105,6 +105,8 @@ interface TestRoomMeta extends RuleMeta {
   readonly holeLamps?: readonly HoleLampSpec[]
   /** B-4's tall blade warning: a faint outline of the wheel while it warns. Drawing only. */
   readonly sawWarningOutline?: boolean
+  /** B-4's pale edge on the unlit cables on the night ground. Drawing only. */
+  readonly cableEdge?: boolean
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
   readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */
