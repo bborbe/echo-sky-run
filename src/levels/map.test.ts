@@ -1094,19 +1094,19 @@ describe('the bonus world map area', () => {
     }
   })
 
-  it('draws B-1 and B-2 open, and B-3 and B-4 as not built yet and not startable', () => {
+  it('draws B-1, B-2 and B-4 open, and B-3 as not built yet and not startable', () => {
     const nodes = mapNodes(() => true, undefined, BONUS_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['B-1', 'open'],
       ['B-2', 'open'],
       ['B-3', 'unbuilt'],
-      ['B-4', 'unbuilt'],
+      ['B-4', 'open'],
     ])
     const items = mapItems(nodes)
     expect(canActivate(items.find((item) => item.level === 'B-1'))).toBe(true)
     expect(canActivate(items.find((item) => item.level === 'B-2'))).toBe(true)
     expect(canActivate(items.find((item) => item.level === 'B-3'))).toBe(false)
-    expect(canActivate(items.find((item) => item.level === 'B-4'))).toBe(false)
+    expect(canActivate(items.find((item) => item.level === 'B-4'))).toBe(true)
     expect(mapNodeMeta(nodes[2], 0, null)).toBe('NOT BUILT YET')
   })
 
@@ -1115,9 +1115,12 @@ describe('the bonus world map area', () => {
     expect(nextLevelId('B-1')).toBe('B-2')
     expect(nextLevelId('B-2')).toBe('B-3')
     expect(nextLevel('B-1')).toBe('B-2')
-    // B-3 has no level module yet, so CONTINUE offers nothing; the moment one lands, B-2 leads to it.
+    // B-3 has no level module yet, so CONTINUE offers nothing — it does not skip on to the built B-4;
+    // the moment B-3's module lands, B-2 leads to it.
     expect(nextLevel('B-2')).toBeUndefined()
     expect(continueLevel('B-2', (id) => isUnlocked(save, id))).toBeUndefined()
+    expect(nextLevel('B-4')).toBeUndefined()
+    expect(continueLevel('B-4', (id) => isUnlocked(save, id))).toBeUndefined()
     const after = completeLevel(save, 'B-1', 60)
     expect(isUnlocked(after, 'B-2')).toBe(true)
     expect(continueLevel('B-1', (id) => isUnlocked(after, id))).toBe('B-2')

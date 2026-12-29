@@ -12,6 +12,7 @@ import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_5_B_ID } from './level5-B.level.ts'
 import { LEVEL_B_1_ID } from './levelB-1.level.ts'
 import { LEVEL_B_2_ID } from './levelB-2.level.ts'
+import { LEVEL_B_4_ID } from './levelB-4.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
 
 /** World 1's path, in play order. The map shows these nodes whether or not each one is built. */
@@ -39,11 +40,11 @@ export const WORLD5_PATH: readonly string[] = ['5-1', '5-2', '5-3', '5-4', LEVEL
 export const BONUS_WORLD_SET = 'BONUS WORLD'
 
 /**
- * The bonus world's path, in play order — The Thirteenth Hour's four levels. B-3 and B-4 are on the
- * path before their level modules exist, so the map and the level selection draw them as not built
- * yet and they cannot be started; the moment a module lands it is the tile, with no list edit.
+ * The bonus world's path, in play order — The Thirteenth Hour's four levels. B-3 is on the path before
+ * its level module exists, so the map and the level selection draw it as not built yet and it cannot be
+ * started; the moment a module lands it is the tile, with no list edit.
  */
-export const BONUS_PATH: readonly string[] = [LEVEL_B_1_ID, LEVEL_B_2_ID, 'B-3', 'B-4']
+export const BONUS_PATH: readonly string[] = [LEVEL_B_1_ID, LEVEL_B_2_ID, 'B-3', LEVEL_B_4_ID]
 
 /** Every world's path by its set name — the catalogue's `LevelMeta.set`. */
 export const WORLD_PATHS: Readonly<Record<string, readonly string[]>> = {

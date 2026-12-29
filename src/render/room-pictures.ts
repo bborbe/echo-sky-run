@@ -224,7 +224,9 @@ function pictureBounds(p: RoomPicture): readonly [x: number, y: number, w: numbe
     return [p.col * TILE - 2, p.row * TILE - RING_RY - 2, p.cols * TILE + 4, RING_RY * 2 + 4]
   }
   if (p.kind === 'slime-mark') return [p.col * TILE, p.row * TILE, TILE, TILE]
-  if (p.kind === 'plank-outline') return [p.col * TILE - 2, p.row * TILE - 6, TILE + 4, 8]
+  // The outline is two tiles wide (32 px, drawn from col*TILE - 9 to col*TILE + 25): its bounds are two
+  // tiles, not one, so the left half is never culled while on screen.
+  if (p.kind === 'plank-outline') return [p.col * TILE - 10, p.row * TILE - 6, TILE * 2 + 4, 8]
   const x0 = p.gate.col * TILE + TILE / 2
   const x1 = p.plate.col * TILE + TILE / 2
   const y0 = (p.gate.row + 1) * TILE - WIRE_LIFT_PX
