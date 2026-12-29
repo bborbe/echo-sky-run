@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row
+
 ## v0.70.0
 
 - feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag

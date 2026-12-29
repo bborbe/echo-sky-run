@@ -16,7 +16,7 @@ import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel, resetStorms } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
-import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
+import { isVolumeRow, settingsHintFor, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import {
   LABEL_Y,
   LOCKED_THUMB_ALPHA,
@@ -955,6 +955,8 @@ export class Renderer {
   private readonly signDownBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
   private readonly signTitleBox = { x: 0, y: 0, w: 0, h: 0 }
   private readonly signHintBox = { x: 0, y: 0, w: 0, h: 0 }
+  /** The fixed SETTINGS row in the tile panel's header line, in the picture's pixels. */
+  private readonly settingsRowBox = { x: 0, y: 0, w: 0, h: 0 }
   private signUpOn = false
   private signDownOn = false
 
@@ -1015,12 +1017,17 @@ export class Renderer {
       return
     }
     const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
-    const hint = MENU_HINT[view.screen]
+    // The settings screen's footer line names how the selected row is changed; the panel is sized
+    // for the widest line it can show, so moving the selection never resizes the panel.
+    const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index]) : MENU_HINT[view.screen]
     const subtitle: string | null = null
     const stats = view.screen === 'results'
     const sliders = view.screen === 'settings'
 
     let contentW = Math.max(textWidth(heading), textWidth(hint))
+    if (view.screen === 'settings') {
+      for (const item of view.items) contentW = Math.max(contentW, textWidth(settingsHintFor(item)))
+    }
     if (subtitle !== null) contentW = Math.max(contentW, textWidth(subtitle))
     for (const item of view.items) {
       contentW = Math.max(
@@ -1136,11 +1143,18 @@ export class Renderer {
     const groups = view.groups ?? []
     const heading = MENU_HEADING.tiles
     const hint = MENU_HINT.tiles
+    // The fixed SETTINGS entry is the tile screen's last item, drawn in the panel's header line beside
+    // the title rather than in the scrolling catalogue, so it stays visible without scrolling on any
+    // save. The panel is sized to hold the title, a gap and the entry on that one line.
+    const settingsIndex = view.items.length - 1
+    const settingsItem = settingsIndex >= 0 && view.items[settingsIndex].id === 'settings' ? view.items[settingsIndex] : undefined
+    const settingsW = settingsItem === undefined ? 0 : this.menuRowWidth(settingsItem.label)
     let rowW = 0
     for (const group of groups) {
       rowW = Math.max(rowW, group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP)
     }
-    const contentW = Math.max(textWidth(heading), textWidth(hint), rowW)
+    const headerW = settingsItem === undefined ? textWidth(heading) : textWidth(heading) + 12 + settingsW
+    const contentW = Math.max(textWidth(heading), textWidth(hint), rowW, headerW)
     // 6 px of screen margin each side rather than 8: at 4:3 the six-tile World 1 row (1-S found) and
     // its selected frame's overhang need 287 px, and `viewW - 16` (283) cannot hold them.
     const w = Math.min(this.viewW - 12, contentW + 24)
@@ -1164,6 +1178,15 @@ export class Renderer {
     this.signTitleBox.y = y + PANEL_PAD_TOP
     this.signTitleBox.w = textWidth(heading)
     this.signTitleBox.h = GLYPH_H
+    if (settingsItem !== undefined) {
+      const rowY = y + PANEL_PAD_TOP
+      const rowX = x + w - 8 - settingsW
+      this.menuRow(settingsItem.label, settingsIndex === view.index, rowX + settingsW / 2, rowY)
+      this.settingsRowBox.x = rowX - 2
+      this.settingsRowBox.y = rowY - 2
+      this.settingsRowBox.w = settingsW + 4
+      this.settingsRowBox.h = ROW_H
+    }
     this.signUpOn = false
     this.signDownOn = false
 
@@ -1245,6 +1268,12 @@ export class Renderer {
       cy += TILE_ROW_PITCH
     }
     ctx.restore()
+
+    // The fixed SETTINGS row answers to the mouse last, at the index it holds in the tile screen's
+    // items — after every tile, so a hidden tile's zero-height row never shifts it.
+    if (settingsItem !== undefined) {
+      this.menuRows.rows.push(this.settingsRowBox)
+    }
 
     // The scroll signs are larger echo-blue triangles in the middle of the list: the upper pair
     // flanks the first visible world name ("▲ WORLD 3 ▲"), the lower one is centred between the last

@@ -115,6 +115,9 @@ const SHIPPED_TILES = SHIPPED_GROUPS.flatMap((group) => group.items.map((item) =
 const SHIPPED_ROWS = SHIPPED_GROUPS.length
 const FIRST_TILE = SHIPPED_TILES[0]
 const LAST_TILE = SHIPPED_TILES[SHIPPED_TILES.length - 1]
+// The level selection ends with the fixed SETTINGS entry, after every tile; the tiles keep their indices.
+const SETTINGS_LABEL = 'SETTINGS'
+const withSettings = (tiles) => [...tiles, SETTINGS_LABEL]
 const TILE_VIEWPORT = tileViewportHeight(SHIPPED_ROWS)
 const VISIBLE_ROWS = tileVisibleRows()
 const FOUR_MAX = Math.max(0, SHIPPED_ROWS * TILE_ROW_PITCH - TILE_VIEWPORT)
@@ -500,8 +503,8 @@ try {
   }))
   check(title.menu?.screen === 'tiles', 'the game lands on the tile view', JSON.stringify(title.menu))
   check(
-    JSON.stringify(title.menu?.items) === JSON.stringify(SHIPPED_TILES),
-    'the tile view lists the shipped levels',
+    JSON.stringify(title.menu?.items) === JSON.stringify(withSettings(SHIPPED_TILES)),
+    'the tile view lists the shipped levels and the fixed SETTINGS entry after them',
     JSON.stringify(title.menu?.items),
   )
   check(!title.card, 'the controls card does not cover the tile view: H opens it')
@@ -564,6 +567,298 @@ try {
     JSON.stringify(preview),
   )
   check(preview.frames === 0, 'building the preview starts no simulation', `frames=${preview.frames}`)
+
+  // ---- SETTINGS from the level selection ------------------------------------------------------
+  // The first screen offers SETTINGS without scrolling and without starting a level: the fixed entry
+  // sits in the tile panel's header line, after every tile in the menu's items. Keyboard, gamepad and
+  // mouse select and open it, Esc opens it from the tile view, and leaving the settings returns to the
+  // level selection with the same tile selected. A setting changed there holds in the next level and
+  // after a reload, and the settings screen's footer line says how the selected row is changed.
+  const FULL_LEVELS = tileGroups(() => true).flatMap((group) => group.items.map((item) => item.level))
+  const FULL_SAVE = {
+    version: 5,
+    bestSeconds: null,
+    unlockedLevels: FULL_LEVELS,
+    relics: {},
+    bestTimes: {},
+    skipped: [],
+    baronDefeated: true,
+    secretExits: {},
+  }
+  const settingsViews = []
+  for (const [w, h] of [[960, 540], [640, 480], [1706, 928]]) {
+    for (const [saveName, save] of [['fresh', null], ['full', FULL_SAVE]]) {
+      const viewPage = await browser.newPage({ viewport: { width: w, height: h } })
+      if (save !== null) await viewPage.addInitScript((s) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(s)), save)
+      await viewPage.goto(URL, { waitUntil: 'load' })
+      await viewPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+      await viewPage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+      await viewPage.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+      const seen = await viewPage.evaluate(() => {
+        const api = window.__echoSkyRun
+        const menu = api.menu()
+        const index = menu.items.indexOf('SETTINGS')
+        const row = api.menuRows().rows[index]
+        const box = api.overlayBox()
+        const canvas = document.querySelector('#game')
+        return {
+          index,
+          row,
+          box,
+          view: { w: canvas.width, h: canvas.height },
+          scroll: api.tileScroll(),
+          lines: api.overlayLines(),
+          items: menu.items.length,
+        }
+      })
+      settingsViews.push({ w, h, save: saveName, ...seen })
+      await viewPage.close()
+    }
+  }
+  check(
+    settingsViews.every(
+      (v) =>
+        v.index === v.items - 1 &&
+        v.row !== undefined &&
+        v.row.w > 0 &&
+        v.row.h > 0 &&
+        v.row.x >= v.box.x &&
+        v.row.x + v.row.w <= v.box.x + v.box.w &&
+        v.row.y >= v.box.y &&
+        v.row.y + v.row.h <= v.box.y + v.box.h &&
+        v.row.y >= 0 &&
+        v.row.y + v.row.h <= v.view.h &&
+        v.lines.includes('SETTINGS'),
+    ),
+    'SETTINGS stays inside the panel and the view at 960x540, 640x480 and 1706x928, on a fresh save and on a full save',
+    JSON.stringify(settingsViews.map((v) => ({ at: `${v.w}x${v.h}`, save: v.save, index: v.index, row: v.row, box: v.box, scrollMax: v.scroll.max }))),
+  )
+
+  const settingsTilePage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+  await settingsTilePage.addInitScript(() => {
+    window.__pads = []
+    window.__makePad = (pressed = []) => ({
+      id: 'Xbox Wireless Controller',
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+    })
+    Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.__pads })
+  })
+  await settingsTilePage.goto(URL, { waitUntil: 'load' })
+  await settingsTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await settingsTilePage.evaluate(() => window.__echoSkyRun.hideControls())
+  const settingsTileNow = () =>
+    settingsTilePage.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+      const api = window.__echoSkyRun
+      const menu = api.menu()
+      return {
+        screen: api.screen(),
+        index: menu?.index ?? -1,
+        item: menu?.items?.[menu.index] ?? null,
+        items: menu?.items ?? [],
+        lines: api.overlayLines(),
+      }
+    })
+  const freshEntry = await settingsTileNow()
+  check(
+    freshEntry.screen === 'tiles' &&
+      freshEntry.item === FIRST_TILE &&
+      freshEntry.index === 0 &&
+      freshEntry.items.indexOf('SETTINGS') === SHIPPED_TILES.length &&
+      freshEntry.lines.includes('SETTINGS'),
+    'the level selection opens on the level, with SETTINGS visible as its last row',
+    JSON.stringify(freshEntry),
+  )
+
+  // Keyboard: down through the set rows reaches SETTINGS (the tile before it was 5-1, the last row's
+  // first tile), Space opens the settings, and Esc returns to that same tile.
+  for (let i = 0; i < 5; i++) await settingsTilePage.keyboard.press('ArrowDown')
+  const downToSettings = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const openedByKey = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const backByKey = await settingsTileNow()
+  check(
+    downToSettings.item === 'SETTINGS' &&
+      downToSettings.index === SHIPPED_TILES.length &&
+      openedByKey.screen === 'settings' &&
+      openedByKey.items[0] === 'MUSIC' &&
+      backByKey.screen === 'tiles' &&
+      backByKey.index === SHIPPED_TILES.length - 5 &&
+      backByKey.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'keyboard: down reaches SETTINGS, Space opens the settings, and Esc returns to the same tile',
+    JSON.stringify({ downToSettings, openedByKey, backByKey }),
+  )
+
+  // Esc on the level selection opens the settings too, and Esc again returns to the same tile.
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const escFromTiles = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const escBack = await settingsTileNow()
+  check(
+    escFromTiles.screen === 'settings' &&
+      escBack.screen === 'tiles' &&
+      escBack.index === SHIPPED_TILES.length - 5 &&
+      escBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'Esc in the level selection opens the settings, and Esc again returns to the same tile',
+    JSON.stringify({ escFromTiles, escBack }),
+  )
+
+  // Gamepad: D-pad down reaches SETTINGS, A opens the settings, B returns to the same tile.
+  await settingsTilePage.evaluate(() => { window.__pads = [window.__makePad()] })
+  const tapPad = async (button) => {
+    await settingsTilePage.evaluate((b) => { window.__pads = [window.__makePad([b])] }, button)
+    await settingsTilePage.waitForTimeout(100)
+    await settingsTilePage.evaluate(() => { window.__pads = [window.__makePad()] })
+    await settingsTilePage.waitForTimeout(100)
+  }
+  await tapPad(13) // D-pad down: SETTINGS
+  const padOnSettings = await settingsTileNow()
+  await tapPad(0) // A: open settings
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const padOpened = await settingsTileNow()
+  await tapPad(1) // B: back
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const padBack = await settingsTileNow()
+  check(
+    padOnSettings.item === 'SETTINGS' &&
+      padOpened.screen === 'settings' &&
+      padBack.screen === 'tiles' &&
+      padBack.index === SHIPPED_TILES.length - 5 &&
+      padBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'gamepad: D-pad down reaches SETTINGS, A opens the settings, and B returns to the same tile',
+    JSON.stringify({ padOnSettings, padOpened, padBack }),
+  )
+  await settingsTilePage.evaluate(() => { window.__pads = [] })
+
+  // Mouse: pointing at SETTINGS selects it and a click opens the settings (the settings screen's
+  // own rows stay with the keyboard and the gamepad), and leaving returns to the tile selected before.
+  const rowPointIn = async (label) =>
+    settingsTilePage.evaluate((text) => {
+      const api = window.__echoSkyRun
+      const canvas = document.querySelector('#game')
+      const row = api.menuRows().rows[api.menu().items.indexOf(text)]
+      const toX = innerWidth / canvas.width
+      const toY = innerHeight / canvas.height
+      return { x: (row.x + row.w / 2) * toX, y: (row.y + row.h / 2) * toY }
+    }, label)
+  const settingsPoint = await rowPointIn('SETTINGS')
+  await settingsTilePage.mouse.move(3, 3)
+  await settingsTilePage.mouse.move(settingsPoint.x, settingsPoint.y)
+  await settingsTilePage.waitForFunction(() => {
+    const menu = window.__echoSkyRun.menu()
+    return menu.items[menu.index] === 'SETTINGS'
+  }, null, { timeout: 5000 })
+  const hoverSettings = await settingsTileNow()
+  await settingsTilePage.mouse.click(settingsPoint.x, settingsPoint.y)
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const mouseOpened = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  const mouseBack = await settingsTileNow()
+  check(
+    hoverSettings.item === 'SETTINGS' &&
+      mouseOpened.screen === 'settings' &&
+      mouseBack.screen === 'tiles' &&
+      mouseBack.index === SHIPPED_TILES.length - 5 &&
+      mouseBack.item === SHIPPED_TILES[SHIPPED_TILES.length - 5],
+    'mouse: pointing at SETTINGS selects it, a click opens the settings, and leaving returns to the same tile',
+    JSON.stringify({ hoverSettings, mouseOpened, mouseBack }),
+  )
+
+  // The settings screen's footer line says how the selected row is changed, on a volume row and on
+  // every other row — not the volume wording alone.
+  await settingsTilePage.keyboard.press('ArrowDown') // from 5-1 down to SETTINGS
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const hintAt = async (steps) => {
+    for (let i = 0; i < steps; i++) await settingsTilePage.keyboard.press('ArrowDown')
+    return settingsTileNow()
+  }
+  const hintMusic = await hintAt(0)
+  const hintSpeed = await hintAt(2)
+  const hintInvincible = await hintAt(1)
+  const hintReset = await hintAt(5)
+  const hintControls = await hintAt(1)
+  const hintBack = await hintAt(1)
+  check(
+    hintMusic.item === 'MUSIC' &&
+      hintMusic.lines.includes('< >: VOLUME · ESC / B: BACK') &&
+      hintSpeed.item === 'SPEED 100%' &&
+      hintSpeed.lines.includes('< > / SPACE: CHANGE · ESC/B: BACK') &&
+      !hintSpeed.lines.includes('< >: VOLUME · ESC / B: BACK') &&
+      hintInvincible.item === 'INVINCIBLE OFF' &&
+      hintInvincible.lines.includes('SPACE / A: CHANGE · ESC / B: BACK') &&
+      hintReset.item === 'RESET DEFAULTS' &&
+      hintReset.lines.includes('SPACE / A: RESET · ESC / B: BACK') &&
+      hintControls.item === 'CONTROLS' &&
+      hintControls.lines.includes('SPACE / A: OPEN · ESC / B: BACK') &&
+      hintBack.item === 'BACK' &&
+      hintBack.lines.includes('ESC / B: BACK'),
+    'the settings screen says how the selected row is changed, on a volume row and on every other row',
+    JSON.stringify({ hintMusic, hintSpeed, hintInvincible, hintReset, hintControls, hintBack }),
+  )
+
+  // A setting changed from the level selection holds in the next level and after a reload.
+  // Up from BACK to INVINCIBLE, Space toggles it on, and Up to SPEED steps it to 70 %.
+  for (let i = 0; i < 7; i++) await settingsTilePage.keyboard.press('ArrowUp')
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.keyboard.press('ArrowUp')
+  await settingsTilePage.keyboard.press('ArrowRight')
+  const changedInTiles = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  for (let i = 0; i < 4; i++) await settingsTilePage.keyboard.press('ArrowUp') // from 5-1 up to 1-1
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const appliedInLevel = await settingsTilePage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    applied: window.__echoSkyRun.appliedSettings(),
+    stored: JSON.parse(localStorage.getItem('echo-sky-run.settings.v1') ?? 'null'),
+  }))
+  await settingsTilePage.reload({ waitUntil: 'load' })
+  await settingsTilePage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000 })
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'settings', null, { timeout: 5000 })
+  const reloadedSettings = await settingsTileNow()
+  await settingsTilePage.keyboard.press('Escape')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: 5000 })
+  await settingsTilePage.keyboard.press('Space')
+  await settingsTilePage.waitForFunction(() => window.__echoSkyRun.screen() === 'level', null, { timeout: 5000 })
+  const appliedAfterReload = await settingsTilePage.evaluate(() => ({
+    level: window.__echoSkyRun.debug().fields.level,
+    applied: window.__echoSkyRun.appliedSettings(),
+  }))
+  check(
+    changedInTiles.items.includes('INVINCIBLE ON') &&
+      changedInTiles.items.includes('SPEED 70%') &&
+      appliedInLevel.level === FIRST_TILE &&
+      appliedInLevel.applied.invincible === true &&
+      appliedInLevel.applied.speed === 70 &&
+      appliedInLevel.stored?.assists?.invincible === true &&
+      appliedInLevel.stored?.speed === 70,
+    'a setting changed from the level selection holds in the next level and is written to the settings store',
+    JSON.stringify({ changedInTiles, appliedInLevel }),
+  )
+  check(
+    reloadedSettings.items.includes('INVINCIBLE ON') &&
+      reloadedSettings.items.includes('SPEED 70%') &&
+      appliedAfterReload.level === FIRST_TILE &&
+      appliedAfterReload.applied.invincible === true &&
+      appliedAfterReload.applied.speed === 70,
+    'the setting changed from the level selection is kept after a reload and applied to the next level',
+    JSON.stringify({ reloadedSettings, appliedAfterReload }),
+  )
+  await settingsTilePage.close()
 
   // ---- the live preview behind the tile view -------------------------------------------------
   // Seeded to exactly one unlocked level, so the tile after 1-1 is locked and the locked-tile check
@@ -829,7 +1124,8 @@ try {
   await lookPage.evaluate(() => window.__echoSkyRun.openScreen('tiles'))
   await lookPage.waitForFunction(() => window.__echoSkyRun.menu().index === 0, null, { timeout: 10000 })
   const look = []
-  const lookCount = await lookPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+  // The walk covers the catalogue's tiles only: the fixed SETTINGS entry after them has no preview.
+  const lookCount = SHIPPED_TILES.length
   for (let index = 0; index < lookCount; index++) {
     if (index > 0) await lookPage.keyboard.press('ArrowRight')
     // The picture is complete once the live run of the selected level is the one that is drawn.
@@ -1397,8 +1693,11 @@ try {
   await mousePage.waitForFunction(() => window.__echoSkyRun.menuRows().screen === 'tiles', null, { timeout: 10000 })
   const tileHeights = await mousePage.evaluate(() => window.__echoSkyRun.menuRows().rows.map((row) => row?.h ?? 0))
   check(
-    tileHeights.filter((h) => h > 0).length === SHIPPED_VISIBLE_TILES && tileHeights.filter((h) => h === 0).length === SHIPPED_TILES.length - SHIPPED_VISIBLE_TILES,
-    'three rows of the list are in view at once, and the fourth scrolls',
+    tileHeights.length === SHIPPED_TILES.length + 1 &&
+      tileHeights.filter((h) => h > 0).length === SHIPPED_VISIBLE_TILES + 1 &&
+      tileHeights.filter((h) => h === 0).length === SHIPPED_TILES.length - SHIPPED_VISIBLE_TILES &&
+      tileHeights[SHIPPED_TILES.length] > 0,
+    'three rows of the list are in view at once, the fourth scrolls, and the fixed SETTINGS entry stays visible',
     JSON.stringify(tileHeights),
   )
   /** Waits until the named screen is drawn, then gives the middle of the row with this text, in the window. */
@@ -2782,8 +3081,8 @@ try {
   })
   check(
     firstLoad.screen === 'tiles' &&
-      JSON.stringify(firstLoad.items) === JSON.stringify(SHIPPED_TILES) &&
-      JSON.stringify(firstLoad.locked) === JSON.stringify(SHIPPED_TILES.map((label) => label !== FIRST_TILE)),
+      JSON.stringify(firstLoad.items) === JSON.stringify(withSettings(SHIPPED_TILES)) &&
+      JSON.stringify(firstLoad.locked) === JSON.stringify([...SHIPPED_TILES.map((label) => label !== FIRST_TILE), false]),
     'a save holding only 1-1 renders 1-1 open and its successors locked on first load',
     JSON.stringify(firstLoad),
   )
@@ -2861,8 +3160,8 @@ try {
   )
   check(
     unlockView.screen === 'tiles' &&
-      JSON.stringify(unlockView.items) === JSON.stringify(SHIPPED_TILES) &&
-      JSON.stringify(unlockView.locked) === JSON.stringify(SHIPPED_TILES.map((label) => label !== SHIPPED_TILES[0] && label !== SHIPPED_TILES[1])),
+      JSON.stringify(unlockView.items) === JSON.stringify(withSettings(SHIPPED_TILES)) &&
+      JSON.stringify(unlockView.locked) === JSON.stringify([...SHIPPED_TILES.map((label) => label !== SHIPPED_TILES[0] && label !== SHIPPED_TILES[1]), false]),
     'the tile view shows 1-2 unlocked immediately, with no reload',
     JSON.stringify({ screen: unlockView.screen, items: unlockView.items, locked: unlockView.locked }),
   )
@@ -9254,7 +9553,8 @@ try {
     }
   })
   check(
-    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT &&
+    sixAtTop.items.length === SHIPPED_TILES.length + TEST_TILE_COUNT + 1 &&
+      sixAtTop.items.at(-1) === SETTINGS_LABEL &&
       sixAtTop.items.includes('5-1') &&
       sixAtTop.items.includes('B-2') &&
       sixAtTop.scroll.rows === SIX_ROWS &&
@@ -9869,7 +10169,8 @@ try {
     })
     await clearPage.goto(`${URL}${query}`, { waitUntil: 'load' })
     await clearPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: 15000, polling: 50 })
-    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.length)
+    // Every item but the fixed SETTINGS entry is a tile with a live preview.
+    const count = await clearPage.evaluate(() => window.__echoSkyRun.menu().items.filter((label) => label !== 'SETTINGS').length)
     const results = []
     const checkedLevels = new Set()
     for (let i = 0; i < count; i++) {

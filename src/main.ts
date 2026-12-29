@@ -133,6 +133,8 @@ import {
   rowOfIndex,
   scrollToUniformRow,
   scrollUniformBy,
+  tileFocusRows,
+  TILES_SETTINGS_ROW,
   type FocusDirection,
   type GameScreen,
   type MenuItem,
@@ -537,14 +539,28 @@ function secretExitStateNow(id: string): boolean | null {
   return secretExitFound(save, level)
 }
 
-/** The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise. */
+/**
+ * The rows the tile screen is showing: the map's path when `?map=1`, the catalogue grid otherwise.
+ * The catalogue screen ends with the fixed SETTINGS entry, so a player finds the settings before
+ * starting a level; it is appended after every tile, so no tile's index moves.
+ */
 function tileScreenItems() {
-  return mapMode ? mapItemsNow() : tilesNow()
+  return mapMode ? mapItemsNow() : [...tilesNow(), TILES_SETTINGS_ROW]
 }
 
-/** The focus grid for the tile screen: one row of map nodes (path plus secret branch), or the catalogue's set rows. */
+/** The catalogue's set rows — the grid the scroll window and the live preview follow. */
 function tileScreenRows() {
   return mapMode ? [mapNodeIdsNow().length] : tileRowSizesNow()
+}
+
+/** The rows focus moves across: the set rows, then the fixed SETTINGS row when the screen has it. */
+function tileScreenFocusRows() {
+  return mapMode ? [mapNodeIdsNow().length] : tileFocusRows(tileRowSizesNow(), true)
+}
+
+/** True when the tile screen's selected row is the fixed SETTINGS entry rather than a tile. */
+function settingsRowSelected(): boolean {
+  return screen === 'tiles' && !mapMode && selected >= tilesNow().length
 }
 
 /**
@@ -564,14 +580,14 @@ function tileViewportNow(): number {
 
 /** Keep the selected row inside the tile view's window; a row already in view does not move it. */
 function followTileSelection(): void {
-  if (mapMode) return
+  if (mapMode || settingsRowSelected()) return
   const rows = tileScreenRows()
   tileScroll = scrollToUniformRow(rows.length, TILE_ROW_PITCH, rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
 }
 
 /** True when the selected tile's row is in the tile view's window, so its live preview should play. */
 function focusedTileVisible(): boolean {
-  if (mapMode) return false
+  if (mapMode || settingsRowSelected()) return false
   const rows = tileScreenRows()
   return tileRowInView(rowOfIndex(rows, selected), tileViewportNow(), tileScroll)
 }
@@ -582,6 +598,12 @@ let focusedLevel: string | null = null
 // first), scrolled into view so its live preview plays.
 selected = tileScreenIndexFor(focusedLevel)
 followTileSelection()
+/** The last tile — never the SETTINGS entry — the tile view had selected, so settings returns to it. */
+let lastTileIndex = selected
+/** The screen the settings were opened from, so BACK and the back key return there. */
+let settingsFrom: GameScreen | null = null
+/** The tile selection to restore when settings closes back onto the tile view; null on any other return. */
+let tileReturnIndex: number | null = null
 /**
  * The level the level screen is running, and its parsed map. A test room (`?level=test-<name>`)
  * resolves to its own rows here, so it plays exactly like a shipped level without ever being one.
@@ -1967,10 +1989,20 @@ function show(next: GameScreen): void {
   if (next === 'tiles' || next === 'results' || next === 'ending' || next === 'clockending') dropSignHint()
   // The capture entry owns only the ending it booted; a real ending shown later in the same tab is not it.
   if (screen === 'ending') endingCapture = false
+  // The settings remember where they were opened from, so BACK and the back key return there — and
+  // coming back to the tile view from them restores the tile that was selected before they opened.
+  if (next === 'settings') settingsFrom = screen
+  if (screen === 'tiles' && next === 'settings') {
+    tileReturnIndex = mapMode ? selected : selected < tilesNow().length ? selected : lastTileIndex
+  }
   screen = next
   // The tile view reopens on the level that was last started, so leaving a run returns to its tile;
   // its scroll starts at the top and then follows that selection so it is in view at once.
-  selected = next === 'tiles' ? tileScreenIndexFor(focusedLevel) : 0
+  selected = next === 'tiles' ? (tileReturnIndex ?? tileScreenIndexFor(focusedLevel)) : 0
+  if (next === 'tiles') {
+    tileReturnIndex = null
+    lastTileIndex = selected
+  }
   tileScroll = 0
   if (next === 'tiles') followTileSelection()
   // A screen change is a natural moment to write anything still unsaved — a store that has space
@@ -2016,9 +2048,14 @@ function menuKey(code: string): void {
     return
   }
   // Esc, P and the pad's B (KeyX) are all "back": P is the spec's pause key, so it has to close the
-  // pause it opened rather than doing nothing. The set follows a rebind of pause or spin.
+  // pause it opened rather than doing nothing. The set follows a rebind of pause or spin. On the tile
+  // view the back key opens the settings, so a player reaches them without starting a level first.
   if (backCodes(settings.bindings).has(code)) {
-    const back = backTarget(screen)
+    if (screen === 'tiles') {
+      show('settings')
+      return
+    }
+    const back = backTarget(screen, settingsFrom)
     if (back !== null) show(back)
     return
   }
@@ -2039,8 +2076,16 @@ function moveSelectionBy(dir: -1 | 1): void {
   const next = moveSelection(items.length, selected, dir)
   if (next === selected) return
   selected = next
-  if (screen === 'tiles') followTileSelection()
+  if (screen === 'tiles') {
+    rememberTileSelection()
+    followTileSelection()
+  }
   audio.play('ui-tick')
+}
+
+/** Keep the last tile the tile view selected, so settings opened from its row returns to that tile. */
+function rememberTileSelection(): void {
+  if (screen === 'tiles' && !mapMode && selected < tilesNow().length) lastTileIndex = selected
 }
 
 /** The tile view's directional keys: arrows/WASD, plus the pad's own up/down codes. */
@@ -2052,11 +2097,12 @@ function tileFocusDirection(code: string): FocusDirection | null {
   return null
 }
 
-/** Move the tile view's focus one step, wrapping per `moveFocus`'s rule. */
+/** Move the tile view's focus one step, wrapping per `moveFocus`'s rule, the SETTINGS row included. */
 function moveFocusBy(dir: FocusDirection): void {
-  const next = moveFocus(tileScreenRows(), selected, dir)
+  const next = moveFocus(tileScreenFocusRows(), selected, dir)
   if (next === selected) return
   selected = next
+  rememberTileSelection()
   followTileSelection()
   audio.play('ui-tick')
 }
@@ -2226,8 +2272,9 @@ function shareRun(): void {
 function confirm(item: MenuItem | undefined): void {
   if (item === undefined) return
   // A selected tile scrolled out of view comes back into view on the first press, locked or not,
-  // and starts nothing; the next press starts it when it is open.
-  if (screen === 'tiles' && !mapMode && !focusedTileVisible()) {
+  // and starts nothing; the next press starts it when it is open. The fixed SETTINGS row is never
+  // scrolled, so its press opens the settings at once.
+  if (screen === 'tiles' && !mapMode && item.level !== undefined && !focusedTileVisible()) {
     followTileSelection()
     audio.play('ui-tick')
     return
@@ -2251,7 +2298,7 @@ function confirm(item: MenuItem | undefined): void {
     skipLevel()
     return
   }
-  const outcome = activate(screen, item.id)
+  const outcome = activate(screen, item.id, settingsFrom)
   if (outcome.controls) {
     controls.show()
     logHelp()
@@ -2501,6 +2548,7 @@ function rowUnderMouse(event: PointerEvent | MouseEvent): number {
 function selectRow(index: number): void {
   if (index === selected) return
   selected = index
+  rememberTileSelection()
   audio.play('ui-tick')
 }
 
@@ -3114,6 +3162,11 @@ interface EchoSkyRunTestApi {
   menuRows(): { screen: GameScreen; rows: readonly RowBox[] }
   /** The menu on screen: its rows, the selected index, and which tile rows are locked. Null while the level plays. */
   menu(): { screen: GameScreen; index: number; items: string[]; locked: boolean[] } | null
+  /**
+   * The settings the game has applied right now: the running sim's assists, the step pace and reduced
+   * motion. A setting changed on the settings screen is read back here from the level it is playing.
+   */
+  appliedSettings(): { speed: number; invincible: boolean; longEcho: boolean; recharge: boolean; reducedMotion: boolean }
   /** The still preview the tile view is showing: its focused level and whether a frame is cached. */
   preview(): { level: string | null; ready: boolean }
   /** Pip's box in the live preview, in view pixels, or null when no live run is drawn. */
@@ -3407,6 +3460,13 @@ const api: EchoSkyRunTestApi = {
       locked: items.map((item) => item.locked === true),
     }
   },
+  appliedSettings: () => ({
+    speed: Math.round(stepper.pace * 100),
+    invincible: sim.assists.invincible,
+    longEcho: sim.assists.longEcho,
+    recharge: sim.assists.recharge,
+    reducedMotion: settings.reducedMotion,
+  }),
   preview: () => renderer.previewInfo(),
   previewPipBox: () => renderer.previewPipBox(),
   scrollSigns: () => renderer.scrollSigns(),
@@ -3426,7 +3486,8 @@ const api: EchoSkyRunTestApi = {
     const rows = tileScreenRows()
     const viewport = tileViewportHeight(rows.length)
     const max = Math.max(0, rows.length * TILE_ROW_PITCH - viewport)
-    const selectedRow = rowOfIndex(rows, selected)
+    // The fixed SETTINGS row is no grid row: no tile row is selected while it has the focus.
+    const selectedRow = settingsRowSelected() ? -1 : rowOfIndex(rows, selected)
     return {
       offset: tileScroll,
       max,
@@ -3434,7 +3495,7 @@ const api: EchoSkyRunTestApi = {
       rows: rows.length,
       pitch: TILE_ROW_PITCH,
       selectedRow,
-      selectedVisible: tileRowInView(selectedRow, viewport, tileScroll),
+      selectedVisible: selectedRow >= 0 && tileRowInView(selectedRow, viewport, tileScroll),
     }
   },
   menuRows: () => renderer.menuRows,
@@ -3443,7 +3504,11 @@ const api: EchoSkyRunTestApi = {
     screen = name
     selected = 0
     tileScroll = 0
-    if (name === 'tiles') followTileSelection()
+    if (name === 'tiles') {
+      lastTileIndex = 0
+      tileReturnIndex = null
+      followTileSelection()
+    }
     seamHalted = false
     frozen = false
     renderAlpha = null
