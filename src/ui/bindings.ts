@@ -102,12 +102,19 @@ const KEY_NAMES = new Map<string, string>([
   ['Space', 'SPACE'],
   ['ShiftLeft', 'SHIFT'],
   ['ShiftRight', 'SHIFT'],
+  ['ControlLeft', 'CTRL'],
+  ['ControlRight', 'CTRL'],
+  ['AltLeft', 'ALT'],
+  ['AltRight', 'ALT'],
+  ['MetaLeft', 'CMD'],
+  ['MetaRight', 'CMD'],
+  ['ContextMenu', 'MENU'],
   ['ArrowLeft', '<'],
   ['ArrowRight', '>'],
   ['ArrowUp', 'UP'],
   ['ArrowDown', 'DOWN'],
   ['Escape', 'ESC'],
-  ['NumpadEnter', 'NUM ENTER'],
+  ['NumpadEnter', 'NUM ENT'],
 ])
 
 /** Real letters for key codes from the browser's keyboard layout (e.g. German KeyY -> Z), when known. */

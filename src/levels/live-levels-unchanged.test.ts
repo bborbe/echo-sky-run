@@ -99,6 +99,11 @@ function lookBottomMarginOf(looks: readonly CameraLook[] | undefined, playerX: n
   const fn = (cameraModule as unknown as { lookBottomMargin?: (l: readonly CameraLook[] | undefined, x: number, y: number) => number | undefined }).lookBottomMargin
   return fn === undefined ? undefined : fn(looks, playerX, playerY)
 }
+/** The look's hold-margin opt-in, read the same way (older branches do not have it). */
+function lookHoldMarginOf(looks: readonly CameraLook[] | undefined, playerX: number, playerY: number): boolean {
+  const fn = (cameraModule as unknown as { lookHoldMargin?: (l: readonly CameraLook[] | undefined, x: number, y: number) => boolean }).lookHoldMargin
+  return fn === undefined ? false : fn(looks, playerX, playerY)
+}
 /** Named spots a level's look is checked at, beyond the spread and event frames. */
 const NAMED_SAMPLES: Readonly<Record<string, readonly { name: string; when: (sim: SimState, meta: LevelDrawMeta) => boolean }[]>> = {
   '5-3': [
@@ -414,6 +419,7 @@ function drawState(
     keepTopDown: lookTopDown(meta.looks, sim.player.x, sim.player.y),
     keepTopInAir: lookInAir(meta.looks, sim.player.x, sim.player.y),
     keepRightMargin: lookKeep === undefined ? undefined : CAMERA_LOOK_MARGIN_X,
+    keepRightHold: lookKeep === undefined ? false : lookHoldMarginOf(meta.looks, sim.player.x, sim.player.y),
     keepBottomMargin: lookBottomMarginOf(meta.looks, sim.player.x, sim.player.y),
     cameraStop: sim.cameraStop,
     ...simMessages(sim),
@@ -495,6 +501,7 @@ class LevelDriver {
     const keepTopDown = lookTopDown(this.meta.looks, p.x, p.y)
     const keepTopInAir = lookInAir(this.meta.looks, p.x, p.y)
     const keepBottomMargin = lookBottomMarginOf(this.meta.looks, p.x, p.y)
+    const keepRightHold = keepRight !== undefined && lookHoldMarginOf(this.meta.looks, p.x, p.y)
     for (let i = 0; i < this.cameras.length; i++) {
       const cam = this.cameras[i]!
       if (sim.deaths > deathsBefore) cam.resetShift()
@@ -517,6 +524,7 @@ class LevelDriver {
         keepTopInAir,
         keepBottomMargin,
         sim.cameraStop,
+        keepRightHold,
       )
       this.viewText[i] += `${cam.x.toFixed(4)},${cam.y.toFixed(4)};`
     }

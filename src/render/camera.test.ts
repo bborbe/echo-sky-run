@@ -14,6 +14,7 @@ import {
   CAMERA_REST_LINE_Y,
   logicalViewWidth,
   lookBottomMargin,
+  lookHoldMargin,
   lookInAir,
   lookRight,
   lookTop,
@@ -337,6 +338,42 @@ describe('a level that looks further to the right', () => {
     expect(CAMERA_LOOK_MARGIN_X).toBeLessThan(CAMERA_KEEP_MARGIN_X)
     // The boss's keepRight, passed with no margin, holds the same 40 px as before.
     expect(x - settle().x).toBeCloseTo(CAMERA_KEEP_MARGIN_X, 6)
+  })
+
+  it('reads holdMargin only inside the look’s range', () => {
+    const hold = [{ fromCol: 20, showCol: 45, holdMargin: true }]
+    expect(lookHoldMargin(hold, 20 * TILE - 1)).toBe(false)
+    expect(lookHoldMargin(hold, 20 * TILE)).toBe(true)
+    expect(lookHoldMargin(hold, 45 * TILE)).toBe(false)
+    expect(lookHoldMargin(looks, 20 * TILE)).toBe(false)
+    expect(lookHoldMargin(undefined, 20 * TILE)).toBe(false)
+  })
+
+  it('holds the view at the look’s margin on a jump from a standstill only when the look asks for it (holdMargin)', () => {
+    // A jump from a standstill at 4:3 (299 px): the lead-ahead grows at ~4.8 px a frame while the shift
+    // can only give back 4, so without holdMargin the view runs off with Pip at the left edge; with it
+    // the view's left edge stays at the look's 16 px margin on every frame.
+    const viewW = 299
+    const far = 45 * TILE
+    const run = (holdMargin: boolean): number => {
+      const cam = new Camera()
+      cam.setViewWidth(viewW)
+      let x = 20 * TILE + 60
+      let vx = 0
+      let worst = Infinity
+      // Settle standing: the view is pinned to the look's margin.
+      for (let f = 0; f < 120; f++) cam.update(x, 100, 14, WORLD_W, WORLD_H, 0, true, 1, undefined, far, undefined, CAMERA_LOOK_MARGIN_X, false, false, undefined, false, holdMargin)
+      // Then jump from a standstill: the lead ramps up as the speed does.
+      for (let f = 0; f < 40; f++) {
+        vx = Math.min(SPRINT_MAX, vx + ACCEL)
+        x += vx
+        cam.update(x, 100 - f * 2, 14, WORLD_W, WORLD_H, vx, false, 1, undefined, far, undefined, CAMERA_LOOK_MARGIN_X, false, false, undefined, false, holdMargin)
+        worst = Math.min(worst, x - cam.x)
+      }
+      return worst
+    }
+    expect(run(false), 'without holdMargin the shift runs off with Pip').toBeLessThan(0)
+    expect(run(true), 'with holdMargin Pip stays at the look’s margin').toBeGreaterThanOrEqual(CAMERA_LOOK_MARGIN_X)
   })
 
   it('shows it to a standing Pip, and never sends the view back or jumps while he sprints through', () => {

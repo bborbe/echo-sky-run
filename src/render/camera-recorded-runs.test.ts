@@ -18,6 +18,7 @@ import {
   CAMERA_LOOK_MARGIN_X,
   logicalViewWidth,
   lookBottomMargin,
+  lookHoldMargin,
   lookInAir,
   lookRight,
   lookTop,
@@ -186,11 +187,16 @@ describe('the camera on the recorded live-level runs, 4:3', () => {
         if (sim.roomRestarts > restartsBefore) (cam as unknown as { resetLag?: () => void }).resetLag?.()
         if (sim.warpFired && !warpBefore && !sim.warpRefused) (cam as unknown as { resetLag?: () => void }).resetLag?.()
         const bottomMargin = lookBottomMargin(meta.looks, p.x, p.y)
-        cam.update(...args, bottomMargin, sim.cameraStop)
+        const holdMargin = keepRight !== undefined && lookHoldMargin(meta.looks, p.x, p.y)
+        cam.update(...args, bottomMargin, sim.cameraStop, holdMargin)
         master.update(...args, bottomMargin)
         if (sim.cameraStop) glideUntil = frame + GLIDE_FRAMES
         if (frame > glideUntil) {
-          if (Math.abs(cam.x - master.x) > 1e-9) {
+          // A look that asks for `holdMargin` keeps the view's left edge at its margin on Pip where master's
+          // shift ran off with him (a jump from a standstill: the lead-ahead grows faster than the shift
+          // gives back); every other frame equals master's.
+          const heldAtMargin = holdMargin && p.x - master.x < CAMERA_LOOK_MARGIN_X
+          if (!heldAtMargin && Math.abs(cam.x - master.x) > 1e-9) {
             failures.push(`${id} frame ${frame}: x ${cam.x} vs master ${master.x} with no glide`)
           }
           if (Math.abs(cam.y - master.y) > 1e-9) {

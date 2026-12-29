@@ -22,8 +22,10 @@ import { TILE } from '../physics/constants.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { DEPART_BAND_H, DEPART_F, DEPART_H, DEPART_W } from './art/departure.ts'
 import { textWidth } from './art/font.ts'
-import { INK } from './art/palette.ts'
+import { CROWN_INK, INK } from './art/palette.ts'
 import { chaserFlashAt, CHASER_EYES_FLASH_F, stepChaserFlash, type ChaserFlashMap } from './chaser-flash.ts'
+import { logicalViewWidth } from './camera.ts'
+import { STOMP_PANEL_H, STOMP_PANEL_W, STOMP_SIGN_H, STOMP_SIGN_LIFT, STOMP_SIGN_W, stompSignBox } from './stomp-sign.ts'
 import { NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './cue-facts.ts'
 import { ECHO_REFUSED_F, Juice, NO_ROOM_TEXT, NO_WARP_TEXT, OUT_OF_ECHOES_TEXT, type StepFacts } from './juice.ts'
 import { worldStateOf } from './preview.ts'
@@ -400,6 +402,242 @@ describe('the Echo sign of 5-2: the keycap says which key, the picture says what
     expect(C52.sign4b.col).toBe(C52.lamp4b.col - 3)
     expect(board.x + board.w).toBeLessThan(C52.lamp4b.col * TILE - 4)
     expect(board.x + board.w).toBeLessThan(C52.checkpoint4.col * TILE)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 5-4 step 1's wide sign: two pictures at the boards' size, the bound keys on the keycaps
+// ---------------------------------------------------------------------------------------------------
+
+describe('5-4 step 1’s wide sign: the stomp with Run and Jump held, Pip on the Echo cast high above the ledge with the Echo key, the arrow to the bank', () => {
+  const ROOM = META_5_4.echoRooms[0]!
+  const BOX = stompSignBox(ROOM.sign.col, ROOM.sign.row)
+  // One painter for the draws: a fresh WorldPainter bakes every sprite, which is the slow part.
+  // Made on first use: the canvas shim is installed in `beforeAll`.
+  let sharedPainter: WorldPainter | null = null
+  const shared = (): WorldPainter => (sharedPainter ??= new WorldPainter(INK))
+  /** A glyph's canvas is 5 x 7: the draws that are keycap letters. */
+  const glyphDraws = (p: Painted): { x: number; y: number }[] =>
+    p.draws
+      .filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 5 && (d.img as { height?: number })?.height === 7)
+      .map((d) => ({ x: d.args[0]!, y: d.args[1]! }))
+
+  it('is the room’s picture, and its box stands between the wall and the wheel, clear of the ghost display, the lamp and Pip at the spawn', () => {
+    expect(ROOM.picture).toBe('stompStep')
+    expect(ROOM.sign).toEqual({ col: 2, row: 37 })
+    expect([STOMP_SIGN_W, STOMP_SIGN_H, STOMP_PANEL_W, STOMP_PANEL_H]).toEqual([150, 78, 71, 72])
+    expect(BOX).toEqual({ x: 16, y: 490, w: 150, h: 78 })
+    // Between the wall (col 0: x 0..16) and the wheel (its leftmost tread at x 168).
+    expect(BOX.x).toBe(TILE)
+    expect(BOX.x + BOX.w).toBeLessThanOrEqual(168)
+    // Clear of the lamp at col 5 (x 80..96, glass from y 576) and of Pip at the spawn (x 48..60, y 594..608).
+    expect(overlaps(BOX, { x: 5 * TILE, y: 36 * TILE, w: TILE, h: 2 * TILE }), 'the lamp').toBe(false)
+    expect(overlaps(BOX, { x: 3 * TILE, y: 37 * TILE, w: 12, h: 14 }), 'Pip at the spawn').toBe(false)
+    // Clear of the ghost display at the screen's top left: the plate at logical (5..24, 5..24), which at the
+    // spawn (camera top = 608 - 144 = 464) lies at world y 469..488; the board's top (490) is below it.
+    expect(overlaps(BOX, { x: 5, y: 464 + 5, w: 19, h: 18 }), 'the ghost display').toBe(false)
+    expect(BOX.y).toBeGreaterThanOrEqual(464 + 24)
+    // Inside the view at the spawn (its top is y 464 at the rest line), at 960x540 and 640x480.
+    expect(BOX.x + BOX.w).toBeLessThanOrEqual(logicalViewWidth(640, 480))
+    // The board's foot is STOMP_SIGN_LIFT px above the ground row 38, on the sign's own post.
+    expect(BOX.y + BOX.h).toBe(38 * TILE - STOMP_SIGN_LIFT)
+  })
+
+  it('draws both panels on the dark board with the real sprites: Pip bouncing off the beetle, Pip on the Echo he cast high above the ledge, the arrow to the bank', () => {
+    const p = signPainted({ ...ROOM }, {}, { painter: shared(), sign: ROOM.sign, camX: 0, camY: 464 })
+    // The board's frame at its box, and its dark face: no light plate, the same dark ground as the other signs.
+    expect(has(p, { x: BOX.x, y: BOX.y, w: 150, h: 78, style: INK.outline })).toBe(true)
+    expect(has(p, { x: BOX.x + 2, y: BOX.y + 2, w: 146, h: 74, style: INK.panel })).toBe(true)
+    const left = BOX.x + 3
+    const top = BOX.y + 3
+    const x2 = left + STOMP_PANEL_W + 2
+    expect(p.rects.some((q) => q.style === INK.steelPale), 'no light plate on the dark board').toBe(false)
+    // The divider between the two panels.
+    expect(has(p, { x: left + STOMP_PANEL_W, y: top, w: 2, h: STOMP_PANEL_H, style: INK.brass }), 'the divider').toBe(true)
+    // The sprites: Pip's jump frame on the plain beetle (panel 1, no Crown guards in the plain painter); the
+    // platform high above the ledge with Pip standing on it (panel 2).
+    const draws = (w: number, h: number): { x: number; y: number }[] =>
+      p.draws
+        .filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === w && (d.img as { height?: number })?.height === h)
+        .map((d) => ({ x: d.args[0]!, y: d.args[1]! }))
+    expect(draws(18, 18), 'the plain Royal Beetle').toContainEqual({ x: left + 12, y: top + 48 })
+    expect(draws(32, 4), 'the Echo platform').toContainEqual({ x: x2 + 2, y: top + 32 })
+    expect(draws(16, 16), 'Pip bouncing on the beetle').toContainEqual({ x: left + 6, y: top + 16 })
+    expect(draws(16, 16), 'Pip standing on the Echo').toContainEqual({ x: x2 + 4, y: top + 16 })
+    // Pip's feet (top + 32) stand on the Echo, clearly above the bank's top (top + 46).
+    expect(top + 16 + 16).toBe(top + 32)
+    expect(top + 32).toBeLessThan(top + 46)
+    // The far bank in panel 2: solid, its bright grass lip over earth, right of the Echo and lower than Pip.
+    expect(has(p, { x: x2 + 54, y: top + 46, w: 16, h: 1, style: INK.grassLip }), 'the bank’s grass lip').toBe(true)
+    expect(has(p, { x: x2 + 54, y: top + 47, w: 16, h: 1, style: INK.grassLit }), 'the bank’s lit grass').toBe(true)
+    expect(has(p, { x: x2 + 54, y: top + 48, w: 16, h: 24, style: INK.earthLight }), 'the bank’s earth').toBe(true)
+    // The arrow from Pip on the Echo to the bank, in the Echo's bright rim: it starts beside Pip, rises
+    // first (the jump off the ghost), and ends at the bank.
+    const arrow = p.rects.filter((q) => q.style === INK.echoRim && q.w === 2 && q.h === 2 && q.x >= x2 && q.x < x2 + STOMP_PANEL_W && q.y >= top && q.y < top + STOMP_PANEL_H)
+    expect(arrow.length, 'the arrow’s pixels').toBeGreaterThan(15)
+    expect(Math.min(...arrow.map((q) => q.x)), 'the arrow starts beside Pip on the Echo').toBeGreaterThanOrEqual(x2 + 21)
+    expect(Math.min(...arrow.map((q) => q.x))).toBeLessThanOrEqual(x2 + 26)
+    expect(Math.max(...arrow.map((q) => q.x)), 'the arrow ends at the bank').toBeGreaterThanOrEqual(x2 + 48)
+    expect(Math.max(...arrow.map((q) => q.y)), 'the arrow ends at the bank’s top').toBeGreaterThanOrEqual(top + 44)
+    const startY = Math.min(...arrow.filter((q) => q.x <= x2 + 22).map((q) => q.y))
+    expect(Math.min(...arrow.map((q) => q.y)), 'the arrow starts with a small rise (the jump)').toBeLessThan(startY)
+  })
+
+  it('shows Run and Jump held (sunk, hold bars full) in both pictures, and the Echo key tapped (sunk, no bar) directly under the ghost in picture 2, in the player’s own bound keys', () => {
+    const p = signPainted({ ...ROOM }, { runKey: 'SHIFT', jumpKey: 'SPACE', echoKey: 'C' }, { painter: shared(), sign: ROOM.sign, camX: 0, camY: 464 })
+    const left = BOX.x + 3
+    const top = BOX.y + 3
+    const x2 = left + STOMP_PANEL_W + 2
+    // Run and Jump side by side: 'SHIFT' 33 + 2 + 'SPACE' 33 = 68, centred in the 71 px panel (x0 = 1).
+    const runW = Math.max(15, textWidth('SHIFT') + 4)
+    const jumpW = Math.max(15, textWidth('SPACE') + 4)
+    expect([runW, jumpW]).toEqual([33, 33])
+    for (const panelLeft of [left, x2]) {
+      const x0 = panelLeft + Math.floor((STOMP_PANEL_W - (runW + 2 + jumpW)) / 2)
+      for (const [x, w, name] of [[x0, runW, 'Run'], [x0 + runW + 2, jumpW, 'Jump']] as const) {
+        const where = panelLeft === left ? 'picture 1' : 'picture 2'
+        expect(has(p, { x, y: top + 3, w, h: 12, style: '#4A5878' }), `the ${name} keycap rim in ${where}, sunk 2 px`).toBe(true)
+        expect(has(p, { x: x + 1, y: top + 4, w: w - 2, h: 9, style: '#FFFFFF' }), `the ${name} keycap face in ${where}`).toBe(true)
+        expect(has(p, { x: x + 1, y: top + 4, w: w - 2, h: 9, style: INK.echo }), `the ${name} hold bar in ${where}, full`).toBe(true)
+      }
+    }
+    // Echo, tapped: 'C' → 15 wide, directly under the ghost (centred under the 32 px platform at x 2..34:
+    // x 10..25 of the panel), sunk 2 px, no hold bar.
+    const echoW = Math.max(15, textWidth('C') + 4)
+    const ex = x2 + 2 + Math.floor((32 - echoW) / 2)
+    expect(ex).toBe(x2 + 10)
+    expect(has(p, { x: ex, y: top + 40, w: echoW, h: 12, style: '#4A5878' }), 'the Echo keycap rim, sunk 2 px').toBe(true)
+    expect(has(p, { x: ex + 1, y: top + 41, w: echoW - 2, h: 9, style: '#FFFFFF' }), 'the Echo keycap face').toBe(true)
+    expect(has(p, { x: ex + 1, y: top + 41, w: echoW - 2, h: 9, style: INK.echo }), 'no hold bar on the Echo key').toBe(false)
+    // The Echo keycap lies under the platform's span and below its bottom edge (top + 36).
+    expect(ex).toBeGreaterThanOrEqual(x2 + 2)
+    expect(ex + echoW).toBeLessThanOrEqual(x2 + 34)
+    expect(top + 40).toBeGreaterThan(top + 36)
+    // The glyphs: SHIFT and SPACE on the top row of both pictures; C under the ghost.
+    const onLine = (y: number): number => glyphDraws(p).filter((g) => g.y === y).length
+    expect(onLine(top + 5), 'SHIFT + SPACE on the top row of both pictures').toBe(5 + 5 + 5 + 5)
+    expect(onLine(top + 42), 'C under the ghost').toBe(1)
+    // The arrow is never under a keycap: none of its pixels overlaps the Run, Jump or Echo keycap.
+    const arrow = p.rects.filter((q) => q.style === INK.echoRim && q.w === 2 && q.h === 2 && q.x >= x2 && q.x < x2 + STOMP_PANEL_W)
+    for (const q of arrow) {
+      expect(overlaps(q, { x: ex, y: top + 40, w: echoW, h: 12 }), 'an arrow pixel under the Echo keycap').toBe(false)
+      expect(overlaps(q, { x: x2 + 1, y: top + 3, w: runW, h: 12 }), 'an arrow pixel under the Run keycap').toBe(false)
+      expect(overlaps(q, { x: x2 + 36, y: top + 3, w: jumpW, h: 12 }), 'an arrow pixel under the Jump keycap').toBe(false)
+    }
+  })
+
+  it('draws the Crown’s own Royal Beetle in its real colours when the painter has the Crown guards', () => {
+    const crown = new WorldPainter(CROWN_INK, LIVE_5_4.artKit as ArtKit)
+    const p = signPainted({ ...ROOM }, {}, { painter: crown, sign: ROOM.sign, camX: 0, camY: 464 })
+    const left = BOX.x + 3
+    const top = BOX.y + 3
+    const draws = (w: number, h: number): { x: number; y: number }[] =>
+      p.draws
+        .filter((d) => d.args.length === 2 && (d.img as { width?: number })?.width === w && (d.img as { height?: number })?.height === h)
+        .map((d) => ({ x: d.args[0]!, y: d.args[1]! }))
+    // The Crown's beetle is 22 x 38, its box's middle at cx = 21 and its feet on the pillar top at 66.
+    expect(draws(22, 38), 'the Crown’s Royal Beetle').toContainEqual({ x: left + 10, y: top + 28 })
+    expect(draws(18, 18), 'no plain walk sprite beside it').toEqual([])
+  })
+
+  it('reads a rebind on the same painter, and wraps long key names inside their panel, no cap over the arrow or the ghost', () => {
+    const painter = shared()
+    const a = signPainted({ ...ROOM }, { runKey: 'SHIFT', jumpKey: 'SPACE', echoKey: 'C' }, { painter, sign: ROOM.sign, camX: 0, camY: 464 })
+    const b = signPainted({ ...ROOM }, { runKey: 'SHIFT', jumpKey: 'W', echoKey: 'E' }, { painter, sign: ROOM.sign, camX: 0, camY: 464 })
+    const left = BOX.x + 3
+    const top = BOX.y + 3
+    const x2 = left + STOMP_PANEL_W + 2
+    // SHIFT + SPACE + SHIFT + SPACE + C's 21 glyphs become SHIFT + W + SHIFT + W + E's 13.
+    expect(glyphDraws(a)).toHaveLength(21)
+    expect(glyphDraws(b)).toHaveLength(13)
+    // A long Jump key: BRACKETRIGHT (12) wraps to three lines at the narrower widths, so picture 2 draws
+    // both held caps there without letters (picture 1 names them) and nothing reaches down over Pip.
+    const long = signPainted({ ...ROOM }, { runKey: 'SHIFT', jumpKey: 'BRACKETRIGHT', echoKey: 'PRINTSCREEN' }, { painter, sign: ROOM.sign, camX: 0, camY: 464 })
+    const glyphs = glyphDraws(long)
+    // Every keycap glyph lies inside one of the two panels, above and below too.
+    expect(glyphs.length).toBe(5 + 12 + 11) // picture 1: SHIFT + BRACKETRIGHT; picture 2: PRINTSCREEN (the held caps have no letters)
+    for (const g of glyphs) {
+      const inFirst = g.x >= left + 1 && g.x + 5 <= left + STOMP_PANEL_W - 1 && g.y >= top + 1 && g.y + 7 <= top + STOMP_PANEL_H - 1
+      const inSecond = g.x >= x2 + 1 && g.x + 5 <= x2 + STOMP_PANEL_W - 1 && g.y >= top + 1 && g.y + 7 <= top + STOMP_PANEL_H - 1
+      expect(inFirst || inSecond, `glyph at ${g.x},${g.y} inside a panel`).toBe(true)
+    }
+    // Picture 2: the three-line Jump key is drawn as a blank held cap, one line tall, beside the blank
+    // Run cap (the ghost sits at top + 16); the long Echo key sits directly under the ghost, from the
+    // panel's left edge.
+    const caps = long.rects.filter((q) => q.style === '#4A5878' && q.x >= x2 && q.x < x2 + STOMP_PANEL_W)
+    expect(caps.length, 'the Run, Jump and Echo keycaps in picture 2').toBe(3)
+    const runCap = caps.find((q) => q.x === x2 + 1 && q.y === top + 3)!
+    const jumpCap = caps.find((q) => q.x === x2 + 36 && q.y === top + 3)!
+    const echoCap = caps.find((q) => q.y > top + 30)!
+    expect(runCap, 'the blank Run cap at the top left').toMatchObject({ x: x2 + 1, y: top + 3, w: 33, h: 12 })
+    expect(jumpCap, 'the blank Jump cap beside it, one line tall').toMatchObject({ x: x2 + 36, y: top + 3, w: 33, h: 12 })
+    expect(echoCap, 'the long Echo key directly under the ghost').toMatchObject({ x: x2 + 1, y: top + 40, w: 45, h: 20 })
+    // No cap covers the ghost: Pip (top + 16, x 4..20) on the platform (top + 32, x 2..34).
+    const pip = { x: x2 + 4, y: top + 16, w: 16, h: 16 }
+    const platform = { x: x2 + 2, y: top + 32, w: 32, h: 4 }
+    for (const cap of caps) {
+      expect(overlaps(cap, pip), `a cap over Pip: ${JSON.stringify(cap)}`).toBe(false)
+      expect(overlaps(cap, platform), `a cap over the Echo: ${JSON.stringify(cap)}`).toBe(false)
+    }
+    // The arrow is clear of every cap and stays inside the panel.
+    const arrow = long.rects.filter((q) => q.style === INK.echoRim && q.w === 2 && q.h === 2 && q.x >= x2 && q.x < x2 + STOMP_PANEL_W)
+    expect(arrow.length).toBeGreaterThan(15)
+    for (const q of arrow) {
+      for (const cap of caps) expect(overlaps(q, cap), `an arrow pixel under a cap: ${JSON.stringify(cap)}`).toBe(false)
+      expect(q.y + 2, 'the arrow stays inside the panel').toBeLessThanOrEqual(top + STOMP_PANEL_H - 1)
+    }
+  })
+
+  it('holds the longest key names left in the table on Run, Jump and Echo — each alone and all together — with no cap over Pip, the ghost, the arrow or outside its panel', () => {
+    // After the short names (CTRL, ALT, CMD, MENU, NUM ENT) the longest names a player can bind are these.
+    const LONGEST = ['INTLBACKSLASH', 'BRACKETRIGHT', 'BRACKETLEFT', 'PRINTSCREEN', 'SCROLLLOCK', 'BACKSPACE', 'SEMICOLON']
+    const painter = shared()
+    const cases: { readonly name: string; readonly runKey: string; readonly jumpKey: string; readonly echoKey: string }[] = []
+    for (const name of LONGEST) {
+      cases.push({ name: `Run ${name}`, runKey: name, jumpKey: 'SPACE', echoKey: 'C' })
+      cases.push({ name: `Jump ${name}`, runKey: 'SHIFT', jumpKey: name, echoKey: 'C' })
+      cases.push({ name: `Echo ${name}`, runKey: 'SHIFT', jumpKey: 'SPACE', echoKey: name })
+    }
+    cases.push({ name: 'all together', runKey: 'INTLBACKSLASH', jumpKey: 'BRACKETRIGHT', echoKey: 'PRINTSCREEN' })
+    cases.push({ name: 'all together, swapped', runKey: 'BRACKETRIGHT', jumpKey: 'INTLBACKSLASH', echoKey: 'INTLBACKSLASH' })
+    const left = BOX.x + 3
+    const top = BOX.y + 3
+    const x2 = left + STOMP_PANEL_W + 2
+    for (const c of cases) {
+      const p = signPainted({ ...ROOM }, { runKey: c.runKey, jumpKey: c.jumpKey, echoKey: c.echoKey }, { painter, sign: ROOM.sign, camX: 0, camY: 464 })
+      // Picture 2's ghost and arrow, from the real sprites.
+      const pipDraw = p.draws.find((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 16 && (d.img as { height?: number })?.height === 16 && d.args[0]! >= x2)
+      const platDraw = p.draws.find((d) => d.args.length === 2 && (d.img as { width?: number })?.width === 32 && (d.img as { height?: number })?.height === 4)
+      expect(pipDraw, `${c.name}: Pip drawn`).toBeDefined()
+      expect(platDraw, `${c.name}: the Echo drawn`).toBeDefined()
+      const pip = { x: pipDraw!.args[0]!, y: pipDraw!.args[1]!, w: 16, h: 16 }
+      const platform = { x: platDraw!.args[0]!, y: platDraw!.args[1]!, w: 32, h: 4 }
+      const caps = p.rects.filter((q) => q.style === '#4A5878' && q.x >= x2 && q.x < x2 + STOMP_PANEL_W)
+      expect(caps.length, `${c.name}: the Run, Jump and Echo caps in picture 2`).toBe(3)
+      const arrow = p.rects.filter((q) => q.style === INK.echoRim && q.w === 2 && q.h === 2 && q.x >= x2 && q.x < x2 + STOMP_PANEL_W)
+      expect(arrow.length, `${c.name}: the arrow`).toBeGreaterThan(15)
+      for (const cap of caps) {
+        expect(cap.x, `${c.name}: a cap inside the panel`).toBeGreaterThanOrEqual(x2)
+        expect(cap.x + cap.w, `${c.name}: a cap inside the panel`).toBeLessThanOrEqual(x2 + STOMP_PANEL_W)
+        expect(cap.y, `${c.name}: a cap inside the panel`).toBeGreaterThanOrEqual(top)
+        expect(cap.y + cap.h, `${c.name}: a cap inside the panel`).toBeLessThanOrEqual(top + STOMP_PANEL_H)
+        expect(overlaps(cap, pip), `${c.name}: a cap over Pip ${JSON.stringify(cap)}`).toBe(false)
+        expect(overlaps(cap, platform), `${c.name}: a cap over the Echo ${JSON.stringify(cap)}`).toBe(false)
+        for (const q of arrow) expect(overlaps(cap, q), `${c.name}: a cap over the arrow ${JSON.stringify(cap)}`).toBe(false)
+      }
+      for (const q of arrow) {
+        expect(q.x, `${c.name}: the arrow inside the panel`).toBeGreaterThanOrEqual(x2)
+        expect(q.x + 2, `${c.name}: the arrow inside the panel`).toBeLessThanOrEqual(x2 + STOMP_PANEL_W)
+        expect(q.y, `${c.name}: the arrow inside the panel`).toBeGreaterThanOrEqual(top)
+        expect(q.y + 2, `${c.name}: the arrow inside the panel`).toBeLessThanOrEqual(top + STOMP_PANEL_H)
+      }
+      // Every glyph stays inside its panel too (picture 1 stacks long caps at the right).
+      for (const g of glyphDraws(p)) {
+        const inFirst = g.x >= left + 1 && g.x + 5 <= left + STOMP_PANEL_W - 1 && g.y >= top + 1 && g.y + 7 <= top + STOMP_PANEL_H - 1
+        const inSecond = g.x >= x2 + 1 && g.x + 5 <= x2 + STOMP_PANEL_W - 1 && g.y >= top + 1 && g.y + 7 <= top + STOMP_PANEL_H - 1
+        expect(inFirst || inSecond, `${c.name}: glyph at ${g.x},${g.y} inside a panel`).toBe(true)
+      }
+    }
   })
 })
 

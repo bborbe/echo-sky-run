@@ -235,4 +235,29 @@ describe('sanitizing stored bindings', () => {
     expect(keyName('Space')).toBe('SPACE')
     for (const codes of Object.values(DEFAULT_BINDINGS)) for (const code of codes) expect(missingGlyphs(keyName(code))).toEqual([])
   })
+
+  it('names the usual long keys short, and still refuses a key by its code, not by its name', () => {
+    for (const [code, name] of [
+      ['ControlLeft', 'CTRL'],
+      ['ControlRight', 'CTRL'],
+      ['AltLeft', 'ALT'],
+      ['AltRight', 'ALT'],
+      ['MetaLeft', 'CMD'],
+      ['MetaRight', 'CMD'],
+      ['ContextMenu', 'MENU'],
+      ['NumpadEnter', 'NUM ENT'],
+    ] as const) {
+      expect(keyName(code), code).toBe(name)
+      expect(missingGlyphs(name), `${code} draws`).toEqual([])
+    }
+    // Two different keys that share a short name (ControlLeft and ControlRight are both CTRL) are still two
+    // keys: the settings refuse a key another action owns by its code, so the other side of the pair stays
+    // free beside it — the refusal never treats two keys as one because they read alike.
+    const onRun = rebind(DEFAULT_BINDINGS, 'run', ['ControlLeft'])
+    expect(bindRefusal(onRun, 'jump', 'ControlLeft'), 'the same key is taken').toBe('taken')
+    expect(bindRefusal(onRun, 'jump', 'ControlRight'), 'the other CTRL key is free').toBeNull()
+    const onJump = rebind(DEFAULT_BINDINGS, 'jump', ['AltRight'])
+    expect(bindRefusal(onJump, 'echo', 'AltLeft'), 'the other ALT key is free').toBeNull()
+    expect(bindRefusal(onJump, 'echo', 'AltRight'), 'the same key is taken').toBe('taken')
+  })
 })
