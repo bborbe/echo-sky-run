@@ -11,6 +11,7 @@ import { paletteFor, PRISM_PAINT } from '../../render/art/palette.ts'
 import { drawPlates } from '../../render/plate-draw.ts'
 import { LEVEL_META, LEVEL_ROWS, SIGNS } from './test-b-3.level.ts'
 import { LEVEL_CATALOGUE } from '../catalogue.ts'
+import { levelDrawMeta } from '../../render/draw-meta.ts'
 import { TEST_ROOMS } from '../test-rooms.ts'
 import { stepSim } from '../../game/sim.ts'
 import { NO_INPUT } from '../../physics/player.ts'
@@ -85,6 +86,40 @@ describe('B-3 step 1: a ghost placed with less than 1 px/f of own speed stands s
     stepSim(s, { ...IDLE, jump: true, echoPressed: true })
     expect(s.field.echoes.at(-1).vx, 'C after the sprint: the ghost stands still').toBeUndefined()
     process.stdout.write(`B-3 step 1: ${frames} frames from letting go of the sprint until a still ghost is placed\n`)
+  })
+})
+
+describe('B-3 gate cables flash in the frame the gear is pressed and the gate opens (gateFlashOnPress, this level only)', () => {
+  it('only test-b-3 switches it on; B-1 and B-2 keep the shut flash', () => {
+    expect(levelDrawMeta('test-b-3').gateFlashOnPress).toBe(true)
+    expect(levelDrawMeta('test-b-1').gateFlashOnPress).toBeUndefined()
+    expect(levelDrawMeta('test-b-2').gateFlashOnPress).toBeUndefined()
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => (it as { gateFlashOnPress?: boolean }).gateFlashOnPress === true)
+    expect(asking.map((it) => it.id)).toEqual(['test-b-3'])
+  })
+
+  it('only test-b-3 draws speed lines behind a ghost with own speed (echoSpeedLines)', () => {
+    expect(levelDrawMeta('test-b-3').echoSpeedLines).toBe(true)
+    expect(levelDrawMeta('test-b-1').echoSpeedLines).toBeUndefined()
+    expect(levelDrawMeta('test-b-2').echoSpeedLines).toBeUndefined()
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => (it as { echoSpeedLines?: boolean }).echoSpeedLines === true)
+    expect(asking.map((it) => it.id)).toEqual(['test-b-3'])
+  })
+
+  it('the door records the frame it opens, and the cable flash follows the open frame in B-3', () => {
+    const s = mk(1, false) as any
+    const door = s.switches.doors.find((d: any) => Math.round(d.x / T) === 24)
+    expect(door.openF, 'no open frame before the press').toBeUndefined()
+    // Stand on the gear at 23: the body presses it and the gate 24 opens.
+    s.player.x = 23 * T + 2
+    s.player.y = 12 * T - s.player.h
+    s.player.vx = 0
+    s.player.grounded = true
+    for (let i = 0; i < 20 && !door.open; i++) stepSim(s, { ...IDLE })
+    expect(door.open, 'the gate opens on the gear').toBe(true)
+    expect(typeof door.openF, 'the open frame is recorded').toBe('number')
+    expect(door.openF, 'the open frame is at most the current frame').toBeLessThanOrEqual(s.frames)
+    expect(door.shutF, 'no shut frame yet').toBeUndefined()
   })
 })
 

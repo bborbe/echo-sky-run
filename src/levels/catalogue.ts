@@ -201,6 +201,10 @@ export interface LevelMeta {
   readonly gazeDeckOnly?: boolean
   /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
+  /** The cable flashes in the frame the gear is pressed and the gate opens (B-3), not when the gate shuts. Drawing only. */
+  readonly gateFlashOnPress?: boolean
+  /** A ghost with own speed leaves two or three speed lines behind it (B-3). Drawing only. */
+  readonly echoSpeedLines?: boolean
   /**
    * The lamp hint (5-4): after a wasted ghost, the room's lamp holds its ghost again and Pip makes no
    * progress for `LAMP_HINT_F` frames: the lamp is ringed and the shell shows the hint line. Opt-in, so

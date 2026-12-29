@@ -84,6 +84,10 @@ export const LEVEL_META = {
   wholeGhostPresses: true,
   // A refused cast on the ground beside a full wall is the wall's doing.
   wallSignOnGround: true,
+  // The cable flashes in the frame the gear is pressed and the gate opens (list-after-player point 6), not when the gate shuts.
+  gateFlashOnPress: true,
+  // A ghost with own speed leaves two or three speed lines behind it (list-after-player point 3).
+  echoSpeedLines: true,
   // Each gear and the gate it opens get the cable, one white flash and the gate-shut sound, as B-1's
   // pair and B-2's pairs do: 24<-23, 79<-78, 104<-103, 125<-120. Every gear row misses its gate (the
   // cable at the gear's row would end against the wall above or below it), so all four declare `bend`:

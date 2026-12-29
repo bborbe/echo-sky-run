@@ -296,6 +296,10 @@ export interface WorldState {
   readonly signs?: readonly LevelSign[]
   /** A bumped switch's shut gate rattles in place (a 1 px shake and a brass bolt) instead of lifting (B-1). Drawing only. */
   readonly doorRattle?: boolean
+  /** The cable flashes in the frame the gear is pressed and the gate opens (B-3), not when the gate shuts. Drawing only. */
+  readonly gateFlashOnPress?: boolean
+  /** A ghost with own speed leaves two or three speed lines behind it (B-3). Drawing only. */
+  readonly echoSpeedLines?: boolean
   /** Frames left on the just-spent lamp's flash, and frames since a room restart's relight began (-1 = none). */
   readonly echoFlashF?: number
   readonly echoRelightF?: number
@@ -3511,8 +3515,11 @@ export class WorldPainter {
 
   /** The frame a cued gate shut, while its cable's one flash lasts; null otherwise. The state is the run's (`door.shutF`). */
   private static cableFlashF(door: Door, state: WorldState): number | null {
-    if (door.shutF === undefined) return null
-    const f = state.frames - door.shutF
+    // A level that declares `gateFlashOnPress` (B-3) flashes in the frame its gear is pressed and the
+    // gate opens; every other level flashes when the gate shuts, as before.
+    const since = state.gateFlashOnPress === true ? door.openF : door.shutF
+    if (since === undefined) return null
+    const f = state.frames - since
     return f >= 0 && f <= PLATE_CABLE_FLASH_F ? f : null
   }
 
@@ -6961,6 +6968,15 @@ export class WorldPainter {
     const ghost = this.ghost(g.pose, g.frame, g.facing, g.superForm, flash)
     const gx = x + Math.round((echo.w - ghost.width) / 2)
     const gy = y - ghost.height + 1
+    // B-3 (echoSpeedLines): a ghost placed with its own speed leaves two or three speed lines behind it.
+    if (state.echoSpeedLines === true && echo.vx !== undefined && Math.abs(echo.vx) > 0.2) {
+      const dir = echo.vx > 0 ? -1 : 1
+      const bx = dir < 0 ? gx - 1 : gx + ghost.width
+      ctx.fillStyle = this.palette.echoRim
+      for (const [dy, len] of [[2, 5], [6, 7], [10, 4]] as const) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+      ctx.fillStyle = this.palette.cream
+      for (const [dy, len] of [[2, 3], [6, 4], [10, 2]] as const) ctx.fillRect(dir < 0 ? bx - len : bx, gy + dy, len, 1)
+    }
 
     this.tempest?.drawHalo(ctx, x + echo.w / 2, y - 8)
     if (this.crown !== null) {
