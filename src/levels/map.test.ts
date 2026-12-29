@@ -1094,35 +1094,38 @@ describe('the bonus world map area', () => {
     }
   })
 
-  it('draws B-1, B-2 and B-4 open, and B-3 as not built yet and not startable', () => {
+  it('draws B-1 to B-4 open and startable', () => {
     const nodes = mapNodes(() => true, undefined, BONUS_AREA)
     expect(nodes.map((n) => [n.id, n.state])).toEqual([
       ['B-1', 'open'],
       ['B-2', 'open'],
-      ['B-3', 'unbuilt'],
+      ['B-3', 'open'],
       ['B-4', 'open'],
     ])
     const items = mapItems(nodes)
     expect(canActivate(items.find((item) => item.level === 'B-1'))).toBe(true)
     expect(canActivate(items.find((item) => item.level === 'B-2'))).toBe(true)
-    expect(canActivate(items.find((item) => item.level === 'B-3'))).toBe(false)
+    expect(canActivate(items.find((item) => item.level === 'B-3'))).toBe(true)
     expect(canActivate(items.find((item) => item.level === 'B-4'))).toBe(true)
-    expect(mapNodeMeta(nodes[2], 0, null)).toBe('NOT BUILT YET')
+    // The bonus levels place no coins: with no relic slots the node reads its time alone.
+    expect(mapNodeMeta(nodes[2], 0, null, false, null, 0)).toBe('--')
   })
 
-  it('chains B-1 into B-2, and B-2 offers nothing while B-3 is not built yet', () => {
+  it('chains B-1 into B-2 into B-3 into B-4, and B-4 offers nothing', () => {
     const save = saveWith(['B-1', 'B-2'])
     expect(nextLevelId('B-1')).toBe('B-2')
     expect(nextLevelId('B-2')).toBe('B-3')
     expect(nextLevel('B-1')).toBe('B-2')
-    // B-3 has no level module yet, so CONTINUE offers nothing — it does not skip on to the built B-4;
-    // the moment B-3's module lands, B-2 leads to it.
-    expect(nextLevel('B-2')).toBeUndefined()
+    expect(nextLevel('B-2')).toBe('B-3')
+    // B-3 is built; CONTINUE offers it only once the save holds its unlock.
     expect(continueLevel('B-2', (id) => isUnlocked(save, id))).toBeUndefined()
+    expect(nextLevel('B-3')).toBe('B-4')
     expect(nextLevel('B-4')).toBeUndefined()
     expect(continueLevel('B-4', (id) => isUnlocked(save, id))).toBeUndefined()
     const after = completeLevel(save, 'B-1', 60)
     expect(isUnlocked(after, 'B-2')).toBe(true)
     expect(continueLevel('B-1', (id) => isUnlocked(after, id))).toBe('B-2')
+    const after2 = completeLevel(after, 'B-2', 60)
+    expect(continueLevel('B-2', (id) => isUnlocked(after2, id))).toBe('B-3')
   })
 })

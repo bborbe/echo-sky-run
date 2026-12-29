@@ -1,13 +1,13 @@
 // SC1: the four bonus levels exist, each on a new Echo combination. The bonus set's four level
-// modules — B-1, B-2 and B-4 as real levels in the set BONUS WORLD, B-3 still its room
-// (test-b-3) — each declare their Echo properties in `LEVEL_META` (`echoes: readonly
+// modules — B-1 to B-4 as real levels in the set BONUS WORLD, their rooms (test-b-1 to test-b-4)
+// beside them — each declare their Echo properties in `LEVEL_META` (`echoes: readonly
 // string[]`, named as the bonus plan page lists them) with at least two entries; no declared pair
 // repeats a pair any level in an earlier set uses; and every declared property is really used by the
 // level's own room or machine data, so a bare declaration fails.
 
 import { describe, expect, it } from 'vitest'
 import { groupBySet, LEVEL_CATALOGUE } from '../catalogue.ts'
-import { findTestRoom, TEST_ROOMS } from '../test-rooms.ts'
+import { findTestRoom } from '../test-rooms.ts'
 import { parseLevel } from '../../physics/tilemap.ts'
 import { findForceZones } from '../../game/forces.ts'
 
@@ -26,15 +26,12 @@ interface BonusModule {
 const PLANNED: Readonly<Record<string, readonly string[]>> = {
   'B-1': ['two-lamps', 'conveyor'],
   'B-2': ['goggles', 'water'],
-  'test-b-3': ['goggles', 'momentum'],
+  'B-3': ['goggles', 'momentum'],
   'B-4': ['warp', 'saw'],
 }
 
-/** The bonus set as it stands: B-1, B-2 and B-4 are real levels in BONUS WORLD, B-3 is still a test room. */
-const BONUS: readonly BonusModule[] = [
-  ...LEVEL_CATALOGUE.filter((level) => level.set === 'BONUS WORLD'),
-  ...TEST_ROOMS.filter((room) => room.id === 'test-b-3'),
-]
+/** The bonus set as it stands: B-1 to B-4 are all real levels in BONUS WORLD. */
+const BONUS: readonly BonusModule[] = [...LEVEL_CATALOGUE.filter((level) => level.set === 'BONUS WORLD')]
 
 /** What a level's own room and machine data really uses, by the names the plan page gives. */
 function usedBy(meta: BonusModule): Set<string> {
@@ -54,14 +51,14 @@ const declared = (module: BonusModule): readonly string[] => module.echoes ?? []
 
 describe('SC1: the bonus set holds four levels, each on a new Echo combination', () => {
   it('four bonus level modules, each declaring its echoes with at least two entries, the plan page\'s pairs', () => {
-    expect(BONUS.map((module) => module.id)).toEqual(['B-1', 'B-2', 'B-4', 'test-b-3'])
+    expect(BONUS.map((module) => module.id)).toEqual(['B-1', 'B-2', 'B-3', 'B-4'])
     for (const module of BONUS) {
       expect(Array.isArray(module.echoes), `${module.id} declares echoes`).toBe(true)
       expect(declared(module).length, `${module.id}: at least two entries`).toBeGreaterThanOrEqual(2)
       expect([...declared(module)].sort(), `${module.id}: the plan page's pair`).toEqual([...PLANNED[module.id]!].sort())
     }
-    // B-1, B-2 and B-4 are the accepted rooms as real levels: the room and the level declare the same pair.
-    for (const [levelId, roomId] of [['B-1', 'test-b-1'], ['B-2', 'test-b-2'], ['B-4', 'test-b-4']] as const) {
+    // B-1 to B-4 are the accepted rooms as real levels: the room and the level declare the same pair.
+    for (const [levelId, roomId] of [['B-1', 'test-b-1'], ['B-2', 'test-b-2'], ['B-3', 'test-b-3'], ['B-4', 'test-b-4']] as const) {
       expect(findTestRoom(roomId)?.echoes, `${roomId} declares the same echoes as ${levelId}`).toEqual(declared(BONUS.find((m) => m.id === levelId)!))
     }
   })

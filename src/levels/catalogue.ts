@@ -468,7 +468,7 @@ export interface TileGroup {
 
 /**
  * The bonus world's tile-view group: the four tiles B-1 to B-4, in The Thirteenth Hour's own look.
- * B-1, B-2 and B-4 are real levels (startable); B-3 has no level module yet, so it is a placeholder
+ * All four are real levels (startable); a bonus tile without a level module would be a placeholder
  * tile — locked, and drawn NOT BUILT YET — that can be focused but never started. The
  * group is only ever shown once the bonus world is unlocked (see `tileGroupsWithCompletion`); it is
  * not part of `tileGroups`'s shipped rows, so before the unlock the grid is exactly as it was.

@@ -46,6 +46,8 @@ import { TEST_B_1_PROFILE } from './test/test-b-1.route.ts'
 import { LEVEL_ROWS as TEST_B_1_ROWS } from './test/test-b-1.level.ts'
 import { TEST_B_2_PROFILE } from './test/test-b-2.route.ts'
 import { LEVEL_ROWS as TEST_B_2_ROWS } from './test/test-b-2.level.ts'
+import { TEST_B_3_PROFILE } from './test/test-b-3.route.ts'
+import { LEVEL_ROWS as TEST_B_3_ROWS } from './test/test-b-3.level.ts'
 import { TEST_B_4_PROFILE } from './test/test-b-4.route.ts'
 import { LEVEL_ROWS as TEST_B_4_ROWS } from './test/test-b-4.level.ts'
 import { recordLevelRun } from './record.ts'
@@ -78,6 +80,7 @@ const PROFILES: ReadonlyMap<string, LevelToolkitProfile> = new Map([
   ['5-4', LEVEL_5_4_PROFILE],
   ['test-b-1', TEST_B_1_PROFILE],
   ['test-b-2', TEST_B_2_PROFILE],
+  ['test-b-3', TEST_B_3_PROFILE],
   ['test-b-4', TEST_B_4_PROFILE],
 ])
 
@@ -96,7 +99,7 @@ try {
   const route = levelRouteFor(id)
   // 3-3's Mirror-Slimes, 5-1's Royal Beetles and turtle, and 5-2's Royal Chasers, Royal Beetle and containers
   // are the levels' mechanisms, so their runs are recorded on their own populated rows.
-  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : id === '5-1' ? LEVEL_5_1_ROWS : id === '5-2' ? LEVEL_5_2_ROWS : id === '5-3' ? LEVEL_5_3_ROWS : id === '5-4' ? LEVEL_5_4_ROWS : id === 'test-b-1' ? TEST_B_1_ROWS : id === 'test-b-2' ? TEST_B_2_ROWS : id === 'test-b-4' ? TEST_B_4_ROWS : undefined
+  const mapRows = id === '3-3' ? LEVEL_3_3_ROWS : id === '5-1' ? LEVEL_5_1_ROWS : id === '5-2' ? LEVEL_5_2_ROWS : id === '5-3' ? LEVEL_5_3_ROWS : id === '5-4' ? LEVEL_5_4_ROWS : id === 'test-b-1' ? TEST_B_1_ROWS : id === 'test-b-2' ? TEST_B_2_ROWS : id === 'test-b-3' ? TEST_B_3_ROWS : id === 'test-b-4' ? TEST_B_4_ROWS : undefined
   recorded = route === undefined ? recordLevelRun(profile, undefined, mapRows) : recordLevelRun(profile, (rows, record) => route.run({ rows, record }), mapRows)
 } catch (error) {
   process.stderr.write(`${(error as Error).message}\n`)
