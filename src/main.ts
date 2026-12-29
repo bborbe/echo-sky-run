@@ -615,7 +615,8 @@ function previewTargetLevel() {
     return focusedTileVisible() ? (findLevel(focusedLevelId({ items: menuItems(), index: selected }) ?? '') ?? null) : null
   }
   if (screen === 'settings' && settingsFrom === 'tiles') {
-    return lastTileLevel === null ? null : (findLevel(lastTileLevel) ?? null)
+    // The same level id captured when the settings opened serves the backdrop and the return.
+    return tileReturnLevel === null ? null : (findLevel(tileReturnLevel) ?? null)
   }
   return null
 }
@@ -2413,7 +2414,7 @@ function menuView(): MenuView | null {
           ? lastTileLevel
           : (focusedLevelId({ items: menuItems(), index: selected }) ?? null)
         : !mapMode && screen === 'settings' && settingsFrom === 'tiles'
-          ? lastTileLevel
+          ? tileReturnLevel
           : undefined,
     tileBackdrop: !mapMode && screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
