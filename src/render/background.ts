@@ -26,7 +26,7 @@ import { HAZE_TOP, layers, parallaxOffset, skyStops, type Layer, type Shape } fr
 import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStreaks, paintPrismLight, type Fall } from './prism-scene.ts'
 import type { SceneLayer } from './scene-brush.ts'
 import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
-import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthLight } from './thirteenth-scene.ts'
+import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthClock, paintThirteenthLight, thirteenthClockRadius } from './thirteenth-scene.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
@@ -382,6 +382,9 @@ export class Background {
   private readonly towers = new Map<number, HTMLCanvasElement>()
   /** The kit's low light, painted for the current width; null for the base sky. */
   private light: HTMLCanvasElement | null = null
+  /** The Thirteenth Hour level's own sky picture (the great clock face), baked once at its largest reach. */
+  private clock: HTMLCanvasElement | null = null
+  private clockFace: { readonly fromCol: number; readonly toCol: number; readonly startR: number; readonly endR: number; readonly x: number; readonly y: number } | null = null
   /** The same scene in a golden evening, for a kit that asks for one: painted with the level, so nothing waits for it in play. */
   private evening: Scene | null = null
   private strips = this.stripsFor(this.skyPalette)
@@ -421,6 +424,13 @@ export class Background {
     this.skyPalette = sky
     this.kit = kit
     this.strips = kit === undefined ? this.stripsFor(sky) : kitStripsFor(kit)
+    if (kit?.name === 'thirteenth-hour' && kit.clockFace !== undefined) {
+      this.clockFace = kit.clockFace
+      this.clock = paintThirteenthClock(kit.clockFace.endR)
+    } else {
+      this.clockFace = null
+      this.clock = null
+    }
     if (kit?.name === 'windmill-meadows' && kit.horizon?.chasm === true) valleyPicture()
     this.paintSky()
   }
@@ -572,6 +582,17 @@ export class Background {
     const ctx = this.ctx
     const k = BG_SCALE
     if (sky) ctx.drawImage(sky, 0, 0)
+    // The Thirteenth Hour level's own sky picture: the great clock face, behind the town, nearer every part.
+    if (this.clockFace !== null && this.clock !== null) {
+      const face = this.clockFace
+      const r = thirteenthClockRadius(face, cameraX, this.viewW)
+      // The baked canvas is square at the largest reach; drawn at (2r + 4) logical px, its radius is r.
+      const w = (2 * r + 4) * k
+      const h = w
+      const cx = face.x * this.viewW * k
+      const cy = face.y * k
+      ctx.drawImage(this.clock, cx - w / 2, cy - h / 2, w, h)
+    }
     const lightOver = this.kit === undefined ? '' : KIT_SCENES[this.kit.name].lightOver
     const falls = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].falls
     const live = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name].live

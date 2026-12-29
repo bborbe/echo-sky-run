@@ -187,3 +187,91 @@ export const THIRTEENTH_LAYERS: readonly SceneLayer[] = [
   { name: 'town', factor: 0.27, width: TOWN_W, blur: 0.3, ...DRY, paint: paintTown },
   { name: 'near', factor: 0.42, width: NEAR_W, blur: 0.4, ...DRY, paint: paintNear },
 ]
+
+// ---------------------------------------------------------------------------------------------------
+// The level's own sky picture: the great clock face with its thirteenth mark, nearer every part
+// ---------------------------------------------------------------------------------------------------
+
+/** The clock face's paint scale: baked once at the largest reach, drawn smaller for the nearer parts. */
+const CLOCK_SCALE = 3
+/** The pale-gold mark of the twelve hours; the thirteenth is amber and longer. */
+const CLOCK_MARK = '#E9D8A6'
+const CLOCK_FACE = '#16244A'
+const CLOCK_FACE_LIT = '#1E2F58'
+const CLOCK_RIM = '#C6D8EE'
+const CLOCK_HAND = '#FFE9A8'
+
+/**
+ * The great clock face's radius at a camera: linear from `startR` at the start column to `endR` at the
+ * end column, so the face stands nearer with every part of the level. Clamped outside.
+ */
+export function thirteenthClockRadius(face: { readonly fromCol: number; readonly toCol: number; readonly startR: number; readonly endR: number }, cameraX: number, viewW: number): number {
+  const x = cameraX + viewW / 2
+  const span = (face.toCol - face.fromCol) * 16
+  const t = span <= 0 ? 1 : Math.max(0, Math.min(1, (x - face.fromCol * 16) / span))
+  return face.startR + (face.endR - face.startR) * t
+}
+
+/**
+ * The great clock face, baked once at its largest reach: thirteen marks round the dial, the thirteenth
+ * at the top longer, thicker and amber (a shape, not a colour alone), the hand stopped on it. No moon.
+ */
+export function paintThirteenthClock(maxR: number): HTMLCanvasElement {
+  const size = Math.ceil(2 * maxR + 4)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(size * CLOCK_SCALE)
+  canvas.height = Math.round(size * CLOCK_SCALE)
+  const c = canvas.getContext('2d')
+  if (!c) throw new Error('no 2d context')
+  c.scale(CLOCK_SCALE, CLOCK_SCALE)
+  const cx = size / 2
+  const cy = size / 2
+  const r = maxR
+  // The dial: a dark disc, a pale rim and a slightly lighter inner field.
+  c.fillStyle = CLOCK_FACE
+  c.beginPath()
+  c.arc(cx, cy, r, 0, Math.PI * 2)
+  c.fill()
+  c.strokeStyle = CLOCK_RIM
+  c.lineWidth = Math.max(1.6, r * 0.055)
+  c.beginPath()
+  c.arc(cx, cy, r - c.lineWidth / 2, 0, Math.PI * 2)
+  c.stroke()
+  c.fillStyle = CLOCK_FACE_LIT
+  c.beginPath()
+  c.arc(cx, cy, r * 0.86, 0, Math.PI * 2)
+  c.fill()
+  // The thirteen marks, k = 0 at the top: the thirteenth longer, thicker and amber.
+  const step = (Math.PI * 2) / 13
+  for (let k = 0; k < 13; k++) {
+    const a = k * step
+    const thirteenth = k === 0
+    const inner = thirteenth ? r * 0.38 : r * 0.56
+    const outer = thirteenth ? r * 0.88 : r * 0.8
+    const width = thirteenth ? Math.max(2.4, r * 0.085) : Math.max(1.2, r * 0.038)
+    c.strokeStyle = thirteenth ? P.window : CLOCK_MARK
+    c.lineWidth = width
+    c.lineCap = thirteenth ? 'square' : 'round'
+    c.beginPath()
+    c.moveTo(cx + Math.sin(a) * inner, cy - Math.cos(a) * inner)
+    c.lineTo(cx + Math.sin(a) * outer, cy - Math.cos(a) * outer)
+    c.stroke()
+  }
+  // The hand stands on the thirteenth mark, straight up, with a short tail and an amber hub.
+  c.strokeStyle = CLOCK_HAND
+  c.lineWidth = Math.max(1.8, r * 0.06)
+  c.lineCap = 'round'
+  c.beginPath()
+  c.moveTo(cx, cy + r * 0.16)
+  c.lineTo(cx, cy - r * 0.72)
+  c.stroke()
+  c.fillStyle = P.window
+  c.beginPath()
+  c.arc(cx, cy, Math.max(2, r * 0.085), 0, Math.PI * 2)
+  c.fill()
+  c.fillStyle = P.windowLit
+  c.beginPath()
+  c.arc(cx, cy, Math.max(1, r * 0.035), 0, Math.PI * 2)
+  c.fill()
+  return canvas
+}

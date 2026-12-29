@@ -17,6 +17,7 @@ import type { LevelSign } from '../../game/echo-rooms.ts'
 import type { CameraLook } from '../../render/camera.ts'
 import type { RoomPicture } from '../../render/room-pictures.ts'
 import type { HoleLampSpec } from '../../render/hole-lamps.ts'
+import type { ThirteenthHourKit } from '../art-kit.ts'
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS: readonly string[] = [
@@ -82,10 +83,35 @@ export const HOLE_LAMPS: readonly HoleLampSpec[] = [
   { col: 139, row: 16, bladeCol: 138, bladeRow: 17 },
 ]
 
+/**
+ * The bonus world's look on B-4: The Thirteenth Hour (the snow ground, the navy starry sky, the sleeping
+ * town behind the play layer), its music, and the level's own sky picture: the great clock face with
+ * its thirteenth mark, nearer from part to part, no moon. The decor stands in open stretches on the
+ * ground row 16, never behind a sign, a gear, a gate, a flag, a blade, a lamp or the floor mark.
+ * Drawing and sound only.
+ */
+const ART_KIT: ThirteenthHourKit = {
+  name: 'thirteenth-hour',
+  decor: [
+    { kind: 'belltower', col: 5, floorRow: 16, tiles: 4, height: 112 },
+    { kind: 'house', col: 12, floorRow: 16, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'snowpine', col: 46, floorRow: 16, height: 28 },
+    { kind: 'house', col: 81, floorRow: 16, tiles: 3, height: 64, roof: 'slate', window: 'amber', shutter: 'open' },
+    { kind: 'snowpine', col: 103, floorRow: 16, height: 28 },
+    { kind: 'house', col: 124, floorRow: 16, tiles: 4, height: 64, roof: 'snow', window: 'amber', shutter: 'pine' },
+    { kind: 'house', col: 129, floorRow: 16, tiles: 4, height: 64, roof: 'slate', window: 'dark', shutter: 'open' },
+  ],
+  clockFace: { fromCol: 1, toCol: 152, startR: 18, endR: 56, x: 0.72, y: 70 },
+  sounds: { sawWarn: true, goalStrike: true },
+}
+
 export const LEVEL_META = {
   id: 'test-b-4',
   name: 'B-4 THE THIRTEENTH HOUR',
   role: 'exam',
+  // The bonus world's look and its own music (The Thirteenth Hour), with B-4's clock-face sky picture.
+  artKit: ART_KIT,
+  music: 'thirteenth-hour',
   warp: true,
   wallSignOnGround: true,
   // A shut Echo gate refuses a new Echo, placing only (this room alone): the belt cannot carry him

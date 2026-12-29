@@ -2,8 +2,10 @@
 // test fails when the room changes, so whoever changes it runs `npm run no-echo-fine-b4` again and
 // stores the new results), and the stored verdicts themselves: steps 2, 4 and 5 small and Super and
 // step 3 Super (flag 85 makes Pip Super on frame 1) empty their frontier, nothing found; step 2 Super
-// passes the fine cap and stores its 6-frame proof; steps 2, 4 and 5 Super store their 6-frame
-// nightly results; and the blade-free searches (all blades removed) are stored for every step and size.
+// passes the fine cap (2,000,001 states, unfinished) so that search shows nothing — the 6-frame
+// blade-free search (218,386 states) and its holding test are what we rely on; steps 2, 4 and 5 Super
+// store their 6-frame nightly results; and the blade-free searches (all blades removed) are stored for
+// every step and size.
 // See test-b-4-no-echo-fine.ts.
 
 import { describe, expect, it } from 'vitest'
@@ -29,7 +31,7 @@ describe('B-4 fine no-Echo search: stored results and the level checksum', () =>
     ).toBe(FINE_CHECKSUM)
   })
 
-  it('steps 2..5 are stored: frontier empty, nothing found (step 3 one search: Super; step 2 Super passes the fine cap and stores its 6-frame proof)', () => {
+  it('steps 2..5 are stored: frontier empty, nothing found (step 3 one search: Super; step 2 Super passes the fine cap and shows nothing)', () => {
     expect(Object.keys(FINE_RESULTS).sort()).toEqual(['step 2 small', 'step 3 Super', 'step 4 Super', 'step 4 small', 'step 5 Super', 'step 5 small'])
     for (const [key, r] of Object.entries(FINE_RESULTS)) {
       expect(r.found, `${key}: the search found nothing`).toBe(false)
@@ -42,6 +44,8 @@ describe('B-4 fine no-Echo search: stored results and the level checksum', () =>
     expect(cap.found).toBe(false)
     expect(cap.states).toBeGreaterThan(2_000_000)
     expect(cap.verdict).toMatch(/cap/)
+    expect(cap.verdict).toMatch(/shows nothing/)
+    expect(cap.verdict).toMatch(/blade-free/)
     expect(cap.holds).toBe('1, 2, 6')
     for (const key of ['step 2 Super', 'step 4 Super', 'step 5 Super']) {
       const r = NIGHTLY_STORED[key]!

@@ -5,7 +5,7 @@
 
 import { TILE } from '../physics/constants.ts'
 import type { Door } from '../game/switches.ts'
-import type { Palette } from './art/palette.ts'
+import { isThirteenthPalette, type Palette } from './art/palette.ts'
 import { WIRE_DIM_ALPHA, WIRE_LIFT_PX } from './door-wire.ts'
 
 /** A tile: a column and a row, as the level's own constants name them. */
@@ -131,16 +131,21 @@ function drawPlankOutline(ctx: CanvasRenderingContext2D, p: PlankOutlinePicture,
   const cx = p.col * TILE + TILE / 2
   const left = Math.round(cx) - 16
   const top = p.row * TILE - 4
+  // The night look's snow is white: the pale dashes alone would vanish, so the dark ink is the dash
+  // and the pale ink its edge (the plain look keeps the dark edge under pale dashes).
+  const night = isThirteenthPalette(palette)
+  const edgeInk = night ? palette.echo : palette.echoEdge
+  const dashInk = night ? palette.echoEdge : palette.echo
   ctx.globalAlpha = 0.65
   // A dark edge under the dashes so the outline holds on stone and on the sky.
-  ctx.fillStyle = palette.echoEdge
+  ctx.fillStyle = edgeInk
   for (let x = 0; x < 32; x += 4) {
     ctx.fillRect(left + x, top - 1, 2, 1)
     ctx.fillRect(left + x, top + 4, 2, 1)
   }
   ctx.fillRect(left - 1, top, 1, 4)
   ctx.fillRect(left + 32, top, 1, 4)
-  ctx.fillStyle = palette.echo
+  ctx.fillStyle = dashInk
   for (let x = 0; x < 32; x += 4) {
     ctx.fillRect(left + x, top, 2, 1)
     ctx.fillRect(left + x, top + 3, 2, 1)

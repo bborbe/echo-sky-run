@@ -938,6 +938,31 @@ export interface ThirteenthHourKit {
   readonly horizon?: Pick<Horizon, 'sink'>
   readonly decor?: readonly ThirteenthDecor[]
   readonly shown?: readonly ThirteenthPicture[]
+  /** The level's own sky picture: the great clock face, nearer with every part. Absent: no picture. */
+  readonly clockFace?: ThirteenthClockFace
+  /** What of the room's sound the kit asks for: the blade's warning and the clock's strike at the goal. */
+  readonly sounds?: ThirteenthSounds
+}
+
+/** The great clock face in the sky: its radius grows from `startR` to `endR` between two columns. */
+export interface ThirteenthClockFace {
+  /** The camera centre column (in tiles) where the face is smallest: the level's start. */
+  readonly fromCol: number
+  /** The camera centre column where the face is largest: the level's end. */
+  readonly toCol: number
+  readonly startR: number
+  readonly endR: number
+  /** The face's centre: a fraction of the view width, and its row from the top in logical px. */
+  readonly x: number
+  readonly y: number
+}
+
+/** The sounds a Thirteenth Hour room asks for; both are existing slots, absent on every other room. */
+export interface ThirteenthSounds {
+  /** A saw blade's warning before it comes out (the `saw-warn` slot). */
+  readonly sawWarn?: boolean
+  /** A clock strike at the goal, beside the goal fanfare (the `clock-last` slot). */
+  readonly goalStrike?: boolean
 }
 
 /** A level's choice of kit. The name says which one, and so which parts the level may place. */

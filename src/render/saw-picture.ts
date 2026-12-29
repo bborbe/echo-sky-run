@@ -97,14 +97,15 @@ export class SawPictures {
     still: boolean,
     seen: (x: number, y: number, w: number, h: number) => boolean,
     ink: string,
-    alpha = 0.5,
+    rim: string = INK.outline,
+    alpha = 0.7,
   ): void {
     const saws = this.of(map)
     if (saws.length === 0) return
     const { state } = sawFrame(frame, still)
     if (state !== 'warning') return
-    ctx.globalAlpha = alpha
-    ctx.fillStyle = ink
+    // Two-pixel dots in a darker rim: a thin single-pixel amber dot disappears against the bright sky.
+    const dots: { px: number; py: number }[] = []
     for (const saw of saws) {
       if (saw.out < 3 * TILE) continue
       if (!seen(saw.x - SLOT_DEPTH, saw.y - SLOT_DEPTH, saw.w + 2 * SLOT_DEPTH, saw.h + 2 * SLOT_DEPTH)) continue
@@ -113,11 +114,15 @@ export class SawPictures {
       for (let i = 0; i < steps; i++) {
         if (i % 2 === 1) continue
         const a = (i / steps) * Math.PI * 2
-        const px = Math.round(saw.cx + Math.cos(a) * r)
-        const py = Math.round(saw.cy + Math.sin(a) * r)
-        ctx.fillRect(px, py, 1, 1)
+        dots.push({ px: Math.round(saw.cx + Math.cos(a) * r - 1), py: Math.round(saw.cy + Math.sin(a) * r - 1) })
       }
     }
+    ctx.fillStyle = rim
+    ctx.globalAlpha = alpha
+    for (const { px, py } of dots) ctx.fillRect(px - 1, py - 1, 4, 4)
+    ctx.fillStyle = ink
+    ctx.globalAlpha = Math.min(1, alpha + 0.2)
+    for (const { px, py } of dots) ctx.fillRect(px, py, 2, 2)
     ctx.globalAlpha = 1
   }
 

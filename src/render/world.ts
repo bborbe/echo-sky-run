@@ -148,7 +148,7 @@ import {
   waterfallGrid,
 } from './art/meadow.ts'
 import { DIAL_STEPS, DIAL_STEP_F, dialHandInk } from './art/vault.ts'
-import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
+import { CROWN_INK, CROWN_PAINT, CROWN_TERRAIN, DUSK_LIGHT, DUSK_WATER, HARBOUR_PAINT, HARBOUR_TERRAIN, INK, isThirteenthPalette, MEADOW_PAINT, MEADOW_TERRAIN, TEMPEST_PAINT, PRISM_PAINT, PRISM_TERRAIN, TEMPEST_TERRAIN, THIRTEENTH_PAINT, THIRTEENTH_TERRAIN, type InkName, type Palette } from './art/palette.ts'
 import { isPrism, paintRim, prismColours, prismEnemyGlow, prismGrid, prismLights, prismSuperSign, prismWakeWell, prismWarmWell, type PrismLight } from './art/prism.ts'
 import { PIP_SMALL, PIP_SUPER, type PipPose } from './art/pip.ts'
 import {
@@ -2823,7 +2823,11 @@ export class WorldPainter {
     if (this.tempest === null) {
       const sawSeen = (x: number, y: number, w: number, h: number): boolean => x + w > camX && x < camX + viewW && y + h > camY && y < camY + VIEW_H
       this.saws.draw(ctx, state.map, state.frames, juice.reducedMotion, sawSeen)
-      if (state.sawWarningOutline === true) this.saws.drawWarningOutlines(ctx, state.map, state.frames, juice.reducedMotion, sawSeen, this.palette.amber)
+      if (state.sawWarningOutline === true) {
+        // On the night sky the plain amber sits near the sky's own lightness: the lighter warm ink reads there.
+        const warnInk = isThirteenthPalette(this.palette) ? THIRTEENTH_PAINT.windowLit : this.palette.amber
+        this.saws.drawWarningOutlines(ctx, state.map, state.frames, juice.reducedMotion, sawSeen, warnInk, this.palette.outline)
+      }
     }
     this.drawCargo(ctx, camY, state, false)
     if (isHarbour(this.kit)) {

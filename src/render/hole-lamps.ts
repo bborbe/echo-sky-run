@@ -5,7 +5,7 @@
 
 import { sawState } from '../game/forces.ts'
 import { TILE } from '../physics/constants.ts'
-import type { Palette } from './art/palette.ts'
+import { isThirteenthPalette, type Palette } from './art/palette.ts'
 
 /** One shoulder lamp: its tile, and the blade cell whose beat it shows. */
 export interface HoleLampSpec {
@@ -56,6 +56,13 @@ export function drawHoleLamp(
   // The stem.
   ctx.fillStyle = palette.brassDark
   ctx.fillRect(x + 4, base - 5, 2, 3)
+  // In the night look a pale rim holds the dark lamp off the navy sky (the plain look's dark outline
+  // already reads on the bright day sky).
+  if (isThirteenthPalette(palette)) {
+    ctx.fillStyle = palette.steelPale
+    ctx.fillRect(x, base - HOLE_LAMP_H - 1, HOLE_LAMP_W, 7)
+    ctx.fillRect(x + 1, base - HOLE_LAMP_H - 2, HOLE_LAMP_W - 2, 1)
+  }
   // The glass: 8 x 6 px under a 6 px cap, dark with no light, amber and white when lit.
   ctx.fillStyle = palette.outline
   ctx.fillRect(x + 1, base - HOLE_LAMP_H, 8, 6)

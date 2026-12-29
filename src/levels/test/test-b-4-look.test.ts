@@ -189,9 +189,12 @@ describe('B-4 tall blade warning outline: the three-tile wheel\'s faint circle i
     const camY = 120
     const box = { x: 119 * TILE, y: 13 * TILE, w: 48, h: 48 }
     const outlineDots = (rects: Rect[]): number =>
-      rects.filter((r) => r.style === INK.amber && r.w === 1 && r.h === 1 && inBox(r, box.x - 1, box.y - 1, box.w + 2, box.h + 2)).length
+      rects.filter((r) => r.style === INK.amber && r.w === 2 && r.h === 2 && inBox(r, box.x - 1, box.y - 1, box.w + 2, box.h + 2)).length
+    const outlineRims = (rects: Rect[]): number =>
+      rects.filter((r) => r.style === INK.outline && r.w === 4 && r.h === 4 && inBox(r, box.x - 3, box.y - 3, box.w + 6, box.h + 6)).length
     const warning = record(drawState(140, { sawOutline: true }), camX, camY)
-    expect(outlineDots(warning), 'warning: the wheel outline is drawn').toBeGreaterThan(20)
+    expect(outlineDots(warning), 'warning: the two-pixel wheel outline is drawn').toBeGreaterThan(20)
+    expect(outlineRims(warning), 'warning: every dot has its darker rim').toBe(outlineDots(warning))
     const out = record(drawState(10, { sawOutline: true }), camX, camY)
     expect(outlineDots(out), 'out: no warning outline').toBe(0)
     const inside = record(drawState(80, { sawOutline: true }), camX, camY)
@@ -201,6 +204,6 @@ describe('B-4 tall blade warning outline: the three-tile wheel\'s faint circle i
     // The one-tile blade at 138,17 is not outlined.
     const small = record(drawState(140, { sawOutline: true }), 2180, 200)
     const smallBox = { x: 138 * TILE, y: 17 * TILE, w: 16, h: 16 }
-    expect(small.filter((r) => r.style === INK.amber && r.w === 1 && r.h === 1 && inBox(r, smallBox.x - 1, smallBox.y - 1, 18, 18)).length, 'small blade: no outline').toBe(0)
+    expect(small.filter((r) => r.style === INK.amber && r.w === 2 && r.h === 2 && inBox(r, smallBox.x - 1, smallBox.y - 1, 18, 18)).length, 'small blade: no outline').toBe(0)
   })
 })

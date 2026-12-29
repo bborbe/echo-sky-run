@@ -8,7 +8,8 @@
 // The nightly tests run the coarser search (6-frame inputs, the same full meter): its numbers live in
 // the slow tests and in the nightly log. Steps 2, 4 and 5 Super are too big for the nightly and are
 // stored here with their 6-frame results (NIGHTLY_STORED); step 2 Super also passes the fine search's
-// 2,000,000 state cap, so its stored proof is the 6-frame result alone (FINE_CAP_RESULTS).
+// 2,000,000 state cap (2,000,001 states, unfinished), so that search shows nothing: the 6-frame
+// blade-free search (218,386 states, frontier empty) and its holding test are what we rely on.
 //
 // Searches with all blades removed (the review's point 5: the searches forget the beat, so an empty
 // result with blades in is weak proof) are stored too: the 6-frame results for steps 2..5, small and
@@ -190,9 +191,18 @@ export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
 /** The fine search's state cap: a step that passes it stops unfinished, never a pass. */
 export const FINE_CAP_STATES = 2_000_000
 
-/** Step 2 Super passes the 2,000,000 state cap in the fine search: its stored proof is the 6-frame search (679,066 states, frontier empty). */
+/**
+ * Step 2 Super passes the 2,000,000 state cap in the fine search (2,000,001 states, unfinished): that
+ * search shows nothing. What we rely on is the 6-frame blade-free search (218,386 states, frontier
+ * empty) and the holding test.
+ */
 export const FINE_CAP_RESULTS: Readonly<Record<string, FineResult>> = {
-  'step 2 Super': { states: 2000001, found: false, verdict: 'states cap reached (unfinished at 2,000,000 states)', holds: '1, 2, 6' },
+  'step 2 Super': {
+    states: 2000001,
+    found: false,
+    verdict: 'states cap reached (unfinished at 2,000,000 states) — shows nothing; rely on the 6-frame blade-free search (218,386 states) and its holding test',
+    holds: '1, 2, 6',
+  },
 }
 
 /** Steps 2, 4 and 5 Super with the coarser 6-frame search of the nightly: too big for it (679,066 / 359,392 / 394,794 states), stored here instead. */
