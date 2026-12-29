@@ -15,6 +15,7 @@ import { CrownMachines } from './crown-machines.ts'
 import { CrownPendulums, stripBox } from './crown-pendulum.ts'
 import { paintRim, rimOf } from './crown-rim.ts'
 import { drawShown } from './crown-shown.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -80,26 +81,22 @@ export class CrownArt {
 }
 
 function paintDusk({ w, h }: Pit): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const c = canvas.getContext('2d')
-  if (!c) throw new Error('no 2d context')
-  const fall = c.createLinearGradient(0, 0, 0, h)
-  for (const [stop, alpha] of PIT_STOPS) fall.addColorStop(stop, `${P.pit}${alpha}`)
-  c.fillStyle = fall
-  c.fillRect(0, 0, w, h)
-  // The walls throw a shadow in, wider the deeper it lies.
-  const steps = Math.floor(h / 4)
-  for (let i = 1; i < steps; i++) {
-    const reach = Math.round(Math.min(w / 3, 3 + (i / steps) * 13))
-    for (const [from, to] of [[0, reach], [w, w - reach]] as const) {
-      const side = c.createLinearGradient(from, 0, to, 0)
-      side.addColorStop(0, `${P.pit}80`)
-      side.addColorStop(1, `${P.pit}00`)
-      c.fillStyle = side
-      c.fillRect(Math.min(from, to), i * 4, reach, 4)
+  return artCanvas(w, h, (c) => {
+    const fall = c.createLinearGradient(0, 0, 0, h)
+    for (const [stop, alpha] of PIT_STOPS) fall.addColorStop(stop, `${P.pit}${alpha}`)
+    c.fillStyle = fall
+    c.fillRect(0, 0, w, h)
+    // The walls throw a shadow in, wider the deeper it lies.
+    const steps = Math.floor(h / 4)
+    for (let i = 1; i < steps; i++) {
+      const reach = Math.round(Math.min(w / 3, 3 + (i / steps) * 13))
+      for (const [from, to] of [[0, reach], [w, w - reach]] as const) {
+        const side = c.createLinearGradient(from, 0, to, 0)
+        side.addColorStop(0, `${P.pit}80`)
+        side.addColorStop(1, `${P.pit}00`)
+        c.fillStyle = side
+        c.fillRect(Math.min(from, to), i * 4, reach, 4)
+      }
     }
-  }
-  return canvas
+  })
 }

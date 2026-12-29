@@ -27,6 +27,7 @@ import {
   OX_HIT_POSE_F,
   OX_LAMPS,
   OX_LEVER_F,
+  OX_LOOK_F,
   OX_MIDDLE_X,
   OX_PULL_F,
   OX_RIDE_TOP_Y,
@@ -71,6 +72,7 @@ import { OxSheet } from './art/ox-sheet.ts'
 import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
 import { drawOxEntrance, drawOxNight } from './ox-entrance.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
+import { artCanvas } from './art-store.ts'
 
 const BODY_DARK = '#153F4F'
 const BODY_LIGHT = '#2A7188'
@@ -385,6 +387,56 @@ function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillRect(x + 3, y + 7, 5, 2)
 }
 
+// --- Round 3's hop hint: the dashed Pip hops over the steam strip ---------------------------------
+
+/** The dashed Pip stands on his ghost at the ride height, this far either side of the frame's middle. */
+const HOP_SIDE_PX = 32
+/** The take-off: the lever's pull, the 20th of the warning frame's 43 frames (19 frames after its first). */
+const HOP_TAKEOFF_P = OX_LOOK_F - 1
+/** The held jump's apex, frames after take-off, and its height: the round 1 hint's leap. */
+const HOP_APEX_F = 26.67
+const HOP_APEX_PX = 66.67
+
+/** Frames from the warning frame's first shown frame (0) to its blow's last frame; -1 when no warning frame shows. */
+function hopFrame(view: OxView): number {
+  if (view.looking) return view.look - 1
+  if (view.pull >= 0) return OX_LOOK_F - 1 + view.pull
+  return -1
+}
+
+/**
+ * Round 3's steam hint: while the warning frame shows, a dashed Pip — round 1's hint Pip, in its
+ * hint colour and dark rim — stands on his ghost at the ride height inside the frame, on the side
+ * away from the real Echo (`view.hopSide`, latched at the look's first frame), then hops over it on
+ * the real held jump: he takes off as the ox pulls the lever (the frame's 20th frame) and is at his
+ * apex above the strip while the steam blows. It shows until the first steam haul has been jumped
+ * over, and again after a death: that memory is the fight's own presentation state (`hopCleared`,
+ * counted per step by `oxNoticeHop`), so a preview, a second painter, a retry or a practice start
+ * cannot share or forget it. `view.pausing` is the pause between two rounds, never the pause menu:
+ * the menu stops the simulation, so nothing here changes while it is open. Under reduced motion the
+ * hop is shown as two still pictures: standing while the ox looks, and at the apex from the pull
+ * on, so the moment he takes off still reads.
+ */
+export function drawSteamHop(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  const p = hopFrame(view)
+  if (p < 0 || view.hopCleared) return
+  const t = p - HOP_TAKEOFF_P
+  let feet = OX_RIDE_TOP_Y
+  let pose: 'jump' | 'idle' = 'idle'
+  if (t >= 0) {
+    if (reducedMotion) {
+      feet = OX_RIDE_TOP_Y - HOP_APEX_PX
+    } else {
+      // The held jump, as round 1's hint leaps: up on the held gravity to the apex, then the fall.
+      const rise = t <= HOP_APEX_F ? 5 * t - 0.5 * 0.1875 * t * t : HOP_APEX_PX
+      const fall = t <= HOP_APEX_F ? 0 : 0.5 * 0.375 * (t - HOP_APEX_F) * (t - HOP_APEX_F)
+      feet = OX_RIDE_TOP_Y - rise + fall
+    }
+    pose = 'jump'
+  }
+  hintPip(ctx, OX_MIDDLE_X + view.hopSide * HOP_SIDE_PX, feet, pose)
+}
+
 /**
  * The dashed ride shown after 5 s without a hit in round 1, and again every 5 s without a hit: a
  * dashed Pip (Pip's own shape) jumps at the grate to the jump apex, and there the C mark shows the
@@ -393,9 +445,14 @@ function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
  * leaps onto it. It starts at the lever's swing, so the ride it shows is the ride that works against
  * this wind: the Echo reaches the top while the old wind still blows, waits out the still time, then
  * drifts with the new wind to the generator it opens, and the leap lands on it. Drawn in front of the
- * wind and behind Pip, so nobody takes it for the real Pip or Echo.
+ * wind and behind Pip, so nobody takes it for the real Pip or Echo. In round 3 it is the steam hop
+ * (`drawSteamHop`) instead.
  */
-export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
+  if (view.round === 3) {
+    drawSteamHop(ctx, view, reducedMotion)
+    return
+  }
   const p = view.hint
   if (p < 0) return
   const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
@@ -516,20 +573,17 @@ const BAKED = new Map<number, Baked>()
 function bake(sheet: OxSheet): Baked {
   // Without a page (the tests) the pixels themselves are drawn, row by row.
   if (typeof document === 'undefined') return { sheet, canvas: null }
-  const canvas = document.createElement('canvas')
-  canvas.width = sheet.w
-  canvas.height = sheet.h
-  const ctx = canvas.getContext('2d')
-  if (ctx === null) throw new Error('no 2d context')
-  const image = ctx.createImageData(sheet.w, sheet.h)
-  const data = new Uint32Array(image.data.buffer)
-  const inks = sheet.inks.map((hex) => {
-    if (hex === '') return 0
-    const n = parseInt(hex.slice(1), 16)
-    return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+  const canvas = artCanvas(sheet.w, sheet.h, (ctx) => {
+    const image = ctx.createImageData(sheet.w, sheet.h)
+    const data = new Uint32Array(image.data.buffer)
+    const inks = sheet.inks.map((hex) => {
+      if (hex === '') return 0
+      const n = parseInt(hex.slice(1), 16)
+      return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+    })
+    for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
+    ctx.putImageData(image, 0, 0)
   })
-  for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
-  ctx.putImageData(image, 0, 0)
   return { sheet, canvas }
 }
 

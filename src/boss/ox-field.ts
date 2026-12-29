@@ -22,6 +22,7 @@ import {
   oxBeltDirAt,
   oxBeltPipSpeedAt,
   oxBladeHits,
+  oxNoticeHop,
   oxSlamHits,
   oxStripHits,
   OX_THROW_VX,
@@ -143,6 +144,9 @@ export function createOxField(from?: { readonly state: OxState; readonly offset:
       pipX = px
       // The slam latches on Pip's middle from the previous step.
       state.pipMid = px + pw / 2
+      // Round 3's hop hint, presentation only: the jump is counted per step here, never from the
+      // pictures drawn, so a slow computer's extra steps all count.
+      oxNoticeHop(state, px, py, pw, ph)
       // The aimed fist slam's floor band in every round, round 3's steam strip on the haul, and round
       // 2's out blades.
       return oxSlamHits(state, px, py, pw, ph) || oxStripHits(state, px, py, pw, ph) || oxBladeHits(state, px, py, pw, ph)

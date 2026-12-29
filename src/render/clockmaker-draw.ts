@@ -47,6 +47,8 @@ import {
 import { CLEAR, type Mask } from './art/mask.ts'
 import { CROWN_TERRAIN } from './art/palette.ts'
 import { GROUND_FILL, GROUND_TOP } from './art/tiles.ts'
+import { artCanvas } from './art-store.ts'
+
 
 type Ctx = CanvasRenderingContext2D
 
@@ -141,17 +143,14 @@ function sprite(ctx: Ctx, name: string, mask: () => Mask, x: number, y: number):
   let canvas = baked.get(name)
   if (canvas === undefined) {
     const rows = mask()
-    canvas = document.createElement('canvas')
-    canvas.width = Math.max(...rows.map((r) => r.length))
-    canvas.height = rows.length
-    const c = canvas.getContext('2d')
-    if (c === null) return
-    rows.forEach((row, j) => {
-      for (let i = 0; i < row.length; i++) {
-        if (row[i] === CLEAR) continue
-        c.fillStyle = HARE_INKS[row[i]!]!
-        c.fillRect(i, j, 1, 1)
-      }
+    canvas = artCanvas(Math.max(...rows.map((r) => r.length)), rows.length, (c) => {
+      rows.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) {
+          if (row[i] === CLEAR) continue
+          c.fillStyle = HARE_INKS[row[i]!]!
+          c.fillRect(i, j, 1, 1)
+        }
+      })
     })
     baked.set(name, canvas)
   }
@@ -676,25 +675,21 @@ function drawRoom4(ctx: Ctx, v: ClockmakerDraw, crown: boolean): void {
 
 /** The same block in the Crown's materials: blue lacquer in a running bond, gold along its open sides and its underside. */
 function bakeCrownPassage(b: Box): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = b.w
-  canvas.height = b.h
-  const c = canvas.getContext('2d')
-  if (c === null) return canvas
-  const T = CROWN_TERRAIN
-  const trim = [INK_CROWN, T.goldLit, T.gold, T.goldDeep]
-  for (let y = 0; y < b.h; y++) {
-    const row = Math.floor(y / TILE)
-    for (let x = 0; x < b.w; x++) {
-      const edge = Math.min(x, b.w - 1 - x, b.h - 1 - y)
-      const u = (x + (row & 1) * 24) % 48
-      const v = y % TILE
-      const deep = (Math.floor((x + (row & 1) * 24) / 48) * 7 + row * 5) % 3 === 0
-      c.fillStyle = trim[edge] ?? (u === 0 || v === 0 ? T.bodyDeep : v === 1 ? T.shine : deep ? T.bodyDark : T.body)
-      c.fillRect(x, y, 1, 1)
+  return artCanvas(b.w, b.h, (c) => {
+    const T = CROWN_TERRAIN
+    const trim = [INK_CROWN, T.goldLit, T.gold, T.goldDeep]
+    for (let y = 0; y < b.h; y++) {
+      const row = Math.floor(y / TILE)
+      for (let x = 0; x < b.w; x++) {
+        const edge = Math.min(x, b.w - 1 - x, b.h - 1 - y)
+        const u = (x + (row & 1) * 24) % 48
+        const v = y % TILE
+        const deep = (Math.floor((x + (row & 1) * 24) / 48) * 7 + row * 5) % 3 === 0
+        c.fillStyle = trim[edge] ?? (u === 0 || v === 0 ? T.bodyDeep : v === 1 ? T.shine : deep ? T.bodyDark : T.body)
+        c.fillRect(x, y, 1, 1)
+      }
     }
-  }
-  return canvas
+  })
 }
 
 /** The room 2 hanging block baked once from the ground-tile masks (it never moves). */
@@ -706,34 +701,30 @@ let passageArt: { readonly x: number; readonly y: number; readonly w: number; re
  * earthDark then the outline), clipped to the solid's own box so the drawn block is the solid.
  */
 function bakePassage(b: Box): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = b.w
-  canvas.height = b.h
-  const c = canvas.getContext('2d')
-  if (c === null) return canvas
-  const x0 = Math.round(b.x)
-  for (let y = 0; y < b.h; y++) {
-    const row = Math.floor(y / 16)
-    for (let x = 0; x < b.w; x++) {
-      const col = Math.floor((x0 + x) / 16)
-      const base = row === 0 ? GROUND_TOP : GROUND_FILL[(col * 7 + row * 3) % GROUND_FILL.length]!
-      const px = (x0 + x) % 16
-      let ch = base[y % 16]![px]!
-      const top = row === 0
-      if (x === 0 || x === b.w - 1) {
-        if (top && y === 0) ch = '.'
-        else if (top && y === 1) ch = 'L'
-        else ch = ch === 'G' || ch === 'g' || ch === 'L' ? 'L' : 'D'
+  return artCanvas(b.w, b.h, (c) => {
+    const x0 = Math.round(b.x)
+    for (let y = 0; y < b.h; y++) {
+      const row = Math.floor(y / 16)
+      for (let x = 0; x < b.w; x++) {
+        const col = Math.floor((x0 + x) / 16)
+        const base = row === 0 ? GROUND_TOP : GROUND_FILL[(col * 7 + row * 3) % GROUND_FILL.length]!
+        const px = (x0 + x) % 16
+        let ch = base[y % 16]![px]!
+        const top = row === 0
+        if (x === 0 || x === b.w - 1) {
+          if (top && y === 0) ch = '.'
+          else if (top && y === 1) ch = 'L'
+          else ch = ch === 'G' || ch === 'g' || ch === 'L' ? 'L' : 'D'
+        }
+        if (y === b.h - 1) ch = ch === '.' ? '.' : 'o'
+        else if (y === b.h - 2) ch = ch === '.' ? '.' : 'D'
+        const ink = TILE_INK[ch]
+        if (ink === undefined) continue
+        c.fillStyle = ink
+        c.fillRect(x, y, 1, 1)
       }
-      if (y === b.h - 1) ch = ch === '.' ? '.' : 'o'
-      else if (y === b.h - 2) ch = ch === '.' ? '.' : 'D'
-      const ink = TILE_INK[ch]
-      if (ink === undefined) continue
-      c.fillStyle = ink
-      c.fillRect(x, y, 1, 1)
     }
-  }
-  return canvas
+  })
 }
 
 /** Room 2's hanging low passage over the pit: drawn like room 3's hanging walls, running out at the picture's top. */
