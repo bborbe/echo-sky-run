@@ -6,7 +6,6 @@
 // not have — is gone from every level.
 
 import { keyName, type Bindings } from './bindings.ts'
-import { padButtonName } from './gamepad.ts'
 import { LEVEL_MOVES, moveRows, type LevelMove } from './level-moves.ts'
 
 /** The Echo line with the Echo key's name: today's words with the default C. */
@@ -115,7 +114,7 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
       dd.textContent = pad ? row.pad : row.keys
       list.append(dt, dd)
     }
-    hint.textContent = bindings === undefined ? ECHO_HINT : echoHint(pad ? padButtonName('echo') : keyName(bindings.echo[0] ?? 'KeyC'))
+    hint.textContent = bindings === undefined ? ECHO_HINT : echoHint(keyName(bindings.echo[0] ?? 'KeyC'))
     const controlsKey = bindings === undefined ? 'H' : keyName(bindings.controls[0] ?? 'KeyH')
     footer.textContent = pad
       ? 'View / Back — controls again · any button — start'

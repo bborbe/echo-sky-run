@@ -228,7 +228,7 @@ export const LEVEL_META = {
   echoByRunKey: true,
   gullGuards: true,
   /** The hint stone's line, at the first net. */
-  hint: 'HOLD {up} TO CLIMB,  ← OR → AND JUMP TO LEAP OFF',
+  hint: 'HOLD {up} TO CLIMB,  {left} OR {right} AND JUMP TO LEAP OFF',
   music: 'world-2',
   cargo: CARGO,
   artKit: ART_KIT,

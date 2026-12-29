@@ -154,6 +154,7 @@ import {
   QBLOCK_FULL,
   QBLOCK_USED,
   SIGN,
+  SIGN_BLANK,
   SIGN_KEYS,
 } from './props.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS, tileMask } from './tiles.ts'
@@ -348,6 +349,7 @@ const DRAWN: readonly Animation[] = [
   { name: 'cave-flag-claimed', kind: 'prop', keys: CAVE_FLAG_KEYS, frames: CAVE_FLAG_CLAIMED, moves: true },
   { name: 'goal-flag', kind: 'prop', keys: FLAG_KEYS, frames: GOAL_FLAG, moves: true },
   { name: 'sign', kind: 'prop', keys: SIGN_KEYS, frames: [SIGN], moves: false },
+  { name: 'sign-blank', kind: 'prop', keys: SIGN_KEYS, frames: [SIGN_BLANK], moves: false },
   { name: 'hint-mark', kind: 'prop', keys: HINT_MARK_KEYS, frames: [HINT_MARK], moves: false },
 
   { name: 'tile-top', kind: 'tile', keys: TILE_KEYS, frames: [GROUND_TOP], moves: false },

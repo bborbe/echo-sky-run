@@ -16,9 +16,27 @@ export interface HintNames {
   readonly right: string
 }
 
-/** The names for the bindings and device in use. */
+/** A keyboard direction as a hint shows it: the arrows for the arrow keys, else the key's name. */
+function hintKey(code: string): string {
+  if (code === 'ArrowLeft') return '←'
+  if (code === 'ArrowRight') return '→'
+  return keyName(code)
+}
+
+/** The names for the bindings and device in use. Pad Up and Down have no binding row of their own. */
 export function hintNames(isPad: boolean, bindings: Bindings): HintNames {
-  const name = (action: keyof HintNames): string => (isPad ? padButtonName(action) : keyName(bindings[action][0] ?? ''))
+  if (isPad) {
+    return {
+      echo: padButtonName('echo'),
+      run: padButtonName('run'),
+      jump: padButtonName('jump'),
+      up: 'D-pad ↑',
+      down: 'D-pad ↓',
+      left: padButtonName('left'),
+      right: padButtonName('right'),
+    }
+  }
+  const name = (action: keyof HintNames): string => hintKey(bindings[action][0] ?? '')
   return { echo: name('echo'), run: name('run'), jump: name('jump'), up: name('up'), down: name('down'), left: name('left'), right: name('right') }
 }
 

@@ -95,19 +95,36 @@ export function drawLeapBoard(ctx: CanvasRenderingContext2D, spec: LeapBoardSpec
     rect(colour, dir > 0 ? from : to + 5, y - 1, Math.abs(to - from) - 5, 3)
     for (let i = 0; i < 5; i++) rect(colour, dir > 0 ? to - 1 - i : to + i, y - i, 1, 2 * i + 1)
   }
-  /** A keycap; `full` is how much of a hold is done, shown as the hold's own bar on the cap. */
+  /** A keycap; `full` is how much of a hold is done, shown as the hold's own bar on the cap. A
+   *  long key name wraps inside the picture instead of running past its edge. */
   const keycap = (right: number, y: number, h: number, down: boolean, full: number): void => {
-    const w = Math.max(15, textWidth(key) + 6)
+    const maxW = Math.max(15, right - 2)
+    const maxTextW = Math.max(GLYPH_W, maxW - 6)
+    const lines: string[] = []
+    let line = ''
+    for (const ch of key) {
+      if (line !== '' && textWidth(line + ch) > maxTextW) {
+        lines.push(line)
+        line = ch
+      } else line += ch
+    }
+    if (line !== '' || lines.length === 0) lines.push(line)
+    const textW = Math.max(...lines.map((l) => textWidth(l)))
+    const w = Math.max(15, textW + 6)
+    const capH = Math.max(h, lines.length * 7 + (lines.length - 1) + 4)
+    const y0 = Math.min(y, Math.max(0, PICTURE_H - capH))
     const x = right - w
     const sink = down ? 2 : 0
-    rect('#4A5878', x, y + sink, w, h - sink)
-    rect('#FFFFFF', x + 1, y + 1 + sink, w - 2, h - 5)
-    if (full > 0) rect(P.cyanLit, x + 1, y + 1 + sink, Math.round((w - 2) * full), h - 5)
-    if (!down) rect(P.violet, x + 1, y + h - 3, w - 2, 2)
-    let gx = x + Math.floor((w - textWidth(key)) / 2)
-    for (const ch of key) {
-      ctx.drawImage(art.glyph(ch), left + gx, top + y + sink + 2)
-      gx += GLYPH_W + GLYPH_GAP
+    rect('#4A5878', x, y0 + sink, w, capH - sink)
+    rect('#FFFFFF', x + 1, y0 + 1 + sink, w - 2, capH - 5)
+    if (full > 0) rect(P.cyanLit, x + 1, y0 + 1 + sink, Math.round((w - 2) * full), capH - 5)
+    if (!down) rect(P.violet, x + 1, y0 + capH - 3, w - 2, 2)
+    for (let i = 0; i < lines.length; i++) {
+      let gx = x + Math.floor((w - textWidth(lines[i])) / 2)
+      for (const ch of lines[i]) {
+        ctx.drawImage(art.glyph(ch), left + gx, top + y0 + sink + 2 + i * (7 + 1))
+        gx += GLYPH_W + GLYPH_GAP
+      }
     }
   }
 

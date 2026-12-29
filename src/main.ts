@@ -86,7 +86,7 @@ import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
-import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
+import { Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, echoRefusedText, type StepFacts, type StompFact } from './render/juice.ts'
 import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
@@ -1739,7 +1739,7 @@ function advance(input: SimInput): void {
     // Echo whose spot something moved into wants "no room". Both raise the same bubble.
     warpRefusedText: sim.warpRefused
       ? sim.field.echoes.length === 0
-        ? ECHO_REFUSED_TEXT
+        ? echoRefusedText(controlName(controls.isPad(), settings.bindings, 'echo'))
         : WARP_REFUSED_TEXT
       : noWarp.warpOffCue
         ? NO_WARP_TEXT
@@ -2494,9 +2494,11 @@ function menuView(): MenuView | null {
     tileBackdrop: screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
     keys: {
-      controls: controlName(controls.isPad(), settings.bindings, 'controls'),
-      back: controlName(controls.isPad(), settings.bindings, 'pause'),
+      controls: controls.isPad() ? padButtonName('controls') : controlName(false, settings.bindings, 'controls'),
+      back: controls.isPad() ? padButtonName('spin') : controlName(false, settings.bindings, 'pause'),
+      pad: controls.isPad(),
     },
+    capturing,
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
     // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
     finished: screen === 'tiles' && !mapMode && isClockmakerDefeated(save) ? true : undefined,
@@ -2525,9 +2527,9 @@ function menuView(): MenuView | null {
 }
 
 window.addEventListener('keydown', (event) => {
-  // Remember the real letter each key produces on this keyboard (German KeyY gives z, KeyZ gives y),
-  // so the key names shown follow the layout in use.
-  noteKeyLetter(event.code, event.key)
+  // Remember the real letter a real key press produces on this keyboard (German KeyY gives z, KeyZ
+  // gives y), so the key names shown follow the layout in use. A synthetic pad press is ignored.
+  if (event.isTrusted && !event.ctrlKey && !event.metaKey && !event.altKey) noteKeyLetter(event.code, event.key)
   // While the FEEDBACK note box is open every key belongs to it: Enter keeps the note, Esc goes back
   // without it, and any other key types into the field — none reaches the game (no movement, no
   // shortcut, no pause toggle).

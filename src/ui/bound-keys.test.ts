@@ -10,6 +10,10 @@ import { ECHO_HINT, echoHint } from './controls-card.ts'
 import { hintNames, renderHint } from './hint-text.ts'
 import { controlsRowKeys, LEVEL_MOVES, moveRowKeys, moveRows, movesOfLevel } from './level-moves.ts'
 import { settingsHintFor } from './screens.ts'
+import { INK } from '../render/art/palette.ts'
+import { wrapMenuText } from '../render/renderer.ts'
+import { drawSignPlate, wrapPixelText } from '../render/world.ts'
+import { missingGlyphs, textWidth } from '../render/art/font.ts'
 
 afterEach(() => clearKeyLayout())
 
@@ -70,6 +74,11 @@ describe('the hint lines and settings footer', () => {
     expect(renderHint('press {echo} at the top', echoQ)).toBe('press Q at the top')
     const upU = hintNames(false, rebind(DEFAULT_BINDINGS, 'up', ['KeyU']))
     expect(renderHint('HOLD {up} TO CLIMB', upU)).toBe('HOLD U TO CLIMB')
+    // The net hint's three directions follow a rebind and name the pad's own controls.
+    const moved = hintNames(false, rebind(rebind(rebind(DEFAULT_BINDINGS, 'up', ['KeyU']), 'left', ['KeyF']), 'right', ['KeyH']))
+    expect(renderHint(TEST_2_3_META.hint, moved)).toBe('HOLD U TO CLIMB,  F OR H AND JUMP TO LEAP OFF')
+    const pad = hintNames(true, DEFAULT_BINDINGS)
+    expect(renderHint(TEST_2_3_META.hint, pad)).toBe('HOLD D-pad ↑ TO CLIMB,  D-pad ← OR D-pad → AND JUMP TO LEAP OFF')
   })
 
   it('the settings footer keeps ESC with the default pause key, and follows a rebound pause key', () => {
@@ -80,6 +89,18 @@ describe('the hint lines and settings footer', () => {
     const rebindRow = { id: 'rebind' as const, label: 'REBIND ECHO' }
     expect(settingsHintFor(rebindRow)).toBe('< > / SPACE: CHANGE · ESC/B: BACK')
     expect(settingsHintFor(rebindRow, { back: 'P' })).toBe('< > / SPACE: CHANGE · P/B: BACK')
+    // A pad names A and B, never SELECT / SELECT or a lowercase Start; capture names the cancel keys.
+    expect(settingsHintFor(rebindRow, { pad: true })).toBe('< > / A: CHANGE · B: BACK')
+    expect(settingsHintFor(row, { pad: true })).toBe('B: BACK')
+    expect(settingsHintFor(rebindRow, { pad: true, capturing: true })).toBe('B: CANCEL')
+    expect(settingsHintFor(rebindRow, { back: 'P', capturing: true })).toBe('ESC: CANCEL')
+  })
+
+  it('names Numpad Enter apart from Enter', () => {
+    expect(keyName('Enter')).toBe('ENTER')
+    expect(keyName('NumpadEnter')).toBe('NUM ENTER')
+    expect(keyName('NumpadEnter')).not.toBe(keyName('Enter'))
+    expect(missingGlyphs('NUM ENTER')).toEqual([])
   })
 })
 
@@ -101,5 +122,61 @@ describe('the refusal bubble', () => {
     rebound.observe(facts({ echoKey: 'Q' }))
     expect(rebound.refusedText).toBe('JUMP THEN Q')
     expect(rebound.refusedCue).toBeGreaterThan(0)
+    // On a pad the bubble names the pad's Echo button.
+    const pad = new Juice()
+    pad.tick()
+    pad.observe(facts({ echoKey: 'RT' }))
+    expect(pad.refusedText).toBe('JUMP THEN RT')
+  })
+})
+
+describe('long key names fit their box', () => {
+  it('wraps a refusal bubble to the view width, and the default texts stay one line', () => {
+    for (const maxW of [216, 291, 390]) {
+      const one = wrapPixelText('JUMP THEN C', maxW)
+      expect(one).toEqual(['JUMP THEN C'])
+      const lines = wrapPixelText('JUMP THEN BACKSPACE', maxW)
+      expect(lines.join(' ')).toBe('JUMP THEN BACKSPACE')
+      for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(maxW)
+    }
+    const tight = wrapPixelText('JUMP THEN BACKSPACE', 80)
+    expect(tight.length).toBeGreaterThan(1)
+    for (const line of tight) expect(textWidth(line)).toBeLessThanOrEqual(80)
+  })
+
+  it('wraps a settings footer to the view width, keeping the default lines whole', () => {
+    expect(wrapMenuText('< > / SPACE: CHANGE · ESC/B: BACK', 200)).toEqual(['< > / SPACE: CHANGE · ESC/B: BACK'])
+    const lines = wrapMenuText('< > / BACKSPACE: CHANGE · ESC/B: BACK', 200)
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.join(' ')).toBe('< > / BACKSPACE: CHANGE · ESC/B: BACK')
+    for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(200)
+  })
+})
+
+describe('the sign plate shows the live Echo name, and the default art with C', () => {
+  const cell = { x: 16, floor: 48, wave: 0 }
+  const palette = INK
+  function drawPlate(echoKey: string): { drawn: string[]; fills: { x: number; y: number; style: string }[] } {
+    const drawn: string[] = []
+    const fills: { x: number; y: number; style: string }[] = []
+    const ctx = {
+      fillStyle: '',
+      fillRect: (x: number, y: number, w: number, h: number) => {
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) fills.push({ x: x + i, y: y + j, style: String(ctx.fillStyle) })
+      },
+      drawImage: (img: { name: string }) => drawn.push(img.name),
+    } as unknown as CanvasRenderingContext2D
+    const frame = ((name: string) => ({ name, width: 16, height: 32 })) as unknown as Parameters<typeof drawSignPlate>[2]
+    drawSignPlate(ctx, cell as never, frame, echoKey, palette)
+    return { drawn, fills }
+  }
+  it('draws the original sign with C, and the blank plate with the live name otherwise', () => {
+    expect(drawPlate('C').drawn).toEqual(['sign'])
+    const q = drawPlate('Q')
+    expect(q.drawn).toEqual(['sign-blank'])
+    expect(q.fills.some((f) => f.style === palette.steel && f.x >= cell.x && f.x < cell.x + 16)).toBe(true)
+    const pad = drawPlate('RT')
+    expect(pad.drawn).toEqual(['sign-blank'])
+    expect(pad.fills.length).toBeGreaterThan(q.fills.length)
   })
 })

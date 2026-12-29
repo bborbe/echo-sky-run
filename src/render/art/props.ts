@@ -263,6 +263,9 @@ export const SIGN: Mask = [
   '....ooooooooo...'.slice(0, 16),
 ]
 
+/** The Echo sign's plate with the two stamped letters left out: a moved key's live name is drawn there instead. */
+export const SIGN_BLANK: Mask = SIGN.map((row, y) => (y >= 4 && y <= 8 ? `${row.slice(0, 3)}${'p'.repeat(10)}${row.slice(13)}` : row))
+
 /**
  * The hint stone's mark: an amber diamond, deliberately not a `?`. The stone teaches help; the `?`
  * block dispenses an item. Drawn as the `?` block's own sprite — even translucent and lifted — the

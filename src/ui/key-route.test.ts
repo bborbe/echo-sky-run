@@ -352,3 +352,14 @@ describe('held keys keep their input source', () => {
     expect(held.size).toBe(0)
   })
 })
+
+describe('the Controls key the player moved still opens the card', () => {
+  it('opens the controls card from the bound key and from pad SELECT, not only H', () => {
+    const moved = rebind(DEFAULT_BINDINGS, 'controls', ['KeyQ'])
+    const state = { ...IN_LEVEL, bindings: moved }
+    expect(routeKeyDown(state, 'KeyQ')).toEqual({ kind: 'controls' })
+    expect(routeKeyDown(state, 'KeyH')).toEqual({ kind: 'controls' })
+    expect(padCodes(pad([PAD.SELECT]), moved)).toEqual(['KeyQ'])
+    expect(routeKeyDown(state, padCodes(pad([PAD.SELECT]), moved)[0]!)).toEqual({ kind: 'controls' })
+  })
+})

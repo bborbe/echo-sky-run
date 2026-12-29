@@ -91,7 +91,8 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
   // holds the clock and ignores the press until then). No card, fullscreen or export key outranks it. Only a fresh
   // press skips: the jump key of the last hit may still be down.
   if (state.screen === 'clockending') return options.repeat === true ? { kind: 'repeat' } : { kind: 'skip-ending' }
-  if (code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
+  // The Controls key opens the card wherever it is bound; H stays a fixed key so an old habit still works.
+  if (state.bindings.controls.includes(code) || code === 'KeyH') return options.repeat === true ? { kind: 'repeat' } : { kind: 'controls' }
   if (code === 'KeyF') return { kind: 'fullscreen' }
   // E exports the recorded deaths, only when `?record=1` asked for a recorder.
   if (code === 'KeyE' && state.deathRecorder) return { kind: 'export-deaths' }

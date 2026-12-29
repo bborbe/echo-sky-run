@@ -107,6 +107,7 @@ const KEY_NAMES = new Map<string, string>([
   ['ArrowUp', 'UP'],
   ['ArrowDown', 'DOWN'],
   ['Escape', 'ESC'],
+  ['NumpadEnter', 'NUM ENTER'],
 ])
 
 /** Real letters for key codes from the browser's keyboard layout (e.g. German KeyY -> Z), when known. */
@@ -133,7 +134,8 @@ export async function loadKeyLayout(
   try {
     const map = await nav?.keyboard?.getLayoutMap?.()
     if (map === undefined) return
-    for (const [code, label] of map) noteKeyLetter(code, label)
+    // A real press already captured wins over a late map reading.
+    for (const [code, label] of map) if (!LAYOUT_LETTERS.has(code)) noteKeyLetter(code, label)
   } catch {
     // No layout map (an older browser or a refused permission): the codes' own names stay.
   }

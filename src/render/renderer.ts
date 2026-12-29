@@ -158,8 +158,10 @@ export interface MenuView {
   readonly tileScroll?: number
   /** Seconds into The Clockmaker's ending, while the `clockending` screen is up. */
   readonly endingClock?: number
-  /** The control names the menu hints show: the controls key and the back (pause) key. */
-  readonly keys?: { readonly controls: string; readonly back: string }
+  /** The control names the menu hints show: the controls key, the back key, and the device. */
+  readonly keys?: { readonly controls: string; readonly back: string; readonly pad?: boolean }
+  /** True while a rebind row waits for a key press: the footer names the cancel keys. */
+  readonly capturing?: boolean
   /**
    * True once The Clockmaker is beaten: the tile screen draws the finished mark by its title and on
    * the finished level's tile (`finishedNode`), the screen a normal player really sees.
@@ -225,6 +227,37 @@ const MENU_HINT: Readonly<Record<Exclude<GameScreen, 'level' | 'clockending'>, s
   settings: OVERLAY_TEXT.settingsHint,
   results: OVERLAY_TEXT.selectHint,
   ending: OVERLAY_TEXT.selectHint,
+}
+
+/** Break a menu footer line into lines that fit `maxW` pixels (at spaces, or inside a long word). */
+export function wrapMenuText(text: string, maxW: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    const candidate = line === '' ? word : `${line} ${word}`
+    if (textWidth(candidate) <= maxW) {
+      line = candidate
+      continue
+    }
+    if (line !== '') {
+      lines.push(line)
+      line = ''
+    }
+    if (textWidth(word) <= maxW) {
+      line = word
+      continue
+    }
+    let part = ''
+    for (const ch of word) {
+      if (part !== '' && textWidth(part + ch) > maxW) {
+        lines.push(part)
+        part = ch
+      } else part += ch
+    }
+    line = part
+  }
+  if (line !== '' || lines.length === 0) lines.push(line)
+  return lines
 }
 
 /**
@@ -1037,17 +1070,24 @@ export class Renderer {
     const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
     // The settings screen's footer line names how the selected row is changed; the panel is sized
     // for the widest line it can show, so moving the selection never resizes the panel.
-    const keys = view.keys
-    const menuHint = (screen: Exclude<GameScreen, 'level' | 'clockending'>): string =>
-      screen === 'pause' && keys !== undefined ? OVERLAY_TEXT.pausedControls.replace('H', keys.controls) : MENU_HINT[screen]
+    const keys = view.keys === undefined ? undefined : { ...view.keys, capturing: view.capturing === true }
+    const menuHint = (screen: Exclude<GameScreen, 'level' | 'clockending'>): string => {
+      if (screen !== 'pause' || keys === undefined) return MENU_HINT[screen]
+      // Keyboard keeps today's line with the Controls key set; a pad names its own button only.
+      return keys.pad === true ? `${keys.controls}: CONTROLS` : OVERLAY_TEXT.pausedControls.replace('H', keys.controls)
+    }
     const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index], keys) : menuHint(view.screen)
+    const maxHintW = Math.max(40, this.viewW - 24)
+    const hintLines = wrapMenuText(hint, maxHintW)
     const subtitle: string | null = null
     const stats = view.screen === 'results'
     const sliders = view.screen === 'settings'
 
-    let contentW = Math.max(textWidth(heading), textWidth(hint))
+    let contentW = Math.max(textWidth(heading), ...hintLines.map((l) => textWidth(l)))
     if (view.screen === 'settings') {
-      for (const item of view.items) contentW = Math.max(contentW, textWidth(settingsHintFor(item, keys)))
+      for (const item of view.items) {
+        for (const line of wrapMenuText(settingsHintFor(item, keys), maxHintW)) contentW = Math.max(contentW, textWidth(line))
+      }
     }
     if (subtitle !== null) contentW = Math.max(contentW, textWidth(subtitle))
     for (const item of view.items) {
@@ -1078,7 +1118,7 @@ export class Renderer {
     for (const line of statLines) contentW = Math.max(contentW, textWidth(line))
 
     const w = Math.min(this.viewW - 16, contentW + 24)
-    const lines = (subtitle === null ? 0 : 1) + statLines.length
+    const lines = (subtitle === null ? 0 : 1) + statLines.length + (hintLines.length - 1)
     const m = panelMetrics(lines, view.items.length)
     const h = panelHeight(lines, view.items.length, m)
     const x = Math.round((this.viewW - w) / 2)
@@ -1117,7 +1157,10 @@ export class Renderer {
       cy += ROW_H
     }
     cy += m.rowGap
-    this.centred(hint, cx, cy, 'echo')
+    for (const line of hintLines) {
+      this.centred(line, cx, cy, 'echo')
+      cy += 10
+    }
   }
 
   /** Draw The Clockmaker's ending at its own clock and record the lines it drew for the browser check. */
