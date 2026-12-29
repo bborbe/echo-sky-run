@@ -8,7 +8,11 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.73.0
+
+- feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row
+
+## v0.72.0
 
 - feat: the three things World 1 never explained are now said, in drawing, text and sound only (no tile, rule or simulation result changes): the secret switch (`X`, the golden spiky knob) sinks on its first touch of a run and stays down, with a short golden flash (still under reduced motion), a short chime of its own (`secret-found`) and the message `SECRET LEVEL FOUND` in the style of `FLAG MAKES YOU BIG` when the save did not know the exit yet (a known exit gets the flash and chime only; a practice start records nothing as before); getting on Nimbus shows `HOLD <jump key> TO GLIDE` with the bound key's name, once per level run; the one flag that makes Pip big (the simulation's `superCheckpoint`) wears a small mushroom mark on its cloth, before and after it is claimed, in every world's look, while the other flags stay plain. The stored live-level baselines change in drawing only, for the 19 levels with such a flag: 1-1, 1-2, 1-3, 1-4, 2-1, 2-3, 2-4, 3-1, 3-2, 3-3, 3-4, 4-1, 4-2, 4-3, 4-4, 5-1, 5-2, 5-3, 5-4
 - feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout

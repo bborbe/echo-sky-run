@@ -39,6 +39,8 @@ export interface KeyRouteState {
   readonly entrance?: boolean
   /** A boss is falling after the winning hit (FISTS): any key shortens it, as it skips the entrance. */
   readonly fall?: boolean
+  /** The screen the settings were opened from: `tiles` makes Esc a fixed menu key there. */
+  readonly settingsOrigin?: GameScreen | null
 }
 
 export interface KeyRouteOptions {
@@ -102,7 +104,10 @@ export function routeKeyDown(state: KeyRouteState, code: string, options: KeyRou
     if (options.dedicatedJump === true) {
       return options.repeat === true ? { kind: 'repeat' } : { kind: 'menu', code: PAD_CONFIRM }
     }
-    const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code)
+    // Esc is a fixed menu key on the level selection and on the settings opened from it, whatever
+    // Pause and Spin are bound to; a waiting rebind row and fullscreen keep their handling above.
+    const fixedMenuBack = code === 'Escape' && (state.screen === 'tiles' || (state.screen === 'settings' && state.settingsOrigin === 'tiles'))
+    const once = CONFIRM_CODES.has(code) || backCodes(state.bindings).has(code) || fixedMenuBack
     return options.repeat === true && once ? { kind: 'repeat' } : { kind: 'menu', code }
   }
   // Held, the pause key would open and close the pause menu in turns.

@@ -279,6 +279,28 @@ describe("The Clockmaker's ending screen", () => {
   })
 })
 
+describe('Esc is a fixed menu key on the level selection and the settings opened from it', () => {
+  // Pause and Spin rebound away from Escape: backCodes no longer holds it.
+  const rebound = rebind(rebind(DEFAULT_BINDINGS, 'pause', ['KeyU']), 'spin', ['KeyI'])
+  const tiles: KeyRouteState = { screen: 'tiles', controlsVisible: false, capturing: false, bindings: rebound, deathRecorder: false }
+
+  it('reaches the menu fresh and is swallowed while held, whatever Pause and Spin are bound to', () => {
+    expect(routeKeyDown(tiles, 'Escape')).toEqual({ kind: 'menu', code: 'Escape' })
+    expect(routeKeyDown(tiles, 'Escape', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+
+  it('reaches the menu in the settings opened from the level selection too, and is swallowed while held', () => {
+    const settings: KeyRouteState = { ...tiles, screen: 'settings', settingsOrigin: 'tiles' }
+    expect(routeKeyDown(settings, 'Escape')).toEqual({ kind: 'menu', code: 'Escape' })
+    expect(routeKeyDown(settings, 'Escape', { repeat: true })).toEqual({ kind: 'repeat' })
+  })
+
+  it('keeps the rebind capture and fullscreen handling first', () => {
+    expect(routeKeyDown({ ...tiles, screen: 'settings', settingsOrigin: 'tiles', capturing: true }, 'Escape')).toEqual({ kind: 'cancel-capture' })
+    expect(routeKeyDown(tiles, 'Escape', { escapeLeavesFullscreen: true })).toEqual({ kind: 'ignore' })
+  })
+})
+
 describe('holding H does not toggle the controls card', () => {
   it('opens it on the fresh press and keeps it open through the auto-repeats', () => {
     const closed: KeyRouteState = { ...IN_LEVEL, controlsVisible: false }
