@@ -2425,14 +2425,14 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
-/** The preview level's drawing metadata (puff, cases, rattle), resolved once per level: the menu draws every frame. */
+/** The preview level's drawing metadata (puff, cases, rattle, sign boards), resolved once per level: the menu draws every frame. */
 let previewDrawOf: { readonly id: string; readonly draw: PreviewDraw } | null = null
 function previewWorld(levelId: string | null): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
   if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
     const meta = levelDrawMeta(levelId)
-    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true } }
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, signs: meta.signs } }
   }
   return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
@@ -3092,6 +3092,7 @@ function frame(now: number): void {
     echoLimit:
       sim.rules.echoLimit !== undefined ? sim.rules.echoLimit : roomEchoLimit(sim.rules.echoRooms, sim.echoRoom),
     echoRooms: sim.rules.echoRooms,
+    signs: drawMeta.signs,
     echoFlashF: sim.echoLampFlashF,
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,

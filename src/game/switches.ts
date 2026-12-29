@@ -70,6 +70,12 @@ export interface GateCue {
   readonly switchCol: number
   /** The gate's column, the `D` tile. */
   readonly gateCol: number
+  /**
+   * The cable bends along the gate's wall to the gate's edge (B-2's four pairs whose gear row misses
+   * the gate): it runs at the gear's row to the gate's column, turns and ends at the gate's top or
+   * bottom edge. Without it the cable runs straight to the gate's side, as B-1 and the live levels do.
+   */
+  readonly bend?: boolean
 }
 
 export interface Door {
@@ -147,6 +153,26 @@ export function gateCued(
   const swCol = Math.round(sw.x / TILE)
   const gateCol = Math.round(door.x / TILE)
   for (let i = 0; i < cues.length; i++) if (cues[i]!.switchCol === swCol && cues[i]!.gateCol === gateCol) return true
+  return false
+}
+
+/**
+ * True when the door's cue declares the bent cable (`GateCue.bend`): the painter turns at the gate's
+ * column and ends at the gate's edge. Only the declared pairs; every other cued gate keeps the straight
+ * run. Drawing only.
+ */
+export function gateBent(
+  field: SwitchField,
+  door: Door,
+  rules: { readonly gateCues?: readonly GateCue[] },
+): boolean {
+  const sw = switchOf(field, door)
+  if (sw === null) return false
+  const cues = rules.gateCues
+  if (cues === undefined) return false
+  const swCol = Math.round(sw.x / TILE)
+  const gateCol = Math.round(door.x / TILE)
+  for (let i = 0; i < cues.length; i++) if (cues[i]!.switchCol === swCol && cues[i]!.gateCol === gateCol) return cues[i]!.bend === true
   return false
 }
 
