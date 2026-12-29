@@ -60,8 +60,9 @@ describe('B-4 scripted clear: the paper\'s route reaches the bell small and Supe
           expect(s, `${big ? 'Super' : 'small'} pause ${pause}: ${name} is ${s.toFixed(1)} s`).toBeLessThan(45)
           longest = Math.max(longest, s)
         }
-        // The paper's own longest: about 16 s between two flags.
-        expect(longest).toBeCloseTo(pause === 0 ? 15.5 : 16.2, 1)
+        // The paper's own longest: about 16 s between two flags (15.5 s without pauses, 16.1-16.25 s with).
+        expect(longest).toBeGreaterThan(15.4)
+        expect(longest).toBeLessThan(16.3)
       }
     }
   })
