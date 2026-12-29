@@ -86,8 +86,8 @@ import { atRiggingTop, stepPlayer } from './physics/player.ts'
 import { isSolid, parseLevel, tileAt } from './physics/tilemap.ts'
 import { fistsJuice } from './render/fists-juice.ts'
 import { newOxDeathFlash, oxDrawView, oxHoldTick, oxStepJuice } from './render/ox-juice.ts'
-import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, type StepFacts, type StompFact } from './render/juice.ts'
-import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, type NoWarpCueState } from './render/cue-facts.ts'
+import { ECHO_REFUSED_TEXT, Juice, NO_WARP_TEXT, WARP_REFUSED_TEXT, baronHitThisStep, nimbusGlideText, type StepFacts, type StompFact } from './render/juice.ts'
+import { cueFacts, NO_WARP_CUE_IDLE, stepNoWarpCue, stepSecretNimbus, type NoWarpCueState } from './render/cue-facts.ts'
 import { chaserFlashAt, stepChaserFlash, type ChaserFlashMap } from './render/chaser-flash.ts'
 import { WarpFx } from './render/warp-fx.ts'
 import { skyColourAt } from './render/parallax.ts'
@@ -1411,6 +1411,7 @@ function advance(input: SimInput): void {
   const powerBefore = sim.power
   const goalBefore = sim.goalReached
   const switchBefore = sim.secretSwitchTouched
+  const nimbusBefore = sim.nimbus.mounted
   const relicsBefore = sim.relicCoins.collected
   const warpFiredBefore = sim.warpFired
   const blocksBefore = sim.usedBlocks.size
@@ -1609,6 +1610,14 @@ function advance(input: SimInput): void {
     reset: died || sim.roomRestarts > roomRestartsBefore || sim.echoRoom !== roomBefore || sim.goalReached,
   })
   noWarpCueState = noWarp.state
+  // The secret switch's first touch of the run: its golden flash plays, and the SECRET LEVEL FOUND
+  // message only when the save did not know this exit before the touch (a practice start records
+  // nothing as before, so the save still decides). Nimbus's glide hint shows when Pip gets on.
+  const secretNimbus = stepSecretNimbus(
+    { switchTouched: switchBefore, nimbusMounted: nimbusBefore },
+    { switchTouched: sim.secretSwitchTouched, nimbusMounted: sim.nimbus.mounted, secretExitKnown: secretExitStateNow(currentLevel) === true },
+  )
+  const { secretTouched, secretFound, nimbusMounted } = secretNimbus
   const facts: StepFacts = {
     inputDir,
     grounded: p.grounded,
@@ -1635,6 +1644,10 @@ function advance(input: SimInput): void {
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
         : null,
     flagGrew: sim.flagGrew,
+    secretTouched,
+    secretFound,
+    nimbusMounted,
+    ...(nimbusMounted ? { nimbusText: nimbusGlideText(keyName(settings.bindings.jump[0])) } : {}),
     // The coin cue and the spent-Echo lift sign, from the shared pure facts (cue-facts.ts): a coin
     // taken this step; the sign on landing on a lift with a spent Echo or on the game's own charge
     // refusal there, and its state while he rests on that lift.
@@ -3010,6 +3023,7 @@ function frame(now: number): void {
       sim.checkpoint !== null && sim.respawn.x === sim.checkpoint.x && sim.respawn.y === sim.checkpoint.y,
     respawnX: sim.respawn.x,
     superCheckpoint: sim.superCheckpoint,
+    secretSwitchDown: sim.secretSwitchTouched,
     // The vault's own grant: 1-S carries `goggles` on its metadata, every other level does not.
     goggles: drawMeta.goggles,
     pose: animator.pose,
@@ -3298,6 +3312,10 @@ interface EchoSkyRunTestApi {
   refusalCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The flag-growth bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
   grewCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The SECRET LEVEL FOUND bubble as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  secretCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
+  /** The Nimbus glide hint as drawn: its text, whether it is active, and its world box. Null when none is up. */
+  nimbusCue(): { text: string; active: boolean; x: number; y: number; w: number; h: number } | null
   /** The sign of an Echo a wall refused: where the Echo would have stood and the parts in the wall. Null when none is up. */
   wallSign(): { left: number; box: { x: number; y: number; w: number; h: number }; parts: { x: number; y: number; w: number; h: number }[] } | null
   /** World 3: true while a warp is available. The rope is drawn on exactly this predicate. */
@@ -3623,6 +3641,9 @@ const api: EchoSkyRunTestApi = {
       sy: scale.sy,
       dust: juice.particles.filter((p) => p.active && p.kind === 'dust').length,
       refusedCue: juice.refusedCue,
+      secretFlash: juice.secretFlash,
+      secretCue: juice.secretCue,
+      nimbusCue: juice.nimbusCue,
       coinCue: juice.coinCue,
       liftSpentCue: juice.liftSpentCue,
     }
@@ -3712,6 +3733,34 @@ const api: EchoSkyRunTestApi = {
     if (juice.grewCue > 0) {
       return {
         text: juice.grewText,
+        active: true,
+        x: cue === null ? 0 : cue.x,
+        y: cue === null ? 0 : cue.y,
+        w: cue === null ? 0 : cue.w,
+        h: cue === null ? 0 : cue.h,
+      }
+    }
+    return cue === null ? null : { ...cue, active: false }
+  },
+  secretCue: () => {
+    const cue = renderer.secretCue()
+    if (juice.secretCue > 0) {
+      return {
+        text: juice.secretText,
+        active: true,
+        x: cue === null ? 0 : cue.x,
+        y: cue === null ? 0 : cue.y,
+        w: cue === null ? 0 : cue.w,
+        h: cue === null ? 0 : cue.h,
+      }
+    }
+    return cue === null ? null : { ...cue, active: false }
+  },
+  nimbusCue: () => {
+    const cue = renderer.nimbusCue()
+    if (juice.nimbusCue > 0) {
+      return {
+        text: juice.nimbusText,
         active: true,
         x: cue === null ? 0 : cue.x,
         y: cue === null ? 0 : cue.y,

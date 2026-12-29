@@ -52,6 +52,8 @@ const MOVING = new Set([
   'qblock-full',
   'checkpoint-open',
   'checkpoint-claimed',
+  'checkpoint-super-open',
+  'checkpoint-super-claimed',
   'cave-flag-claimed',
   'live-slime-rest',
   'live-slime-crouch',

@@ -145,6 +145,8 @@ import {
   BLOCK_KEYS,
   CHECKPOINT_CLAIMED,
   CHECKPOINT_OPEN,
+  CHECKPOINT_SUPER_CLAIMED,
+  CHECKPOINT_SUPER_OPEN,
   FLAG_KEYS,
   GOAL_FLAG,
   HINT_MARK,
@@ -343,6 +345,9 @@ const DRAWN: readonly Animation[] = [
   { name: 'mushroom', kind: 'prop', keys: MUSHROOM_KEYS, frames: [MUSHROOM], moves: false },
   { name: 'checkpoint-open', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_OPEN, moves: true },
   { name: 'checkpoint-claimed', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_CLAIMED, moves: true },
+  // The flag that makes Pip big: the same flag with the mushroom mark on its cloth, open and claimed.
+  { name: 'checkpoint-super-open', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_SUPER_OPEN, moves: true },
+  { name: 'checkpoint-super-claimed', kind: 'prop', keys: FLAG_KEYS, frames: CHECKPOINT_SUPER_CLAIMED, moves: true },
   // World 3's own checkpoint flag: limp and dull, or flying and bright.
   { name: 'cave-flag-open', kind: 'prop', keys: CAVE_FLAG_KEYS, frames: [CAVE_FLAG_OPEN], moves: false },
   { name: 'cave-flag-claimed', kind: 'prop', keys: CAVE_FLAG_KEYS, frames: CAVE_FLAG_CLAIMED, moves: true },

@@ -63,6 +63,28 @@ export const FLAG_GREW_F = 90
 /** The reason shown at the moment the late flag grows Pip. */
 export const FLAG_GREW_TEXT = 'FLAG MAKES YOU BIG'
 /**
+ * How long the secret switch's golden flash plays: 0.4 s at 60 Hz. It still plays under reduced
+ * motion: the flash is the switch's answer, not motion decoration, and it is the one golden cue the
+ * setting leaves alone.
+ */
+export const SECRET_FLASH_F = 24
+/**
+ * How long the SECRET LEVEL FOUND message stays up: 2 s at 60 Hz, in the brass bubble FLAG MAKES YOU
+ * BIG uses, long enough to read the longer line after the switch goes down.
+ */
+export const SECRET_FOUND_F = 120
+/** The message the first touch of a secret switch shows when the save did not know the exit yet. */
+export const SECRET_FOUND_TEXT = 'SECRET LEVEL FOUND'
+/**
+ * How long the Nimbus glide hint stays up: 2 s at 60 Hz, in the same brass bubble, with the bound
+ * jump key's name in it (`HOLD SPACE TO GLIDE`). It shows once per level run, when Pip gets on.
+ */
+export const NIMBUS_CUE_F = 120
+/** The glide hint's words, with the bound jump key's name. */
+export function nimbusGlideText(key: string): string {
+  return `HOLD ${key} TO GLIDE`
+}
+/**
  * How long the Relic Coin cue stays up: 1 s at 60 Hz. It names what the coin was and how many of the
  * level's coins are found, above Pip, the moment one is touched.
  */
@@ -182,6 +204,14 @@ export interface StepFacts {
   readonly echoRefusal?: EchoRefusal | null
   /** The midpoint flag grew a Small Pip to Super this step: the bubble says why. */
   readonly flagGrew?: boolean
+  /** The secret switch was touched for the first time in this run: its golden flash plays. */
+  readonly secretTouched?: boolean
+  /** The touch found an exit the save did not know yet: the SECRET LEVEL FOUND bubble shows. */
+  readonly secretFound?: boolean
+  /** Pip got on Nimbus this step: the glide hint shows, once per level run. */
+  readonly nimbusMounted?: boolean
+  /** The glide hint's words, with the bound jump key's name. */
+  readonly nimbusText?: string
   /** A Relic Coin was taken this step: the coin cue shows above Pip for a moment. */
   readonly relicTaken?: boolean
   /**
@@ -335,6 +365,18 @@ export class Juice {
   grewCue = 0
   /** The text the flag-growth bubble carries. */
   grewText = FLAG_GREW_TEXT
+  /** Frames left on the secret switch's golden flash; counted under reduced motion too. */
+  secretFlash = 0
+  /** Frames left on the SECRET LEVEL FOUND bubble: the switch's first touch, when the exit is new. */
+  secretCue = 0
+  /** The text the secret-found bubble carries. */
+  secretText = SECRET_FOUND_TEXT
+  /** Frames left on the Nimbus glide hint above Pip. */
+  nimbusCue = 0
+  /** The glide hint's words, with the bound jump key's name. */
+  nimbusText = nimbusGlideText('SPACE')
+  /** True once the glide hint has been shown in this run: it comes once per level run. */
+  private nimbusShown = false
   /** Frames left on the Relic Coin cue above Pip: the coin taken and how many are found. */
   coinCue = 0
   /** Frames left on the spent-Echo sign above Pip on a lift. */
@@ -403,6 +445,12 @@ export class Juice {
     this.refusedJoinedLift = false
     this.grewCue = 0
     this.grewText = FLAG_GREW_TEXT
+    this.secretFlash = 0
+    this.secretCue = 0
+    this.secretText = SECRET_FOUND_TEXT
+    this.nimbusCue = 0
+    this.nimbusText = nimbusGlideText('SPACE')
+    this.nimbusShown = false
     this.coinCue = 0
     this.liftSpentCue = 0
     this.clearWallSign()
@@ -518,14 +566,24 @@ export class Juice {
     if (this.refusedCue > 0) this.refusedCue -= 1
     const liftWasUp = this.liftSpentCue > 0
     const grewWasUp = this.grewCue > 0
+    const secretWasUp = this.secretCue > 0
+    const nimbusWasUp = this.nimbusCue > 0
+    // The golden flash is the switch's own answer and is never held back: it plays under reduced
+    // motion and while any other bubble is up.
+    if (this.secretFlash > 0) this.secretFlash -= 1
     // The flag-growth reason's count is paused while a refusal or the spent-Echo lift sign holds the
     // spot above Pip, so the time it had left is still readable once the bubble is gone.
     if (this.grewCue > 0 && !refusedWasUp && !liftWasUp) this.grewCue -= 1
+    // The secret-found message and the Nimbus glide hint wait their turn like the coin cue: each one's
+    // time stands still while a bubble of its own or higher holds the spot above Pip.
+    if (this.secretCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp) this.secretCue -= 1
+    if (this.nimbusCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp && !secretWasUp) this.nimbusCue -= 1
     // The coin cue waits its turn: its time stands still while any other bubble holds the spot
-    // above Pip (refusal, lift sign, flag growth), so it comes afterwards with its full time left.
+    // above Pip (refusal, lift sign, flag growth, secret found, Nimbus hint), so it comes afterwards
+    // with its full time left.
     // The spent-Echo sign always runs: on a press it shares its bubble with the refusal's words and
     // fades in with them.
-    if (this.coinCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp) this.coinCue -= 1
+    if (this.coinCue > 0 && !refusedWasUp && !liftWasUp && !grewWasUp && !secretWasUp && !nimbusWasUp) this.coinCue -= 1
     if (this.liftSpentCue > 0) this.liftSpentCue -= 1
     // A charge refusal that shared the lift sign's bubble ends with it: once the picture is gone the
     // refusal must not come back as a red bubble for its remaining frames.
@@ -726,6 +784,21 @@ export class Juice {
       this.grewCue = FLAG_GREW_F
       this.grewText = FLAG_GREW_TEXT
     }
+    if (f.secretTouched === true) {
+      // The secret switch's golden flash plays on its first touch of the run, still under reduced
+      // motion. The message only when the save did not know the exit before this touch.
+      this.secretFlash = SECRET_FLASH_F
+      if (f.secretFound === true) {
+        this.secretCue = SECRET_FOUND_F
+        this.secretText = SECRET_FOUND_TEXT
+      }
+    }
+    if (f.nimbusMounted === true && !this.nimbusShown) {
+      // Getting on Nimbus: how to glide, once per level run, with the bound jump key's name.
+      this.nimbusShown = true
+      this.nimbusCue = NIMBUS_CUE_F
+      this.nimbusText = f.nimbusText ?? this.nimbusText
+    }
     if (f.relicTaken === true) {
       // A Relic Coin taken: the coin cue shows what it was and how many are found.
       this.coinCue = COIN_CUE_F
@@ -799,13 +872,17 @@ export class Juice {
       this.refusedCharge = false
       this.refusedJoinedLift = false
       this.grewCue = 0
+      this.secretCue = 0
+      this.nimbusCue = 0
       this.coinCue = 0
       this.liftSpentCue = 0
     }
   }
 
-  /** The level is cleared (the results or ending screen shows): the coin cue and the lift sign end. */
+  /** The level is cleared (the results or ending screen shows): the bubbles and the lift sign end. */
   clearOnLevelClear(): void {
+    this.secretCue = 0
+    this.nimbusCue = 0
     this.coinCue = 0
     this.liftSpentCue = 0
     this.refusedJoinedLift = false

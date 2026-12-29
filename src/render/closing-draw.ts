@@ -13,6 +13,8 @@ import type { GreatClock, PrismKit, PrismShaft } from '../levels/art-kit.ts'
 import { pastDoor, shutterFollow } from '../levels/cathedral-cues.ts'
 import { TILE } from '../physics/constants.ts'
 import { CHECKPOINT, CHECKPOINT_AT_HEIGHT, DOOR, ECHO_SWITCH, PISTON, PISTON_PHASE_2, RELIC_COIN, SWITCH_TIMED_DOOR, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
+import { paintMushroomMark } from './art/mushroom-mark.ts'
+import { isSuperFlag } from './super-flag.ts'
 import {
   DOOR_JAMB_W,
   DOOR_LEAF_H,
@@ -1071,6 +1073,11 @@ export class RoomArt {
       // Knob, cloth and foot as they are, and as much of the pole between them as the flag is tall.
       ctx.drawImage(img, 0, 0, img.width, tall - FLAG_FOOT, x, floor - tall, img.width, tall - FLAG_FOOT)
       ctx.drawImage(img, 0, img.height - FLAG_FOOT, img.width, FLAG_FOOT, x, floor - FLAG_FOOT, img.width, FLAG_FOOT)
+      // The flag that makes Pip big wears the mushroom mark on its cloth: on the flying cloth when
+      // claimed, on the limp one before.
+      if (isSuperFlag(state, x, floor - TILE)) {
+        paintMushroomMark(ctx, x + (claimed ? 13 : 10), floor - tall + (claimed ? 9 : 11), palette)
+      }
       return true
     }
     return false

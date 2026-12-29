@@ -121,6 +121,8 @@ import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
 import { paintGuardedWay, paintWayPicture, wayBounds, type WayBounds } from './art/hatch.ts'
 import { ECHO_KEYS, RING_SIZE, SPAWN_RING_RADII, ghostMask, litSegments, spawnRingMask } from './art/fx.ts'
 import { CLEAR, flipMask, type Keys, type Mask } from './art/mask.ts'
+import { paintMushroomMark } from './art/mushroom-mark.ts'
+import { isSuperFlag } from './super-flag.ts'
 import { PILE_WATERLINE, BUOY_H, BUOY_LAMP, BUOY_W, FLAG_FRAMES, FLAG_W, SLING_H, SWITCH_PLATE_H, SWITCH_PLATE_W, buoyColour, buoyMask, cargoGrid, flagColour, flagMask, harbourColours, harbourGrid, harbourSwitchColour, harbourSwitchMask, isHarbour, sailGrid } from './art/harbour.ts'
 import { SAIL_FRAMES } from './art/harbour-ship.ts'
 import {
@@ -171,7 +173,7 @@ import { bake, paint, type Baked } from './atlas.ts'
 import type { NearMill } from './background.ts'
 import { overlayOrigin, spriteOrigin } from './anchor.ts'
 import { VIEW_H } from './camera.ts'
-import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F } from './juice.ts'
+import { COIN_CUE_F, ECHO_REFUSED_F, FLAG_GREW_F, Juice, LIFT_SPENT_F, NIMBUS_CUE_F, SECRET_FLASH_F, SECRET_FOUND_F } from './juice.ts'
 import { clearOfLeapBoards, drawLeapBoard, LEAP_BOARD_W, type LeapBoardArt, type LeapBoardSpec } from './leap-board.ts'
 import { drawPassBoard, PASS_BOARD_W, type PassBoardSpec } from './pass-board.ts'
 import { drawPlates, PLATE_CABLE_FLASH_F } from './plate-draw.ts'
@@ -359,6 +361,11 @@ export interface WorldState {
   readonly respawnX: number
   /** The midpoint flag that grants Super, as the simulation placed it. Optional: previews may omit it. */
   readonly superCheckpoint?: { readonly x: number; readonly y: number } | null
+  /**
+   * True once this run has touched the level's secret switch: it draws sunk and stays so. Drawing
+   * only — the latch is the simulation's `secretSwitchTouched`. Absent on previews and before a touch.
+   */
+  readonly secretSwitchDown?: boolean
   /** Pip's pose, from the shell's animator. */
   readonly pose: PipPose
   readonly poseFrame: number
@@ -615,7 +622,16 @@ function flagClaimed(state: WorldState, x: number): boolean {
 }
 
 const DRAW_CHECKPOINT: PropPainter = (ctx, cell, frame, state) => {
-  const img = frame(flagClaimed(state, cell.x) ? 'checkpoint-claimed' : 'checkpoint-open', cell.wave, 1)
+  const claimed = flagClaimed(state, cell.x)
+  // The flag that makes Pip big wears the mushroom mark on its cloth, before and after it is claimed.
+  const name = isSuperFlag(state, cell.x, cell.floor - TILE)
+    ? claimed
+      ? 'checkpoint-super-claimed'
+      : 'checkpoint-super-open'
+    : claimed
+      ? 'checkpoint-claimed'
+      : 'checkpoint-open'
+  const img = frame(name, cell.wave, 1)
   ctx.drawImage(img, cell.x, cell.floor - img.height)
 }
 
@@ -780,14 +796,47 @@ const DRAW_MOVING_WALL: PropPainter = (ctx, cell, _frame, state) => {
   }
 }
 
+/** How far the secret switch sinks into its cell once touched: it stays down for the rest of the run. */
+export const SECRET_SWITCH_SINK_PX = 6
+
 /**
- * The secret switch: the brass plate that unlocks the secret level. It latches on contact rather
- * than holding a door open, so it has no pressed/idle read of its own — it stands on its cell and
- * the save remembers the touch.
+ * The secret switch: the brass plate that unlocks the secret level. It latches on contact and stays
+ * down: the first touch of a run sinks it by `SECRET_SWITCH_SINK_PX` (the top of the plate slides
+ * into the floor, its foot clipped) and a short golden flash plays round it — the flash still plays
+ * under reduced motion, since it is the switch's own answer and not motion decoration. Both are
+ * drawing only; the latch and the save are the simulation's and the shell's.
  */
-const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame) => {
+const DRAW_SECRET_SWITCH: PropPainter = (ctx, cell, frame, state, palette = INK) => {
   const img = frame('secret-switch', 0, 1)
-  ctx.drawImage(img, cell.x, cell.floor - TILE)
+  const top = cell.floor - TILE
+  if (state.secretSwitchDown === true) {
+    const sunk = img.height - SECRET_SWITCH_SINK_PX
+    ctx.drawImage(img, 0, 0, img.width, sunk, cell.x, top + SECRET_SWITCH_SINK_PX, img.width, sunk)
+  } else {
+    ctx.drawImage(img, cell.x, top)
+  }
+  const flash = state.juice.secretFlash
+  if (flash > 0) {
+    // A golden flash: a white core and four growing rays out from the plate's centre, fading as the
+    // frames run out. Drawn the same way under reduced motion.
+    const t = 1 - flash / SECRET_FLASH_F
+    const cx = cell.x + TILE / 2
+    const cy = top + TILE / 2
+    const reach = 3 + t * 10
+    ctx.globalAlpha = Math.max(0, 1 - t)
+    ctx.fillStyle = palette.brassLight
+    for (let i = 1; i <= Math.round(reach); i++) {
+      ctx.fillRect(Math.round(cx + i * 1.15) - 1, cy - 1, 2, 2)
+      ctx.fillRect(Math.round(cx - i * 1.15) - 1, cy - 1, 2, 2)
+      ctx.fillRect(cx - 1, Math.round(cy - i * 0.8) - 1, 2, 2)
+      ctx.fillRect(cx - 1, Math.round(cy + i * 0.8) - 1, 2, 2)
+    }
+    ctx.fillStyle = palette.white
+    ctx.globalAlpha = Math.max(0, (1 - t) * 0.95)
+    const core = Math.max(1, Math.round(4 - t * 3))
+    ctx.fillRect(Math.round(cx - core), Math.round(cy - core), core * 2, core * 2)
+    ctx.globalAlpha = 1
+  }
 }
 
 /** A Relic Coin: a brass diamond that bobs a pixel; it vanishes once the sim has collected it. */
@@ -2629,6 +2678,8 @@ export class WorldPainter {
    */
   private refusalBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   private grewBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private secretBox: { text: string; x: number; y: number; w: number; h: number } | null = null
+  private nimbusBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The Relic Coin cue's box and text as last drawn, in world coordinates. Null when no cue is up. */
   private coinBox: { text: string; x: number; y: number; w: number; h: number } | null = null
   /** The tier last drawn, and the "SUPER" cue at the midpoint flag: the sim frame it began on, -1 when none is up. */
@@ -4066,6 +4117,16 @@ export class WorldPainter {
     return this.coinBox
   }
 
+  /** The SECRET LEVEL FOUND bubble's box and text as last drawn, in world coordinates. Null when none is up. */
+  secretCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.secretBox
+  }
+
+  /** The Nimbus glide hint's box and text as last drawn, in world coordinates. Null when none is up. */
+  nimbusCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.nimbusBox
+  }
+
   /**
    * The sign of an Echo a wall refused: the ghost's pale blue outline of where it would have stood,
    * and a crossed-out red plate on each part that sticks in the wall. Drawn over the tiles, so the
@@ -4131,10 +4192,11 @@ export class WorldPainter {
   /**
    * The bubbles above Pip: exactly one is drawn at a time, decided here and nowhere else. In order:
    * the refusal (the answer to the press just made), the spent-Echo lift sign, the flag-growth
-   * reason, the Relic Coin cue. The lift sign joins only its own refusal — the charge spent, whose
-   * words go under its picture in the same bubble — never another refusal (`NO ROOM` keeps its red
-   * bubble). The coin cue waits its turn: its time stands still while any other bubble is up (see
-   * `tick`), so it shows afterwards with its full time left.
+   * reason, the secret-found message, the Nimbus glide hint, the Relic Coin cue. The lift sign joins
+   * only its own refusal — the charge spent, whose words go under its picture in the same bubble —
+   * never another refusal (`NO ROOM` keeps its red bubble). The coin cue waits its turn: its time
+   * stands still while any other bubble is up (see `tick`), so it shows afterwards with its full
+   * time left.
    */
   private drawCues(
     ctx: CanvasRenderingContext2D,
@@ -4147,6 +4209,8 @@ export class WorldPainter {
   ): void {
     this.refusalBox = null
     this.grewBox = null
+    this.secretBox = null
+    this.nimbusBox = null
     this.coinBox = null
     const j = state.juice
     if (j.refusedCue > 0) {
@@ -4167,6 +4231,16 @@ export class WorldPainter {
       // the flag grows him (26 px tall), so the bubble's foot goes 22 px higher than the usual spot
       // above his head, leaving the pennant and the pole top in view.
       this.grewBox = this.drawBubble(ctx, j.grewText, FLAG_GREW_F - j.grewCue, j.grewCue, px, py - FLAG_BUBBLE_LIFT, 'brass', viewW, camX, camY)
+      return
+    }
+    if (j.secretCue > 0) {
+      // SECRET LEVEL FOUND, in the same brass bubble as FLAG MAKES YOU BIG, above Pip.
+      this.secretBox = this.drawBubble(ctx, j.secretText, SECRET_FOUND_F - j.secretCue, j.secretCue, px, py, 'brass', viewW, camX, camY)
+      return
+    }
+    if (j.nimbusCue > 0) {
+      // HOLD <jump key> TO GLIDE, in the same brass bubble, once per level run when Pip gets on.
+      this.nimbusBox = this.drawBubble(ctx, j.nimbusText, NIMBUS_CUE_F - j.nimbusCue, j.nimbusCue, px, py, 'brass', viewW, camX, camY)
       return
     }
     if (j.coinCue > 0) this.drawCoinBubble(ctx, px, py, state, j.coinCue, viewW, camX, camY)
@@ -5547,7 +5621,12 @@ export class WorldPainter {
         if (this.crown !== null && this.drawCrownProp(ctx, this.crown, ch, col * TILE, (row + 1) * TILE, state)) continue
         if (isTempest(this.kit) && MACHINE_TILES.has(ch)) continue
         if (this.tempest !== null && (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT)) {
-          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, flagClaimed(state, col * TILE), state.juice.reducedMotion ? 0 : state.frames)
+          const claimed = flagClaimed(state, col * TILE)
+          this.tempest.flags.draw(ctx, col * TILE, (row + 1) * TILE, claimed, state.juice.reducedMotion ? 0 : state.frames)
+          if (isSuperFlag(state, col * TILE, row * TILE)) {
+            // The mushroom mark on the flag that makes Pip big: on the flying cloth or the limp one.
+            paintMushroomMark(ctx, col * TILE + (claimed ? 20 : 11), (row + 1) * TILE - (claimed ? 40 : 26), this.palette)
+          }
           continue
         }
         if (isTempest(this.kit) && drawTempestForce(ctx, ch, { x: col * TILE, floor: (row + 1) * TILE, wave }, state.frames, this.viewTop, state.fanClock ?? FAN_CLOCK, state.ox?.paint)) continue
@@ -5619,7 +5698,12 @@ export class WorldPainter {
       crown.machines.drawSwitch(ctx, x, floor - TILE, pressed, sw !== undefined && switchNudged(sw, state.enemies), sw !== undefined && clockGateSwitch(state, sw))
     } else if (ch === CHECKPOINT || ch === CHECKPOINT_AT_HEIGHT) {
       const dx = isCrown(this.kit) ? (this.kit.flagDx?.find((f) => f.col === Math.round(x / TILE))?.dx ?? 0) : 0
-      crown.machines.drawFlag(ctx, x + dx, floor, flagClaimed(state, x), clock)
+      const claimed = flagClaimed(state, x)
+      crown.machines.drawFlag(ctx, x + dx, floor, claimed, clock)
+      if (isSuperFlag(state, x, floor - TILE)) {
+        // The mushroom mark on the flag that makes Pip big: on the flying cloth or the rolled one.
+        paintMushroomMark(ctx, x + dx + (claimed ? 22 : 9), floor - (claimed ? 40 : 36), this.palette)
+      }
     }
     else if (ch === GOAL) crown.machines.drawGoal(ctx, x, floor, clock)
     else return false

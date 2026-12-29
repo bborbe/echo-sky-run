@@ -985,6 +985,16 @@ export class Renderer {
     return this.painterFor(this.lastLevel).grewCue()
   }
 
+  /** The SECRET LEVEL FOUND bubble as drawn last frame, in world coordinates — null when none is up. */
+  secretCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).secretCue()
+  }
+
+  /** The Nimbus glide hint as drawn last frame, in world coordinates — null when none is up. */
+  nimbusCue(): { text: string; x: number; y: number; w: number; h: number } | null {
+    return this.painterFor(this.lastLevel).nimbusCue()
+  }
+
   /** The warp hint as drawn last frame, in world coordinates — null when none is up. */
   warpHint(): { text: string; x: number; y: number; w: number; h: number } | null {
     return this.painterFor(this.lastLevel).warpHint()
