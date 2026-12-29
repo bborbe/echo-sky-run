@@ -5,9 +5,10 @@
 //   1  Pip bounces off the Royal Beetle with Run and Jump both held (the two keycaps sunk with their
 //      hold bars full), two speed lines behind him and the stomp's bright burst at the contact — the
 //      run and the held jump through the stomp;
-//   2  Pip high above the ledge, standing on the Echo he has just cast (the Echo key beside the
-//      ghost, the Run key held), and the jump arrow off the ghost up and over to the far bank — cast
-//      the Echo while running, high above the ledge, and spring off it at once, still running.
+//   2  Pip high above the ledge, standing on the Echo he has just cast, Run and Jump both held (the
+//      second jump off the ghost), the Echo key directly under the ghost he stands on, and the jump
+//      arrow off the ghost — a small rise first — up and over to the far bank: cast the Echo while
+//      running, high above the ledge, and spring off it at once, still running.
 //
 // Drawing only: the sim never reads it. The board is wider than the 44 px room sign (150 x 78), so
 // `stompSignBox` places it between the map's left wall and the wheel, hung above the ground on the
@@ -99,8 +100,8 @@ interface KeyLayout {
  * Run and Jump caps of 'SHIFT' and 'SPACE' sit side by side in the 71 px panel) and height (14 px a
  * line, 8 px each extra).
  */
-function keyLayout(label: string): KeyLayout {
-  const lines = wrapKey(label, CAP_MAX_CHARS)
+function keyLayout(label: string, max: number = CAP_MAX_CHARS): KeyLayout {
+  const lines = wrapKey(label, max)
   let widest = 0
   for (const line of lines) widest = Math.max(widest, textWidth(line))
   return { lines, w: Math.max(15, widest + 4), h: CAP_H + (lines.length - 1) * CAP_LINE_H }
@@ -236,8 +237,9 @@ export function drawStompSign(
     }
   }
 
-  // Picture 2: Pip high above the ledge on the Echo he has just cast, the Echo key beside the ghost,
-  // the Run key held, and the jump arrow off the ghost up and over to the far bank.
+  // Picture 2: Pip high above the ledge on the Echo he has just cast, Run and Jump both held, the Echo
+  // key directly under the ghost he stands on, and the jump arrow off the ghost — a small rise first —
+  // up and over to the far bank.
   {
     const x = left + STOMP_PANEL_W + PANEL_GAP
     const y = top
@@ -245,36 +247,43 @@ export function drawStompSign(
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
+    // The keys at the top: Run and Jump both held, as in picture 1 (side by side, centred). Long key names
+    // wrap narrower so the pair still sits in one row — stacked, they would reach down over Pip, the
+    // Echo and the arrow.
+    let run = keyLayout(runKey)
+    let jump = keyLayout(jumpKey)
+    if (run.w + 2 + jump.w > STOMP_PANEL_W - 2) {
+      for (let max = CAP_MAX_CHARS - 1; max >= 1; max--) {
+        run = keyLayout(runKey, max)
+        jump = keyLayout(jumpKey, max)
+        if (run.w + 2 + jump.w <= STOMP_PANEL_W - 2) break
+      }
+    }
+    const x0 = x + Math.floor((STOMP_PANEL_W - (run.w + 2 + jump.w)) / 2)
+    drawKeycap(ctx, art, palette, run, x0, y + CAP_TOP, true, 1)
+    drawKeycap(ctx, art, palette, jump, x0 + run.w + 2, y + CAP_TOP, true, 1)
+    const capBottom = CAP_TOP + Math.max(run.h, jump.h)
+    // The ghost: Pip on the Echo he cast in the air, high above the ledge — a little lower when the caps
+    // wrap to two lines, so they never cover him.
+    const ghostTop = Math.min(24, Math.max(16, capBottom + 1))
     // The far bank, solid, its bright grass lip over earth — lower than Pip's feet on the Echo.
     rect('grassLip', 54, 46, 16, 1)
     rect('grassLit', 54, 47, 16, 1)
     rect('earthLight', 54, 48, 16, 24)
     // The Echo he cast in the air, at his feet: the platform alone, no speed lines; Pip standing on it.
-    ctx.drawImage(art.platform, x + 2, y + 32)
-    ctx.drawImage(art.pipJump, x + 4, y + 16)
-    // The keys: the Run key held at the top right; the Echo key tapped beside the ghost when its name
-    // fits the gap (the plain C), else at the top left, the Run key below it when the two do not fit.
-    // The jump arrow is drawn below the top-row keycaps so it is never under one.
-    const run = keyLayout(runKey)
+    ctx.drawImage(art.platform, x + 2, y + ghostTop + 16)
+    ctx.drawImage(art.pipJump, x + 4, y + ghostTop)
+    // The Echo key: directly under the ghost he stands on — centred under the platform when it fits, else
+    // from the panel's left edge.
     const echo = keyLayout(echoKey)
-    const beside = echo.w <= 20
-    let capBottom: number
-    if (beside) {
-      drawKeycap(ctx, art, palette, echo, x + 36, y + 46, true, 0)
-      drawKeycap(ctx, art, palette, run, x + STOMP_PANEL_W - 4 - run.w, y + CAP_TOP, true, 1)
-      capBottom = CAP_TOP + run.h
-    } else {
-      drawKeycap(ctx, art, palette, echo, x + 1, y + CAP_TOP, true, 0)
-      if (1 + echo.w + 2 <= STOMP_PANEL_W - 4 - run.w) {
-        drawKeycap(ctx, art, palette, run, x + STOMP_PANEL_W - 4 - run.w, y + CAP_TOP, true, 1)
-        capBottom = CAP_TOP + Math.max(echo.h, run.h)
-      } else {
-        drawKeycap(ctx, art, palette, run, x + STOMP_PANEL_W - 4 - run.w, y + CAP_TOP + echo.h + 2, true, 1)
-        capBottom = CAP_TOP + echo.h + 2 + run.h
-      }
-    }
+    const echoX = x + Math.max(1, 2 + Math.floor((32 - echo.w) / 2))
+    const echoTop = Math.min(ghostTop + 22, STOMP_PANEL_H - 4 - echo.h)
+    drawKeycap(ctx, art, palette, echo, echoX, y + echoTop, true, 0)
+    // The jump off the ghost: a small rise first, then down onto the bank's lip. The peak lies below the
+    // top-row caps and above the Echo key.
     const peak = Math.max(8, capBottom + 4)
-    const startY = Math.max(20, peak + 6)
-    drawArcArrow(ctx, palette.echoRim, x, y, [21, startY], [44, peak], [52, 44])
+    const startY = Math.min(37, Math.max(20, peak + 6))
+    const fromX = startY >= 32 ? 35 : 21
+    drawArcArrow(ctx, palette.echoRim, x, y, [fromX, startY], [44, peak], [52, 44])
   }
 }
