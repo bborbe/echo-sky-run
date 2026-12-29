@@ -71,7 +71,7 @@ describe('B-4 fast route', () => {
     }
     expect(checkpoints).toEqual([43, 68, 85, 105, 134])
     expect(placed).toEqual(['800@73.6', '1138@91.5', '1425@110.6', '1960@139.6'])
-    expect(warps).toEqual(['891@79.8', '1626@123.8', '2146@146.8'])
+    expect(warps).toEqual(['891@79.8', '1616@123.2', '2146@146.8'])
   })
 
   it('is a run of its own, faster than the designer route', () => {

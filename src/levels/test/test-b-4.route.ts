@@ -26,7 +26,7 @@ import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-4.level.ts'
 import { profileRules } from '../level-rules.ts'
 import { driverRouteInputs, runWithDriver, type ScriptedRunOptions } from '../scripted-route.ts'
-import { A, B, C4, D5, EDGE4, F1, G, GATE4, HOLE4, IDLE, L, LB4, LEDGE, REST, S3, T, type StepName } from './test-b-4-route.ts'
+import { A, B, C4, D5, EDGE4, F1, G, HOLE4, IDLE, L, LB4, LEDGE, REST, S3, T, type StepName } from './test-b-4-route.ts'
 
 /** The careful designer run's pause at every wait, in frames: the paper's 30-frame pause. */
 export const TEST_B_4_CAREFUL_PAUSES: Partial<Record<StepName, number>> = { '1a': 30, '1b': 30, '2': 30, '3': 30, '4': 30, '5': 30 }
@@ -318,6 +318,14 @@ function* chainJump(q: B4Pilot, trig: number, hold: number): Script {
 }
 
 /**
+ * Step 4's warp hold starts on the first frame the Echo's left edge is at or past this x: the first
+ * position clear of the blade's cutting circle (centre 1928, 232, radius 24 less the 2 px grace — the
+ * Echo's box touches it while x < 1948.25). The 12-frame hold walks the Echo 12 px, so the warp fires
+ * at 1960.9 px (122.56 tiles), past the gate at 122 and behind the blade for every beat of it.
+ */
+const WARP4_X = 1948.5
+
+/**
  * The careful designer route: the paper's steps with every dash jump replaced by a jump with margin
  * (a standing run-up whose press lands inside a window, taken at its middle), and the tunnel crossed the
  * same way — so a jump press 0–3 frames late still clears (check H). Longer than the paper's route.
@@ -370,7 +378,7 @@ const stepsB4: Record<StepName, (q: B4Pilot, t: number) => Script> = {
     yield* send(q, EDGE4)
     yield* down(q)
     yield* run4(q)
-    yield* q.until('Echo past', () => q.e.x + 10 > (GATE4 + 1) * T, {}, 200)
+    yield* q.until('Echo clear', () => q.e.x >= WARP4_X, {}, 200)
     yield* warp(q)
     yield* q.until('flag', () => q.sim.respawn.x >= D5 * T, { right: true })
   },

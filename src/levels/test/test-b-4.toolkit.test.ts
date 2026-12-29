@@ -17,9 +17,11 @@
  *      with a safe spot every ≤ 20 s on the guide's proxy
  *   K. random input from the real flags and the last landing finds no sampled soft-lock, solid overlap
  *      or crash
- *   M. the Echo timing: the route's four Echoes, the shortest life the route still clears with (202 f of
- *      240 — 15.8 %, below the 20 % floor, the step-4 Echo riding the belt 201 f to the warp; 201 fails
- *      with warp refused), and the warp-bound margins: step 4 leaves 39 f, step 5 leaves 54 f
+ *   M. the Echo timing: the route's four Echoes, the shortest life the route still clears with (192 f of
+ *      240 — exactly at the 20 % floor, not above it; the step-4 Echo rides the belt 191 f to the warp and
+ *      191 f fails with warp refused), and the warp-bound margins: step 4 leaves 49 f (20.4 %), step 5
+ *      leaves 54 f. The step-4 warp holds from Echo x 1948.5 (clear of the blade's cutting circle) and
+ *      fires at 1960.9 px: safe for all 180 blade beats and both sizes
  *
  * The designer route is the robust line: the paper's route with the dash jumps replaced by chains whose
  * presses sit in the middle of their windows (a jump press 0–3 frames late still lands). The fast line
@@ -123,7 +125,7 @@ describe('B-4 passes the level toolkit', () => {
     const t = trace(testB4RouteInputs())
     expect(t.checkpoints).toEqual([43, 68, 85, 105, 134])
     expect(t.placed).toEqual(['710@73.6', '1138@91.5', '1585@110.6', '2140@139.6'])
-    expect(t.warps).toEqual(['802@79.8', '1786@123.8', '2326@146.8'])
+    expect(t.warps).toEqual(['802@79.8', '1776@123.2', '2326@146.8'])
   })
 
   it('is cleared by the fast route on the room’s own rows too, with no deaths', () => {
@@ -178,7 +180,7 @@ describe('B-4 passes the level toolkit', () => {
     expect(blindJumps([planted], VIEW_W)).toHaveLength(1)
   })
 
-  it('passes the checkpoint-gap check (D): six gaps 7.7–12.0 s est. ≤ 45 s and control within 18 f', () => {
+  it('passes the checkpoint-gap check (D): six gaps 7.7–12.1 s est. ≤ 45 s and control within 18 f', () => {
     const report = checkpointReport(TEST_B_4_PROFILE, createTestB4RouteDriver)
     expect(report.applicable).toBe(true)
     expect(report.passes, JSON.stringify(report)).toBe(true)
@@ -187,7 +189,7 @@ describe('B-4 passes the level toolkit', () => {
     ])
     const seconds = report.gaps.map((gap) => gap.seconds)
     expect(Math.min(...seconds)).toBeCloseTo(7.7, 1)
-    expect(Math.max(...seconds)).toBeCloseTo(12.0, 1)
+    expect(Math.max(...seconds)).toBeCloseTo(12.1, 1)
     for (const gap of report.gaps) expect(gap.seconds).toBeLessThanOrEqual(45)
     expect(report.respawnToControlFrames).toBeLessThanOrEqual(18)
   })
@@ -238,7 +240,7 @@ describe('B-4 passes the level toolkit', () => {
     for (const col of [43, 68, 85, 105, 134, 147]) expect(visited.has(col), `the seeds exercised col ${col}`).toBe(true)
   })
 
-  it('reads its four Echoes, and the step-4 Echo leaves 39 f of 240 at the warp (check M)', () => {
+  it('reads its four Echoes, and the step-4 Echo leaves 49 f of 240 at the warp (check M)', () => {
     expect(LIFE).toBe(240)
     const placements = echoTimingMargin(parseLevel(TEST_B_4_PROFILE.rows), testB4RouteInputs(), true, TEST_B_4_PROFILE.rules)
     expect(placements.map((p) => `${p.placeFrame}@${(p.x / TILE).toFixed(1)}`)).toEqual(['710@73.6', '1138@91.5', '1585@110.6', '2140@139.6'])
@@ -254,17 +256,19 @@ describe('B-4 passes the level toolkit', () => {
       if (sim.field.echoes.length > prevEchoes) placedFrames.push(f + 1)
       prevEchoes = sim.field.echoes.length
     }
-    expect(warpFrames).toEqual([802, 1786, 2326])
-    // Step 4: the Echo placed at f1585 rides the belt to the warp at f1786 — 201 f of its 240.
-    expect(LIFE - (warpFrames[1]! - placedFrames[2]!)).toBe(39)
+    expect(warpFrames).toEqual([802, 1776, 2326])
+    // Step 4: the Echo placed at f1585 rides the belt to the warp at f1776 — 191 f of its 240, 49 f left (20.4 %).
+    expect(LIFE - (warpFrames[1]! - placedFrames[2]!)).toBe(49)
+    expect((LIFE - (warpFrames[1]! - placedFrames[2]!)) / LIFE).toBeGreaterThan(ECHO_MARGIN_FLOOR)
     // Step 5: placed at f2140, warped at f2326 — 54 f left.
     expect(LIFE - (warpFrames[2]! - placedFrames[3]!)).toBe(54)
   })
 
-  it('clears with a 202 f Echo life at the shortest, 15.8 % left — under the 20 % floor (check M)', () => {
-    // The step-4 Echo must live 201 f to the warp (240 − 39 = 201): a 201 f life fails with warp refused.
-    // The floor would want 48 f left (192 f life); the belt's 12 tiles at 1 px/f plus the 12-f warp hold
-    // are the level's own design, and a miss costs a few seconds from flag 4 without a death.
+  it('clears with a 192 f Echo life at the shortest, 20.0 % left — exactly at the 20 % floor (check M)', () => {
+    // The step-4 Echo must live 191 f to the warp (240 − 49 = 191): a 191 f life fails with warp refused.
+    // The floor wants 48 f left (192 f life), and the shortest life the route clears with is 192 f — the
+    // floor met, not beaten; the Echo on its 240 f life leaves 49 f (20.4 %). The warp holds from Echo
+    // x 1948.5 (clear of the blade's cutting circle) at 1960.9 px: safe for all 180 blade beats and both sizes.
     const play = (life: number) => {
       try {
         const r = runWithDriver(createTestB4RouteDriver(), { rows: LEVEL_ROWS, rules: { ...TEST_B_4_PROFILE.rules, echoLifeF: life } })
@@ -274,10 +278,11 @@ describe('B-4 passes the level toolkit', () => {
       }
     }
     expect(play(240)).toBe(true)
-    expect(play(202)).toBe(true)
-    expect(play(201)).toBe(false)
-    expect(1 - 202 / LIFE).toBeLessThan(ECHO_MARGIN_FLOOR)
-    expect(202).toBeGreaterThan(LIFE * (1 - ECHO_MARGIN_FLOOR))
+    expect(play(192)).toBe(true)
+    expect(play(191)).toBe(false)
+    // The floor wants 48 f left of 240; the shortest life that clears (192 f) leaves exactly 48 f.
+    expect(LIFE - 192).toBeGreaterThanOrEqual(LIFE * ECHO_MARGIN_FLOOR)
+    expect(192).toBe(LIFE * (1 - ECHO_MARGIN_FLOOR))
   })
 
   it('carries the room’s medal table: the designer run and the fast line each win and earn the author medal', () => {
