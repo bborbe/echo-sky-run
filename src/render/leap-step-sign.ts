@@ -1,10 +1,18 @@
-// 5-4 step 3's sign: the slime leaps to the place Pip warps away from — so Pip stands on the gear
-// plate and warps back to the Echo left at the door. Three dark scenes stacked on the board's own face:
+// 5-4 step 3's sign: the slime leaps to the place Pip has just left, twice — first into the ring on
+// the floor, then from the ring onto the gear plate — and its weight on the gear opens the gate. Three
+// dark scenes stacked on the board's own face:
 //
-//   1  the slime on its shelf with a rose dotted leap down to the gear plate, where Pip stands;
-//   2  Pip on the gear plate, the Echo keycap under the Echo platform at the right and a cyan dotted
-//      warp arc back to it: stand on the gear, press the Echo key, warp back to the Echo at the door;
-//   3  the slime sits on the gear, the wire to the gate is lit and the gate stands open.
+//   1  step 1, the ring: the slime on its shelf leaps into the ring (rose dots, arrowhead at the ring);
+//      a pale cyan outline of Pip stands where he warped away, in the ring, and the real Pip stands on
+//      the Echo platform at the door side with the Echo keycap above; cyan dots with an arrowhead run
+//      from the outline to the Echo: warp from the ring and be away at the door;
+//   2  step 2, the gear: the slime sits in the ring and leaps from there onto the gear plate (rose dots,
+//      arrowhead at the gear), where a pale cyan outline of Pip stands where he warped away; the real
+//      Pip stands on the Echo platform at the door side with the Echo keycap; cyan dots with an
+//      arrowhead run from the outline on the gear to the Echo: stand on the gear, press the Echo key,
+//      warp back;
+//   3  what happens: the slime sits on the gear, the wire to the gate is lit, the gate stands open and
+//      the real Pip stands at the Echo platform at the door side — away from the gear when it lands.
 //
 // Drawing only: the sim never reads it. 74 x 94 like the other dark boards, its foot 4 px over the floor,
 // left of the flag at the room's door (it grows upward and leftward from the sign cell's centre).
@@ -33,7 +41,7 @@ export interface LeapStepSignArt {
   readonly glyph: (ch: string) => HTMLCanvasElement
   /** Mini Pip, 6 x 7 px at 2x (12 x 14), drawn with the painter's own palette. */
   readonly pip: (ctx: CanvasRenderingContext2D, x: number, y: number) => void
-  /** The live slime at rest, 18 x 15 px. */
+  /** The live slime at rest, 24 x 15 px (the slime's 18 px body centred in its sheet). */
   readonly slime: HTMLCanvasElement
 }
 
@@ -45,7 +53,7 @@ export interface LeapStepSignBox {
 }
 
 /**
- * Where the sign stands: its right edge on the cell's centre plus 34 px (clear of the flag two tiles
+ * Where the sign stands: its right edge 34 px right of the cell's centre (clear of the flag two tiles
  * right of the cell), its foot LEAP_STEP_SIGN_LIFT px above the floor row, growing left and up.
  */
 export function leapStepSignBox(col: number, row: number): LeapStepSignBox {
@@ -143,6 +151,32 @@ function drawGear(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, c
   ctx.fillRect(cx - 1, cy - Math.max(1, jr - 2), 2, 2)
 }
 
+/** The slime's ring on the floor: the room's own rose ring, a dark casing with a bright glint, `rx` by `ry`. */
+function drawRing(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, rx: number, ry: number): void {
+  for (let dx = -rx - 1; dx <= rx + 1; dx++) {
+    const t = dx / (rx + 1)
+    if (Math.abs(t) > 1) continue
+    const y = Math.round((ry + 1) * Math.sqrt(Math.max(0, 1 - t * t)))
+    ctx.fillStyle = palette.outline
+    ctx.fillRect(cx + dx, cy - y - 1, 1, 2)
+    ctx.fillRect(cx + dx, cy + y - 1, 1, 2)
+  }
+  for (let dx = -rx; dx <= rx; dx++) {
+    const t = dx / rx
+    const y = Math.round(ry * Math.sqrt(Math.max(0, 1 - t * t)))
+    ctx.fillStyle = palette.rose
+    ctx.fillRect(cx + dx, cy - y - 1, 1, 2)
+    ctx.fillRect(cx + dx, cy + y - 1, 1, 2)
+  }
+  // The glint on the upper-left arc, as the room's ring has it.
+  ctx.fillStyle = palette.roseLight
+  for (let dx = -Math.round(rx * 0.8); dx <= -Math.round(rx * 0.3); dx++) {
+    const t = dx / rx
+    const y = Math.round(ry * Math.sqrt(Math.max(0, 1 - t * t)))
+    ctx.fillRect(cx + dx, cy - y - 1, 1, 1)
+  }
+}
+
 /** The Echo platform at rest: a cyan bar 16 x 4 with a dark edge and a bright top line. */
 function drawMiniPlatform(ctx: CanvasRenderingContext2D, palette: Palette, x: number, y: number): void {
   ctx.fillStyle = palette.outline
@@ -153,7 +187,38 @@ function drawMiniPlatform(ctx: CanvasRenderingContext2D, palette: Palette, x: nu
   ctx.fillRect(x + 1, y + 1, 14, 1)
 }
 
-/** A dotted arc in one ink: `dots` are panel coordinates. */
+/**
+ * A pale cyan outline of Pip where he warped away: the 12 x 14 standing box, dashed, in the Echo's
+ * bright rim — the place the slime leaps to.
+ */
+function drawPipGhost(ctx: CanvasRenderingContext2D, palette: Palette, x: number, y: number): void {
+  ctx.fillStyle = palette.echoRim
+  for (let i = 0; i < 12; i += 4) {
+    ctx.fillRect(x + i, y, 2, 1)
+    ctx.fillRect(x + i, y + 13, 2, 1)
+  }
+  for (let i = 0; i < 14; i += 4) {
+    ctx.fillRect(x, y + i, 1, 2)
+    ctx.fillRect(x + 11, y + i, 1, 2)
+  }
+  // A small head mark inside, so the outline reads as Pip and not as a plain box.
+  ctx.fillRect(x + 3, y + 4, 2, 2)
+  ctx.fillRect(x + 7, y + 4, 2, 2)
+  ctx.fillRect(x + 4, y + 9, 4, 1)
+}
+
+/** A small arrowhead in `colour`, its tip at (x, y), pointing the way given. */
+function arrowHead(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, dir: 'left' | 'right' | 'up' | 'down'): void {
+  ctx.fillStyle = colour
+  for (let r = 0; r < 3; r++) {
+    if (dir === 'right') ctx.fillRect(x - r, y - r, 1, r * 2 + 1)
+    else if (dir === 'left') ctx.fillRect(x + r, y - r, 1, r * 2 + 1)
+    else if (dir === 'down') ctx.fillRect(x - r, y - r, r * 2 + 1, 1)
+    else ctx.fillRect(x - r, y + r, r * 2 + 1, 1)
+  }
+}
+
+/** A dotted path in one ink: `dots` are panel coordinates, 2 x 2 each. */
 function dots(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number, list: readonly (readonly [number, number])[]): void {
   ctx.fillStyle = colour
   for (const [px, py] of list) ctx.fillRect(x + px, y + py, 2, 2)
@@ -173,7 +238,8 @@ export function drawLeapStepSign(
 ): void {
   const panelTop = (i: number): number => top + i * (LEAP_STEP_PANEL_H + LEAP_STEP_GAP)
 
-  // 1: the slime leaps to where Pip stands — the slime on its shelf, a rose dotted leap down to the gear.
+  // 1 — step 1, the ring: the slime leaps from its shelf into the ring; a pale outline of Pip stands
+  // in the ring where he warped away, the real Pip stands on the Echo at the door side.
   {
     const x = left
     const y = panelTop(0)
@@ -183,17 +249,29 @@ export function drawLeapStepSign(
     }
     rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
     rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
-    // The shelf the slime sits on: a short earth ledge at the left.
-    rect('grassLip', 0, 15, 20, 1)
-    rect('earthLight', 1, 16, 19, 3)
-    ctx.drawImage(art.slime, x + 1, y + 0)
-    // The rose dotted leap from the slime to the gear at the right.
-    dots(ctx, palette.roseLight, x, y, [[21, 12], [24, 11], [27, 10], [30, 10], [33, 11], [36, 13], [38, 15]])
-    drawGear(ctx, palette, x + 48, y + 20, 6)
-    art.pip(ctx, x + 42, y + 0)
+    // The shelf the slime sits on: a short earth ledge above the ring, left of the Echo.
+    rect('grassLip', 20, 15, 24, 1)
+    rect('earthLight', 21, 16, 23, 3)
+    ctx.drawImage(art.slime, x + 20, y + 0)
+    // The ring on the floor where the leap lands; the pale outline of Pip where he warped away, in it.
+    drawRing(ctx, palette, x + 12, y + 25, 8, 2)
+    drawPipGhost(ctx, palette, x + 6, y + 12)
+    // The rose dotted leap from the slime down into the ring, its arrowhead at the ring.
+    dots(ctx, palette.roseLight, x, y, [[20, 18], [18, 20], [17, 22]])
+    arrowHead(ctx, palette.roseLight, x + 16, y + 24, 'down')
+    // The Echo platform at the door side, the real Pip standing on it, the Echo keycap above it.
+    drawMiniPlatform(ctx, palette, x + 44, y + 20)
+    art.pip(ctx, x + 46, y + 6)
+    const keyLines = wrapKey(echoKey, CAP_MAX_CHARS)
+    const keyW = capWidth(keyLines)
+    drawKeycap(ctx, art, palette, echoKey, x + 44 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
+    // The cyan dotted warp from the outline in the ring to the Echo, its arrowhead at the Echo.
+    dots(ctx, palette.echoRim, x, y, [[24, 23], [28, 22], [32, 21], [36, 20], [40, 20]])
+    arrowHead(ctx, palette.echoRim, x + 43, y + 21, 'right')
   }
 
-  // 2: Pip on the gear, the Echo keycap under the Echo at the right, and the warp back to it.
+  // 2 — step 2, the gear: the slime sits in the ring and leaps from there onto the gear plate where a
+  // pale outline of Pip stands; the real Pip stands on the Echo at the door side.
   {
     const x = left
     const y = panelTop(1)
@@ -203,17 +281,28 @@ export function drawLeapStepSign(
     }
     rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
     rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
-    drawGear(ctx, palette, x + 12, y + 20, 6)
-    art.pip(ctx, x + 6, y + 0)
-    // The cyan dotted warp from Pip on the gear back to the Echo platform at the right.
-    dots(ctx, palette.echoRim, x, y, [[20, 13], [24, 11], [28, 10], [32, 10], [36, 11], [40, 13], [42, 16], [43, 19]])
-    drawMiniPlatform(ctx, palette, x + 44, y + 20)
+    // The ring at the far left with the slime sitting in it (the same slime as panel 1).
+    drawRing(ctx, palette, x + 11, y + 25, 7, 2)
+    ctx.drawImage(art.slime, x - 1, y + 11)
+    // The rose dotted leap from the ring onto the gear, its arrowhead at the gear.
+    dots(ctx, palette.roseLight, x, y, [[22, 18], [24, 15], [27, 13], [30, 11]])
+    arrowHead(ctx, palette.roseLight, x + 33, y + 10, 'right')
+    // The gear plate with the pale outline of Pip where he warped away.
+    drawGear(ctx, palette, x + 36, y + 20, 6)
+    drawPipGhost(ctx, palette, x + 30, y + 6)
+    // The Echo platform at the door side with its keycap, the real Pip standing on it.
+    drawMiniPlatform(ctx, palette, x + 48, y + 20)
+    art.pip(ctx, x + 50, y + 6)
     const keyLines = wrapKey(echoKey, CAP_MAX_CHARS)
     const keyW = capWidth(keyLines)
-    drawKeycap(ctx, art, palette, echoKey, x + 44 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
+    drawKeycap(ctx, art, palette, echoKey, x + 48 + Math.max(0, Math.round((16 - keyW) / 2)), y + 0)
+    // The cyan dotted warp from the outline on the gear to the Echo, its arrowhead at the Echo.
+    dots(ctx, palette.echoRim, x, y, [[42, 12], [45, 13], [47, 16]])
+    arrowHead(ctx, palette.echoRim, x + 48, y + 20, 'down')
   }
 
-  // 3: the slime sits on the gear, the wire is lit and the gate stands open.
+  // 3 — what happens: the slime sits on the gear, the wire to the gate is lit, the gate stands open and
+  // the real Pip stands at the Echo platform at the door side, away from the gear when the slime lands.
   {
     const x = left
     const y = panelTop(2)
@@ -223,22 +312,25 @@ export function drawLeapStepSign(
     }
     rect('grassLip', 0, 26, LEAP_STEP_PANEL_W, 1)
     rect('earthLight', 0, 27, LEAP_STEP_PANEL_W, 1)
-    drawGear(ctx, palette, x + 10, y + 20, 5)
-    ctx.drawImage(art.slime, x + 1, y + 1)
+    drawGear(ctx, palette, x + 12, y + 20, 5)
+    ctx.drawImage(art.slime, x + 0, y + 1)
     // The lit wire from the gear to the gate.
-    rect('outline', 16, 21, 30, 4)
-    rect('brassLight', 17, 22, 28, 2)
-    rect('white', 20, 22, 12, 1)
+    rect('outline', 18, 21, 16, 4)
+    rect('brassLight', 19, 22, 14, 2)
+    rect('white', 21, 22, 8, 1)
     // The gate: two brass posts and a lintel, its shutter raised clear of the bright passage.
-    rect('outline', 46, 6, 16, 3)
-    rect('brass', 47, 7, 14, 1)
-    rect('outline', 46, 9, 4, 18)
-    rect('brass', 47, 9, 2, 18)
-    rect('outline', 58, 9, 4, 18)
-    rect('brass', 59, 9, 2, 18)
-    rect('outline', 50, 9, 8, 4)
-    rect('brass', 51, 10, 6, 2)
-    rect('echoRim', 51, 14, 6, 12)
-    rect('white', 52, 15, 4, 10)
+    rect('outline', 32, 6, 14, 3)
+    rect('brass', 33, 7, 12, 1)
+    rect('outline', 32, 9, 4, 18)
+    rect('brass', 33, 9, 2, 18)
+    rect('outline', 42, 9, 4, 18)
+    rect('brass', 43, 9, 2, 18)
+    rect('outline', 36, 9, 6, 4)
+    rect('brass', 37, 10, 4, 2)
+    rect('echoRim', 37, 14, 4, 12)
+    rect('white', 38, 15, 2, 10)
+    // The real Pip stands at the Echo platform at the door side, away from the gear where the slime lands.
+    drawMiniPlatform(ctx, palette, x + 48, y + 20)
+    art.pip(ctx, x + 50, y + 6)
   }
 }

@@ -1,15 +1,16 @@
-// 5-3 3b's left chamber sign: only a standing Pip is thrown. Two dark scenes stacked on the board's
-// own face:
+// 5-3 3b's left chamber sign: in the air it passes through you; standing on something it throws you.
+// Two dark scenes stacked on the board's own face:
 //
-//   when (top)     the ball passes (dim, its arrow to the left) and comes back (bright, its arrow to
-//                  the right) at a Pip standing on his Echo — a standing Pip, never one in the air;
-//   what (bottom)  the wall at the right with its bright-framed window empty, Pip thrown up through
-//                  it, and the ball at the left going right, its dotted path through the opening and
-//                  its arrowhead beyond the wall.
+//   when (top)     Pip at the top of his jump (a small dotted arc, nothing under his feet) and the
+//                  room's own pendulum ball — brass bob on its chain — passing behind him, faint:
+//                  nothing happens;
+//   what (bottom)  Pip standing on his Echo, the ball at him (bright, its arrow to the right), and a
+//                  dotted arc with an arrowhead over the wall at the right, through its bright-framed
+//                  window.
 //
 // No ghost row and no Echo key: the way back is the throw of a standing Pip, not a warp.
 // Drawing only: the sim never reads it. 64 x 58, its foot 4 px above the floor row, its left edge on
-// the chamber's wall (clear of the flag one tile right of the sign).
+// the chamber's wall (clear of the flag one tile right of the sign, and clear of the ball's swing).
 
 import { TILE } from '../physics/constants.ts'
 import type { Palette } from './art/palette.ts'
@@ -18,12 +19,14 @@ import type { Palette } from './art/palette.ts'
 export const THROWN_STAND_SIGN_W = 64
 export const THROWN_STAND_SIGN_H = 58
 export const THROWN_STAND_PANEL_W = 54
-export const THROWN_STAND_WHEN_H = 34
-export const THROWN_STAND_THROW_H = 16
-/** The board's foot hangs this many px above the floor row under the sign, on the sign's own post. */
-export const THROWN_STAND_SIGN_LIFT = 4
-/** Where the standing Pip's middle is in the when scene. */
-const STAND_CENTER_X = 28
+export const THROWN_STAND_WHEN_H = 26
+export const THROWN_STAND_THROW_H = 24
+/**
+ * The board's foot hangs this many px above the floor row under the sign, on the sign's own post: high
+ * enough to clear the glow seed standing in the sign's own tile (the seed's tile is the floor row's
+ * cell, 16 px tall), so the seed never covers the board.
+ */
+export const THROWN_STAND_SIGN_LIFT = 26
 
 export interface ThrownStandSignArt {
   /** Mini Pip, 6 x 7 px at 2x (12 x 14), drawn with the painter's own palette. */
@@ -62,8 +65,39 @@ function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: n
   }
 }
 
-/** A brass bob with a dark outline and a bright highlight; `r` is its outer radius. */
-function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, r: number): void {
+/**
+ * The room's own pendulum ball, its chain running up to the pivot at (rodX, rodY): the dark iron rod
+ * with its steel highlight, the round brass bob with a dark outline and a highlight, and the white
+ * arrow on its face — the way the bob is going. `alpha` fades it for the pass that does nothing.
+ */
+function drawBall(
+  ctx: CanvasRenderingContext2D,
+  palette: Palette,
+  cx: number,
+  cy: number,
+  r: number,
+  rodX: number,
+  rodY: number,
+  dir: 1 | -1,
+  alpha = 1,
+): void {
+  ctx.globalAlpha = alpha
+  // The chain: a dark rod with a thin steel highlight, from the bob's middle to the pivot.
+  const dx = rodX - cx
+  const dy = rodY - cy
+  const len = Math.max(1, Math.hypot(dx, dy))
+  const steps = Math.ceil(len)
+  ctx.fillStyle = palette.outline
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    ctx.fillRect(Math.round(cx + dx * t) - 1, Math.round(cy + dy * t) - 1, 3, 3)
+  }
+  ctx.fillStyle = palette.steelLight
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    ctx.fillRect(Math.round(cx + dx * t), Math.round(cy + dy * t), 1, 1)
+  }
+  // The bob: dark outline, brass body, bright highlight.
   ctx.fillStyle = palette.outline
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, Math.PI * 2)
@@ -75,10 +109,7 @@ function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy
   ctx.fillStyle = palette.brassLight
   ctx.fillRect(cx - r + 3, cy - r + 2, 3, 2)
   ctx.fillRect(cx - r + 2, cy - r + 4, 2, 2)
-}
-
-/** The bob's arrow: a white arrowhead inside a dark outline, pointing left or right. */
-function drawBobArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, dir: 1 | -1): void {
+  // The white arrow on its face, in a dark outline: the way the bob is going.
   if (dir > 0) {
     drawRightArrowhead(ctx, palette.outline, cx, cy, 4)
     drawRightArrowhead(ctx, palette.white, cx, cy, 3)
@@ -86,6 +117,7 @@ function drawBobArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: numbe
     drawLeftArrowhead(ctx, palette.outline, cx, cy, 4)
     drawLeftArrowhead(ctx, palette.white, cx, cy, 3)
   }
+  ctx.globalAlpha = 1
 }
 
 /** The Echo platform at rest: a cyan bar 16 x 4 with a dark edge and a bright top line. */
@@ -103,8 +135,8 @@ function drawMiniPlatform(ctx: CanvasRenderingContext2D, palette: Palette, x: nu
  * is drawn by the caller (`drawEchoSign`), these are the pictures on its dark face.
  */
 export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number, top: number, art: ThrownStandSignArt, palette: Palette): void {
-  // When (top): the ball comes from the left going right at a Pip standing on his Echo — the standing
-  // Pip is the figure the throw takes.
+  // When (top): Pip at the top of his jump — nothing under his feet — and the ball passing behind
+  // him, faint: nothing happens.
   {
     const x = left
     const y = top
@@ -112,18 +144,21 @@ export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number,
       ctx.fillStyle = ink
       ctx.fillRect(x + px, y + py, w, h)
     }
-    rect(palette.grassLip, 0, 31, THROWN_STAND_PANEL_W, 1)
-    rect(palette.earthLight, 0, 32, THROWN_STAND_PANEL_W, 1)
-    // Pip standing on his Echo: the Echo platform under his feet, no jump in him.
-    drawMiniPlatform(ctx, palette, x + STAND_CENTER_X - 8, y + 27)
-    art.pip(ctx, x + STAND_CENTER_X - 6, y + 13)
-    // The bright ball at the left, its arrow to the right: the swing that throws a standing Pip.
-    drawBob(ctx, palette, x + 8, y + 22, 6)
-    drawBobArrow(ctx, palette, x + 8, y + 22, 1)
+    rect(palette.grassLip, 0, 24, THROWN_STAND_PANEL_W, 1)
+    rect(palette.earthLight, 0, 25, THROWN_STAND_PANEL_W, 1)
+    // The small jump arc, dotted, from the floor up and down again.
+    const arc: readonly (readonly [number, number])[] = [
+      [1, 22], [2, 20], [4, 17], [6, 14], [9, 11], [12, 9], [15, 10], [18, 12], [21, 16], [23, 20], [24, 22],
+    ]
+    ctx.fillStyle = palette.echoRim
+    for (const [px, py] of arc) ctx.fillRect(x + px, y + py, 1, 1)
+    // The ball behind Pip, faint (drawn first so Pip is in front): it passes through him and nothing happens.
+    drawBall(ctx, palette, x + 24, y + 12, 6, x + 54, y - 6, -1, 0.6)
+    // Pip at the top of his jump, nothing under his feet.
+    art.pip(ctx, x + 8, y + 4)
   }
-  // What happens (bottom): Pip is thrown up and right through the empty bright-framed window in the
-  // wall at the right; the ball is at the left going right, and a dotted path runs from it through the
-  // opening and a little beyond, its arrowhead behind the wall.
+  // What happens (bottom): Pip standing on his Echo, the ball at him, and the arc with an arrowhead
+  // over the wall through its bright-framed window.
   {
     const x = left
     const y = top + THROWN_STAND_WHEN_H + 2
@@ -131,27 +166,26 @@ export function drawThrownStandSign(ctx: CanvasRenderingContext2D, left: number,
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    // The floor line, and the piece of wall on it at the right with the bright-framed opening.
-    rect('grassLip', 0, 15, THROWN_STAND_PANEL_W, 1)
-    rect('outline', 38, 0, 16, 15)
-    rect('earthLight', 39, 1, 14, 13)
-    rect('earthPale', 41, 2, 10, 4)
-    rect('white', 40, 1, 12, 1)
-    rect('echoRim', 40, 6, 12, 1)
-    rect('echoRim', 40, 1, 1, 6)
-    rect('echoRim', 51, 1, 1, 6)
-    // The dotted path from the ball through the opening and a little beyond, its arrowhead behind the wall.
-    const dots: readonly (readonly [number, number])[] = [
-      [14, 10], [17, 10], [20, 9], [23, 9], [26, 9], [29, 8], [32, 8], [35, 7], [38, 7], [41, 6], [44, 6], [47, 5], [50, 5], [52, 4],
+    rect('grassLip', 0, 22, THROWN_STAND_PANEL_W, 1)
+    rect('earthLight', 0, 23, THROWN_STAND_PANEL_W, 1)
+    // The wall at the right with its bright-framed opening high in it.
+    rect('outline', 36, 0, 18, 22)
+    rect('earthLight', 37, 1, 16, 20)
+    rect('earthPale', 39, 2, 12, 6)
+    rect('white', 38, 1, 14, 1)
+    rect('echoRim', 38, 8, 14, 1)
+    rect('echoRim', 38, 1, 1, 7)
+    rect('echoRim', 51, 1, 1, 7)
+    // The dotted arc from Pip up and over the wall, its arrowhead beyond the wall.
+    const arc: readonly (readonly [number, number])[] = [
+      [14, 3], [18, 2], [22, 1], [26, 1], [30, 1], [34, 1], [38, 1], [42, 1], [46, 1], [49, 2],
     ]
-    for (const [px, py] of dots) rect('echoRim', px, py, 1, 1)
-    drawRightArrowhead(ctx, palette.echoRim, x + 53, y + 4, 2)
-    // Pip in flight between the ball and the wall, clear of both; speed lines trail to his left.
-    art.pip(ctx, x + 22, y + 1)
-    rect('echoRim', 12, 4, 6, 1)
-    rect('echoRim', 14, 10, 5, 1)
-    // The ball at the left, bright, its arrow to the right.
-    drawBob(ctx, palette, x + 6, y + 9, 5)
-    drawBobArrow(ctx, palette, x + 6, y + 9, 1)
+    ctx.fillStyle = palette.echoRim
+    for (const [px, py] of arc) ctx.fillRect(x + px, y + py, 1, 1)
+    drawRightArrowhead(ctx, palette.echoRim, x + 53, y + 3, 2)
+    // Pip standing on his Echo at the left, the ball at him (bright, its arrow to the right).
+    drawMiniPlatform(ctx, palette, x + 2, y + 18)
+    art.pip(ctx, x + 4, y + 4)
+    drawBall(ctx, palette, x + 24, y + 12, 6, x + 50, y - 6, 1, 1)
   }
 }

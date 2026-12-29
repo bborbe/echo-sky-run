@@ -95,16 +95,11 @@ function ellipseRing(
   }
 }
 
-/**
- * The ring on the floor: a dark casing, the slime's rose ring, and a light glint along its upper left.
- * Kept calm (half faded): it marks where the slime's first leap reaches, not where Pip's way is made —
- * the gear plate's bright mark is the strongest mark in the room.
- */
+/** The ring on the floor: a dark casing, the slime's rose ring, and a light glint along its upper left. */
 function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palette: Palette): void {
   const cx = Math.round((p.col + p.cols / 2) * TILE)
   const cy = p.row * TILE
   const rx = Math.round((p.cols * TILE) / 2) - RING_INSET_PX
-  ctx.globalAlpha = 0.5
   ellipseRing(ctx, cx, cy, rx + 1, RING_RY + 1, palette.outline)
   ellipseRing(ctx, cx, cy, rx, RING_RY, palette.rose)
   // A bright glint on the upper-left arc, so the ring reads as the slime's own glass.
@@ -114,7 +109,6 @@ function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palet
     const y = Math.round(RING_RY * Math.sqrt(Math.max(0, 1 - t * t)))
     ctx.fillRect(cx + dx, cy - y - 1, 1, 1)
   }
-  ctx.globalAlpha = 1
 }
 
 /**

@@ -73,13 +73,13 @@ const doorAt = (gate: { readonly col: number; readonly row: number }, open: bool
 })
 
 describe('the plain pictures of steps 3 and 4', () => {
-  it('draws the slime’s ring on the floor over cols 76..79 at floor row 28, calm (half faded)', () => {
+  it('draws the slime’s ring on the floor over cols 76..79 at floor row 28, bright: the landing place of the first leap', () => {
     const ring: RoomPicture = { kind: 'slime-ring', col: C.slimeRingFirst, cols: C.slimeRingLast - C.slimeRingFirst + 1, row: C.floorRow }
     const dabs = behind([ring])
     const rose = dabs.filter((d) => d.fill === INK.rose)
     expect(rose.length, 'rose pixels of the ring').toBeGreaterThan(80)
-    // Calm: the whole ring is drawn half faded, so it never outshines the gear plate's mark.
-    expect(dabs.every((d) => d.alpha === 0.5), 'the ring is half faded').toBe(true)
+    // It stays at full strength: it is the landing place of the slime's first leap, where Pip warps from first.
+    expect(dabs.every((d) => d.alpha === 1), 'the ring is at full alpha').toBe(true)
     // It lies inside the four columns (cols 76..79 = px 1216..1280) and straddles the floor line (y 448).
     const left = Math.min(...rose.map((d) => d.x))
     const right = Math.max(...rose.map((d) => d.x + d.w))
