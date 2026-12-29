@@ -23,7 +23,8 @@ import { previewSourceForRows } from '../../render/preview.ts'
 import { INK } from '../../render/art/palette.ts'
 import { ECHO_REFUSED_TEXT, Juice, NO_ROOM_TEXT } from '../../render/juice.ts'
 import { WorldPainter } from '../../render/world.ts'
-import { LEVEL_META, LEVEL_ROWS, LOOKS, PLATES, SIGNS } from './test-b-4.level.ts'
+import { GATE_CUES, LEVEL_META, LEVEL_ROWS, LOOKS, PLATES, SIGNS } from './test-b-4.level.ts'
+import { Pilot, steps } from './test-b-4-route.ts'
 
 const map = parseLevel(LEVEL_ROWS)
 const rules = flagRules(LEVEL_META as never)
@@ -100,6 +101,7 @@ describe('B-4 loads: the paper\'s rows, gears, gates, blades and flags', () => {
     expect(sim.rules.warp).toBe(true)
     expect(sim.rules.wallSignOnGround).toBe(true)
     expect(sim.rules.shutGateRefusesEcho).toBe(true)
+    expect(sim.rules.pairedLatch).toBe(true)
     expect(sim.rules.gearHoleNoRoom).toBe(true)
     expect(sim.rules.plates).toEqual([{ col: 138, row: 17 }])
     expect(sim.rules.echoRooms).toBeUndefined()
@@ -108,7 +110,7 @@ describe('B-4 loads: the paper\'s rows, gears, gates, blades and flags', () => {
     expect(sim.rules.oneEcho).toBeUndefined()
     expect(sim.rules.momentumEcho).toBeUndefined()
     expect(sim.rules.wholeGhostPresses).toBeUndefined()
-    expect(sim.rules.gateCues).toBeUndefined()
+    expect(sim.rules.gateCues).toEqual(GATE_CUES)
   })
 
   it('its one sign board is at (66,15) — two tiles before flag 68 — with the warps picture and the Echo key; its looks are the paper\'s seven', () => {
@@ -134,11 +136,13 @@ describe('B-4 loads: the paper\'s rows, gears, gates, blades and flags', () => {
 describe('B-4\'s two settings are this room\'s alone', () => {
   it('both reach the sim from the test room and no other room or live level declares either', () => {
     expect(simRulesFor('test-b-4').shutGateRefusesEcho).toBe(true)
+    expect(simRulesFor('test-b-4').pairedLatch).toBe(true)
     expect(simRulesFor('test-b-4').gearHoleNoRoom).toBe(true)
     for (const level of [...LEVEL_CATALOGUE, ...TEST_ROOMS]) {
       if (level.id === 'test-b-4') continue
       const rules = simRulesFor(level.id)
       expect(rules.shutGateRefusesEcho, `${level.id} shut gate refuses Echo`).toBeUndefined()
+      expect(rules.pairedLatch, `${level.id} paired latch`).toBeUndefined()
       expect(rules.gearHoleNoRoom, `${level.id} gear hole NO ROOM`).toBeUndefined()
     }
   })
@@ -561,5 +565,117 @@ describe('B-4 gears and gates: no body press gets through, and no gate shuts him
         expect(r.player.x, `gate ${gate} ${big ? 'Super' : 'small'}: walks back to flag ${prevFlag}`).toBeLessThanOrEqual(prevFlag * TILE)
       }
     }
+  })
+})
+
+
+// ---------------------------------------------------------------------------------------------------
+// 6. A shut gate's advice names the wall (point 3)
+// ---------------------------------------------------------------------------------------------------
+describe('B-4 beside a shut gate no jump clears: C says NO ROOM with the gate as its part, not JUMP THEN C', () => {
+  it.each([78, 122, 143])('gate %i: standing small and Super with the Echo box reaching the gate gives wall with the gate overlap; two px further left a jump clears and it says ground', (gate) => {
+    for (const big of [false, true]) {
+      for (const off of [8, 12, 16, 20]) {
+        const s = createSim(map, NO_ASSISTS, rules) as any
+        s.frames = 180 + 100
+        s.player.x = gate * TILE - off
+        s.player.y = 16 * TILE - s.player.h
+        s.player.vx = 0
+        s.player.vy = 0
+        s.player.grounded = true
+        stepSim(s, { ...IDLE, echoPressed: true })
+        expect(s.echoPlacedThisStep, `gate ${gate} off ${off}: refused`).toBe(false)
+        expect(s.echoRefusal?.reason, `gate ${gate} off ${off} (${big ? 'Super' : 'small'}): the wall is named`).toBe('wall')
+        const part = s.echoRefusal?.parts?.[0]
+        expect(part, `gate ${gate} off ${off}: the gate is the part`).toBeDefined()
+        expect([part.x / TILE, part.y / TILE, part.w]).toEqual([gate, 15, 22 - off])
+        const cue = refusalCue(s)
+        expect(cue.text).toBe(NO_ROOM_TEXT)
+      }
+      // At 24 px left the Echo box ends 2 px before the gate: a jump places it, so ground is right.
+      const s = createSim(map, NO_ASSISTS, rules) as any
+      s.frames = 180 + 100
+      s.player.x = gate * TILE - 24
+      s.player.y = 16 * TILE - s.player.h
+      s.player.vx = 0
+      s.player.vy = 0
+      s.player.grounded = true
+      stepSim(s, { ...IDLE, echoPressed: true })
+      expect(s.echoRefusal?.reason, `gate ${gate} 24 px left (${big ? 'Super' : 'small'}): a jump helps`).toBe('ground')
+    }
+  })
+
+  it('control: without the shut-gate setting the same standing press at gate 78 says ground and JUMP THEN C', () => {
+    const s = createSim(map, NO_ASSISTS, flagRules({ ...LEVEL_META, shutGateRefusesEcho: false } as never)) as any
+    s.frames = 180 + 100
+    s.player.x = 78 * TILE - 12
+    s.player.y = 16 * TILE - s.player.h
+    s.player.vx = 0
+    s.player.vy = 0
+    s.player.grounded = true
+    stepSim(s, { ...IDLE, echoPressed: true })
+    expect(s.echoRefusal?.reason).toBe('ground')
+    expect(refusalCue(s).text).toBe(ECHO_REFUSED_TEXT)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------
+// 7. The two gates of step 5 change together (point 5)
+// ---------------------------------------------------------------------------------------------------
+describe('B-4 step 5 gates 143 and 145 change together: the latch holds only while he is between them', () => {
+  it('at the warp out of the last hole both gates shut on the same frame; the frame before both stand open', () => {
+    const q = new Pilot(mk(134, false, 0), false)
+    q.cam = false
+    const frames: { f: number; x: number; o143: boolean; o145: boolean }[] = []
+    q.onStep = () => {
+      const d143 = q.s.switches.doors.filter((d: any) => d.x === 143 * TILE)
+      const d145 = q.s.switches.doors.filter((d: any) => d.x === 145 * TILE)
+      frames.push({ f: q.s.frames, x: q.x, o143: d143.every((d: any) => d.open), o145: d145.every((d: any) => d.open) })
+    }
+    for (const name of ['5'] as const) steps[name](q, 0)
+    // Find the warp frame: Pip jumps from the hole (col 138) to the landing (past gate 145).
+    const warp = frames.findIndex((r) => r.x > 145 * TILE + TILE)
+    expect(warp, 'the warp out of the last hole').toBeGreaterThan(0)
+    expect(frames[warp]!.o143, 'gate 143 at the warp frame').toBe(false)
+    expect(frames[warp]!.o145, 'gate 145 at the warp frame').toBe(false)
+    expect(frames[warp - 1]!.o143, 'gate 143 open the frame before').toBe(true)
+    expect(frames[warp - 1]!.o145, 'gate 145 open the frame before').toBe(true)
+    for (const r of frames.slice(warp)) {
+      expect(r.o143, `frame ${r.f}: gate 143 stays shut`).toBe(false)
+      expect(r.o145, `frame ${r.f}: gate 145 stays shut`).toBe(false)
+    }
+  })
+
+  it('between the gates (col 144) gate 143 stays open and 145 is shut: he can walk back to flag 134', () => {
+    for (const big of [false, true]) {
+      const s = mk(144, big, 100)
+      stepSim(s, IDLE)
+      expect(doorsAt(s, 143).every((d) => d.open), 'gate 143 latched open between the gates').toBe(true)
+      expect(doorsAt(s, 145).every((d) => !d.open), 'gate 145 shut between the gates').toBe(true)
+      const r = mk(144, big, 100)
+      for (let f = 0; f < 300 && r.player.x > 134 * TILE; f++) stepSim(r, { ...IDLE, left: true, jump: f % 30 < 15, jumpPressed: f % 30 === 0 })
+      expect(r.deaths).toBe(0)
+      expect(r.player.x).toBeLessThanOrEqual(134 * TILE)
+    }
+  })
+
+  it("control: a synthetic pair with pairedLatch off keeps its latch past the later door (5-1's latched gate keeps its latch)", () => {
+    // Gear 4, latching door 7 and plain door 9 on the same switch. With pairedLatch off, the latch
+    // stays set once past door 7; with it on, passing door 9 releases it.
+    const rows = ['............', '............', '............', 'S...s..d.D..F', '############']
+    const room = parseLevel(rows)
+    const past = (paired: boolean): Record<string, boolean> => {
+      const s = createSim(room, NO_ASSISTS, paired ? { pairedLatch: true } : {}) as any
+      // stand on the gear: both doors open; then step fully past door 9
+      s.player.x = 4 * TILE + 2
+      s.player.y = 4 * TILE - s.player.h
+      s.player.grounded = true
+      stepSim(s, IDLE)
+      s.player.x = 10 * TILE
+      stepSim(s, IDLE)
+      return Object.fromEntries(s.switches.doors.map((d: any) => [d.x / TILE, d.open]))
+    }
+    expect(past(false), 'latch off: door 7 stays open, door 9 shuts').toEqual({ 9: false, 7: true })
+    expect(past(true), 'latch on: door 7 shuts with door 9').toEqual({ 9: false, 7: false })
   })
 })

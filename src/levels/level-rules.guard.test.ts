@@ -242,6 +242,7 @@ describe('a test room keeps every rule it declares', () => {
       goggles: { maxEchoes: 2, lifeF: 360 },
       wallSignOnGround: true,
       shutGateRefusesEcho: true,
+      pairedLatch: true,
       gearHoleNoRoom: true,
       superFlagCol: 3,
       shutGatePush: true,

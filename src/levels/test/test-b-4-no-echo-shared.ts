@@ -13,6 +13,7 @@ import { PLAYER_W, TILE } from '../../physics/constants.ts'
 import { flagRules } from '../level-rules.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-4.level.ts'
 import { noEchoWorld, searchNoEcho, startsAtFlag, type NoEchoWorld, type SearchNoEchoResult } from '../../toolkit/no-echo-ways.ts'
+import type { SimState } from '../../game/sim.ts'
 
 export const rules = flagRules(LEVEL_META as never)
 export const world = noEchoWorld(LEVEL_ROWS, rules, [])
@@ -33,6 +34,32 @@ export function targetFor(w: NoEchoWorld, room: number): (s: { respawn: { x: num
 export function stepSearch(w: NoEchoWorld, room: number, big: boolean, holds: readonly number[] = HOLDS): SearchNoEchoResult {
   return searchNoEcho({
     starts: startsAtFlag(w, room, big),
+    target: targetFor(w, room),
+    keyEnemies: () => false,
+    keyMeter: false,
+    fullMeter: true,
+    holdFrames: holds,
+    maxStates: MAX_STATES,
+    maxMs: MAX_MS,
+    maxFrames: MAX_FRAMES,
+  })
+}
+
+/**
+ * The step's search with all blades removed (the review's point 5: the search's state key forgets the
+ * beat, so a step with blades in is only weakly proved by an empty frontier). Removing the blades can
+ * only make it easier for Pip, so an empty frontier here is the stronger result.
+ */
+export function bladeFreeStarts(w: NoEchoWorld, room: number, big: boolean): SimState[] {
+  return startsAtFlag(w, room, big).map((s) => {
+    ;(s as unknown as { forceZones: readonly unknown[] }).forceZones = s.forceZones.filter((z) => (z as { kind?: string }).kind !== 'saw-blade')
+    return s
+  })
+}
+
+export function bladeFreeSearch(w: NoEchoWorld, room: number, big: boolean, holds: readonly number[] = HOLDS): SearchNoEchoResult {
+  return searchNoEcho({
+    starts: bladeFreeStarts(w, room, big),
     target: targetFor(w, room),
     keyEnemies: () => false,
     keyMeter: false,

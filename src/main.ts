@@ -2432,7 +2432,7 @@ function previewWorld(levelId: string | null): WorldState | null {
   if (run === null) return null
   if (levelId !== null && (previewDrawOf === null || previewDrawOf.id !== levelId)) {
     const meta = levelDrawMeta(levelId)
-    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, signs: meta.signs } }
+    previewDrawOf = { id: levelId, draw: { returnPuff: meta.returnPuff === true, glassCases: meta.glassCases, doorRattle: meta.doorRattle === true, signs: meta.signs, roomPictures: meta.roomPictures, holeLamps: meta.holeLamps, sawWarningOutline: meta.sawWarningOutline === true } }
   }
   return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, levelId === null ? {} : previewDrawOf!.draw)
 }
@@ -3103,6 +3103,8 @@ function frame(now: number): void {
     returnPuff: drawMeta.returnPuff,
     glassCases: drawMeta.glassCases,
     roomPictures: drawMeta.roomPictures,
+    holeLamps: drawMeta.holeLamps,
+    sawWarningOutline: drawMeta.sawWarningOutline,
     openings: drawMeta.openings,
     throwStrips: drawMeta.throwStrips,
     lureCue: drawMeta.lureCue,

@@ -285,6 +285,12 @@ export interface SimRules {
    */
   readonly shutGateRefusesEcho?: boolean
   /**
+   * A latching door that shares its switch with a door to its right stays open only while the player
+   * is not fully past that later door: the pair changes together (B-4 step 5's gates 143 and 145).
+   * Off by default, so 5-1's latched gate keeps its latch.
+   */
+  readonly pairedLatch?: boolean
+  /**
    * In a one-tile mouth between two stone shoulders (a gear hole) a grounded Echo press says NO ROOM
    * and flashes the two ends that stick into the shoulders, instead of JUMP THEN C (B-4). Display
    * only: the placement is refused either way, and only the reason and the wall sign change. Off by
@@ -2988,6 +2994,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
         grounded: sim.player.grounded,
         wallSignOnGround: sim.rules.wallSignOnGround === true,
         gearHoleNoRoom: sim.rules.gearHoleNoRoom === true,
+        shutGateNoRoom: sim.rules.shutGateRefusesEcho === true,
       })
       sim.placingHold = placement.placed
       if (sim.placingHold) sim.echoPlacedThisStep = true
@@ -3401,7 +3408,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   settleLampGhost(sim)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined, sim.frames)
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined, sim.frames, sim.rules.pairedLatch === true)
   // A ghost left on a slime-only plate is refused: the plate answers the Mirror-Slime alone, and the
   // shell raises its usual refusal bubble and sound while the ghost sits on it (`plateRefused`).
   sim.plateRefused = false

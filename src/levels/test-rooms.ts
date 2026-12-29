@@ -84,6 +84,7 @@ import type { RuleMeta } from './level-rules.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { LevelSign, LureCue } from '../game/echo-rooms.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
+import type { HoleLampSpec } from '../render/hole-lamps.ts'
 
 export const TEST_ROOM_PREFIX = 'test-'
 
@@ -100,6 +101,10 @@ interface TestRoomMeta extends RuleMeta {
   readonly glassCases?: readonly GlassCase[]
   /** Plain-look pictures beyond the tiles (`src/render/room-pictures.ts`): floor rings, slime marks, plate wires. Drawing only. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder showing the hole blade's beat. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning: a faint outline of the wheel while it warns. Drawing only. */
+  readonly sawWarningOutline?: boolean
   /** Tile regions drawn as a bright frame: an opening that must read as a passage. Drawing only. */
   readonly openings?: readonly TileRegion[]
   /** The throw picture's marks beside each pivot (`ThrowStrip`): strip, lip and guide lights. Drawing only. */

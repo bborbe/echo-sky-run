@@ -85,6 +85,42 @@ export class SawPictures {
     return saws
   }
 
+  /**
+   * A faint outline of each tall blade's wheel while it warns (B-4 alone, `sawWarningOutline`): the
+   * blade's full circle in dots, so a three-tile blade's height is visible before it comes out. Only
+   * the blades at least three tiles tall; the small ones already read as one tile. Drawing only.
+   */
+  drawWarningOutlines(
+    ctx: CanvasRenderingContext2D,
+    map: TileMap,
+    frame: number,
+    still: boolean,
+    seen: (x: number, y: number, w: number, h: number) => boolean,
+    ink: string,
+    alpha = 0.5,
+  ): void {
+    const saws = this.of(map)
+    if (saws.length === 0) return
+    const { state } = sawFrame(frame, still)
+    if (state !== 'warning') return
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = ink
+    for (const saw of saws) {
+      if (saw.out < 3 * TILE) continue
+      if (!seen(saw.x - SLOT_DEPTH, saw.y - SLOT_DEPTH, saw.w + 2 * SLOT_DEPTH, saw.h + 2 * SLOT_DEPTH)) continue
+      const r = saw.r - 0.5
+      const steps = Math.max(24, Math.round((2 * Math.PI * r) / 2))
+      for (let i = 0; i < steps; i++) {
+        if (i % 2 === 1) continue
+        const a = (i / steps) * Math.PI * 2
+        const px = Math.round(saw.cx + Math.cos(a) * r)
+        const py = Math.round(saw.cy + Math.sin(a) * r)
+        ctx.fillRect(px, py, 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
   /** Draw the saws of a map that are in view, over the walls they come out of. */
   draw(ctx: CanvasRenderingContext2D, map: TileMap, frame: number, still: boolean, seen: (x: number, y: number, w: number, h: number) => boolean): void {
     const saws = this.of(map)

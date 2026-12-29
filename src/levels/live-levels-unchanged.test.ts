@@ -361,6 +361,8 @@ function drawState(
     throwStrips: meta.throwStrips,
     lureCue: extra.lureCue,
     roomPictures: meta.roomPictures,
+    holeLamps: meta.holeLamps,
+    sawWarningOutline: meta.sawWarningOutline,
     launchStrips: meta.launchStrips,
     jumpStrips: meta.jumpStrips,
     beetleFold: meta.beetleFold,

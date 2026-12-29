@@ -21,6 +21,7 @@ import type { LaunchStrip, PendulumCell, ThrowStrip } from '../game/pendulum.ts'
 import type { GateCue, PlateSpec } from '../game/switches.ts'
 import type { GlassCase } from '../render/glass-case.ts'
 import type { RoomPicture } from '../render/room-pictures.ts'
+import type { HoleLampSpec } from '../render/hole-lamps.ts'
 import { WORLD_PATHS } from './world-paths.ts'
 
 /**
@@ -178,6 +179,10 @@ export interface LevelMeta {
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. Drawing only. */
   readonly roomPictures?: readonly RoomPicture[]
+  /** B-4's shoulder lamps: a small lamp on each stone shoulder showing the hole blade's beat. Drawing only. */
+  readonly holeLamps?: readonly HoleLampSpec[]
+  /** B-4's tall blade warning: a faint outline of the wheel while it warns (only where declared). Drawing only. */
+  readonly sawWarningOutline?: boolean
   /** The Royal Beetle's visible fold (5-4 3b's tunnel): a folded beetle is drawn shaking a few frames. Drawing only. */
   readonly beetleFold?: boolean
   /**
@@ -231,6 +236,11 @@ export interface LevelMeta {
    * level's placement changes.
    */
   readonly shutGateRefusesEcho?: boolean
+  /**
+   * A latching door that shares its switch with a later door stays open only until the player is
+   * fully past that later door (B-4 step 5's gates 143 and 145). Off by default.
+   */
+  readonly pairedLatch?: boolean
   /**
    * In a one-tile mouth between stone shoulders (a gear hole) a grounded Echo press says NO ROOM and
    * flashes the two ends that stick (B-4). Display only: the placement is refused either way. Off by

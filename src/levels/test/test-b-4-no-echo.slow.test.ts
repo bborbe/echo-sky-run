@@ -7,6 +7,9 @@
 //  - the step 2 crop: with the shut gate at 78 (and the lid above it) the frontier empties; with the
 //    gate tiles taken out the same crop finds the way over the belt to the flag — the shut gate is
 //    what blocks the way without the Echo key;
+//  - a blade that has to be waited out: a one-tile blade in a corridor, so the only way across is
+//    while it is in — the search finds the way (the review's point 9: no B-4 control waited for a
+//    blade; the sprint, tap and held-jump controls are in B-2's file, test-b-2-no-echo.slow.test.ts);
 //  - every seed of every step stands clear of solid ground on his floor.
 //
 // It is a search over sampled inputs and rounded states; an unfinished search fails the test.
@@ -83,6 +86,25 @@ describe('B-4 no-Echo search controls: a search over sampled inputs and rounded 
     const open = search(true)
     expect(open.found, `gate tiles out: the way over the belt is found (${JSON.stringify({ found: open.found, unfinished: open.unfinished, states: open.states })})`).toBe(true)
     expect(open.unfinished).toBeNull()
+  })
+
+  it('control: a one-tile blade in a corridor has to be waited out — the same search finds the way while it is in', () => {
+    // Start at col 1, the blade at col 5 in the floor row, the flag at col 8: the only crossing is
+    // during the blade's in frames (90 of every 180), so the way has to wait for them.
+    const rows = ['##########', '..........', '..........', '..........', '.S...z..F.', '##########']
+    const ctrl = noEchoWorld(rows, { ...rules, echoRooms: undefined }, [])
+    const r = searchNoEcho({
+      starts: [startAtPlace(ctrl, { col: 1, row: 5, height: 14 }, 0)],
+      target: (s) => s.goalReached,
+      keyMeter: false,
+      fullMeter: true,
+      holdFrames: [6],
+      maxStates: 200_000,
+      maxMs: 60_000,
+      maxFrames: 400,
+    })
+    expect(r.found, `blade control: the search waits for the blade and crosses (${JSON.stringify({ found: r.found, unfinished: r.unfinished, states: r.states })})`).toBe(true)
+    expect(r.unfinished).toBeNull()
   })
 
   it('every seed of every step stands clear of solid ground on his floor, small and Super', () => {

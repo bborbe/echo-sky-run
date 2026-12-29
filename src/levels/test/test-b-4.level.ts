@@ -12,9 +12,11 @@
 // One character per tile: the game's own. `z` blade, `s` gear, `D` gate, `d` gate that stays open
 // while he is behind it, `>` `<` belts, `^` wind upwards. Each gate is four tiles tall: two doors,
 // one a tile higher; draw it as one gate. No art kit yet: the plain room.
-import type { PlateSpec } from '../../game/switches.ts'
+import type { GateCue, PlateSpec } from '../../game/switches.ts'
 import type { LevelSign } from '../../game/echo-rooms.ts'
 import type { CameraLook } from '../../render/camera.ts'
+import type { RoomPicture } from '../../render/room-pictures.ts'
+import type { HoleLampSpec } from '../../render/hole-lamps.ts'
 
 /** The rows the test-room loader reads. */
 export const LEVEL_ROWS: readonly string[] = [
@@ -63,6 +65,23 @@ export const SIGNS: readonly LevelSign[] = [
 /** Step 5's gear shares its cell with the blade at (138,17), so it is placed by its cell. */
 export const PLATES: readonly PlateSpec[] = [{ col: 138, row: 17 }]
 
+/** The four gear-gate pairs get the plate's cable, its flash and the gate-shut sound; all four bend up to the gate. */
+export const GATE_CUES: readonly GateCue[] = [
+  { switchCol: 72, gateCol: 78, bend: true },
+  { switchCol: 115, gateCol: 122, bend: true },
+  { switchCol: 138, gateCol: 143, bend: true },
+  { switchCol: 138, gateCol: 145, bend: true },
+]
+
+/** The Echo's plank outline on the shaft floor, the middle of step 3 (col 92, row 16). */
+export const ROOM_PICTURES: readonly RoomPicture[] = [{ kind: 'plank-outline', col: 92, row: 16 }]
+
+/** The two shoulder lamps of the last hole (cols 137 and 139), showing the blade at (138,17)'s beat. */
+export const HOLE_LAMPS: readonly HoleLampSpec[] = [
+  { col: 137, row: 16, bladeCol: 138, bladeRow: 17 },
+  { col: 139, row: 16, bladeCol: 138, bladeRow: 17 },
+]
+
 export const LEVEL_META = {
   id: 'test-b-4',
   name: 'B-4 THE THIRTEENTH HOUR',
@@ -70,12 +89,19 @@ export const LEVEL_META = {
   warp: true,
   wallSignOnGround: true,
   // A shut Echo gate refuses a new Echo, placing only (this room alone): the belt cannot carry him
-  // through a shut gate.
+  // through a shut gate; beside a shut gate no jump clears, the advice names the wall.
   shutGateRefusesEcho: true,
+  // Gates 143 (latching) and 145 share gear 138: the latch releases once he is past 145, so both
+  // change together.
+  pairedLatch: true,
   // In a gear hole a grounded press says NO ROOM and flashes the two ends on the shoulders (display
   // only; the placement is refused either way).
   gearHoleNoRoom: true,
   plates: PLATES,
   signs: SIGNS,
   looks: LOOKS,
+  gateCues: GATE_CUES,
+  roomPictures: ROOM_PICTURES,
+  holeLamps: HOLE_LAMPS,
+  sawWarningOutline: true,
 } as const

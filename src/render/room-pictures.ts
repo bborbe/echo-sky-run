@@ -41,7 +41,20 @@ export interface PlateWirePicture {
   readonly gate: TilePoint
 }
 
-export type RoomPicture = SlimeRingPicture | SlimeMarkPicture | PlateWirePicture
+/**
+ * A faint outline of the Echo's plank (two tiles wide, 4 px high) lying on free ground at a column:
+ * the paper's mark of where the Echo fits (B-4's shaft floor, the middle of step 3). Its middle is on
+ * the column's centre, its underside on the floor row's top edge.
+ */
+export interface PlankOutlinePicture {
+  readonly kind: 'plank-outline'
+  /** The column whose centre is the outline's middle. */
+  readonly col: number
+  /** The floor row the outline lies on (its top surface). */
+  readonly row: number
+}
+
+export type RoomPicture = SlimeRingPicture | SlimeMarkPicture | PlateWirePicture | PlankOutlinePicture
 
 /** The slime's mark on its plate, 8 x 6 px: a rose blob with a light reflection, outlined like a sprite. */
 const SLIME_MARK: readonly string[] = [
@@ -113,6 +126,30 @@ function drawSlimeMark(ctx: CanvasRenderingContext2D, p: SlimeMarkPicture, palet
   }
 }
 
+/** The Echo's plank outline: 32 x 4 px, dashed in the Echo's pale blue over a dark edge. */
+function drawPlankOutline(ctx: CanvasRenderingContext2D, p: PlankOutlinePicture, palette: Palette): void {
+  const cx = p.col * TILE + TILE / 2
+  const left = Math.round(cx) - 16
+  const top = p.row * TILE - 4
+  ctx.globalAlpha = 0.65
+  // A dark edge under the dashes so the outline holds on stone and on the sky.
+  ctx.fillStyle = palette.echoEdge
+  for (let x = 0; x < 32; x += 4) {
+    ctx.fillRect(left + x, top - 1, 2, 1)
+    ctx.fillRect(left + x, top + 4, 2, 1)
+  }
+  ctx.fillRect(left - 1, top, 1, 4)
+  ctx.fillRect(left + 32, top, 1, 4)
+  ctx.fillStyle = palette.echo
+  for (let x = 0; x < 32; x += 4) {
+    ctx.fillRect(left + x, top, 2, 1)
+    ctx.fillRect(left + x, top + 3, 2, 1)
+  }
+  ctx.fillRect(left, top + 1, 1, 2)
+  ctx.fillRect(left + 31, top + 1, 1, 2)
+  ctx.globalAlpha = 1
+}
+
 /** True when the gate tile's door stands open in the simulation's own door list. */
 function gateOpen(doors: readonly Door[], gate: TilePoint): boolean {
   for (const door of doors) {
@@ -163,6 +200,7 @@ function pictureBounds(p: RoomPicture): readonly [x: number, y: number, w: numbe
     return [p.col * TILE - 2, p.row * TILE - RING_RY - 2, p.cols * TILE + 4, RING_RY * 2 + 4]
   }
   if (p.kind === 'slime-mark') return [p.col * TILE, p.row * TILE, TILE, TILE]
+  if (p.kind === 'plank-outline') return [p.col * TILE - 2, p.row * TILE - 6, TILE + 4, 8]
   const x0 = p.gate.col * TILE + TILE / 2
   const x1 = p.plate.col * TILE + TILE / 2
   const y0 = (p.gate.row + 1) * TILE - WIRE_LIFT_PX
@@ -186,6 +224,7 @@ export function drawRoomPicturesBehind(
     if (!inView(view, x, y, w, h)) continue
     if (p.kind === 'wire') drawPlateWire(ctx, p, gateOpen(doors, p.gate), palette)
     else if (p.kind === 'slime-ring') drawSlimeRing(ctx, p, palette)
+    else if (p.kind === 'plank-outline') drawPlankOutline(ctx, p, palette)
   }
 }
 

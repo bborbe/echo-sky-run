@@ -149,6 +149,8 @@ export interface EchoPlacementOptions {
   readonly wallSignOnGround?: boolean
   /** The room's narrow-mouth rule: a grounded press in a one-tile mouth says `wall` (B-4). Display only. */
   readonly gearHoleNoRoom?: boolean
+  /** B-4's shut-gate advice: beside a shut gate no jump can clear, a grounded press says `wall` with the gate as its part. Display only. */
+  readonly shutGateNoRoom?: boolean
 }
 
 /** The overlap of two boxes, or null when they do not overlap. */
@@ -190,6 +192,32 @@ function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacemen
     if (o.gearHoleNoRoom === true) {
       const mouth = narrowMouthAt(player, map)
       if (mouth !== null) return { placed: false, refusal: { reason: 'wall', box: mouth.box, parts: mouth.parts } }
+    }
+    // B-4: beside a shut gate that no jump clears, the gate is the reason — name the wall, not the floor.
+    if (o.shutGateNoRoom === true && o.solids !== undefined && o.solids.length > 0) {
+      let free = false
+      for (let up = 1; up <= JUMP_ROWS && !free; up++) {
+        const lifted = echoBoxAt({ x: player.x, y: player.y - up * TILE, w: player.w, h: player.h })
+        if (overlapsSolid(lifted, map)) continue
+        let blocked = false
+        for (const s of o.solids) {
+          if (overlapOf(lifted, s) !== null) {
+            blocked = true
+            break
+          }
+        }
+        if (!blocked) free = true
+      }
+      if (!free) {
+        const jumped = { x: player.x, y: player.y - TILE, w: player.w, h: player.h }
+        const jb = echoBoxAt(jumped)
+        const parts: Box[] = [...echoWallParts(jumped, map)]
+        for (const s of o.solids) {
+          const part = overlapOf(jb, s)
+          if (part !== null) parts.push(part)
+        }
+        if (parts.length > 0) return { placed: false, refusal: { reason: 'wall', box: jb, parts } }
+      }
     }
     return { placed: false, refusal: { reason: 'ground' } }
   }

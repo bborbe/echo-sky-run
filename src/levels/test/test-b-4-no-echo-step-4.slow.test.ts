@@ -9,7 +9,7 @@
 // test-b-4-no-echo.slow.test.ts.
 
 import { describe, expect, it } from 'vitest'
-import { expectSeedsClear, stepSearch, world } from './test-b-4-no-echo-shared.ts'
+import { bladeFreeSearch, expectSeedsClear, stepSearch, world } from './test-b-4-no-echo-shared.ts'
 
 const ROOM = 4
 const LABEL = 'step 4'
@@ -22,6 +22,18 @@ describe(`B-4 ${LABEL} without an Echo: a search over sampled inputs and rounded
   it("small: the frontier empties without reaching the next flag (Super's full search is the stored one in test-b-4-no-echo-fine.ts)", () => {
     const r = stepSearch(world, ROOM, false)
     const line = `B-4 ${LABEL} small: found ${r.found} exhausted ${r.exhausted} unfinished ${r.unfinished} | states ${r.states} | moves ${r.frames} | ${r.seconds.toFixed(1)} s`
+    process.stdout.write(`${line}\n`)
+    expect(r.found, `${line}: a way was found without the Echo key`).toBe(false)
+    expect(r.unfinished, `${line}: unfinished (${r.unfinished})`).toBeNull()
+    expect(r.exhausted, `${line}: the frontier did not empty`).toBe(true)
+  }, 20 * 60_000)
+
+  it.each([
+    { big: false, size: 'small' },
+    { big: true, size: 'Super' },
+  ])('$size with all blades removed: the frontier empties without reaching the next flag', ({ big, size }) => {
+    const r = bladeFreeSearch(world, ROOM, big)
+    const line = `B-4 ${LABEL} ${size} (no blades): found ${r.found} exhausted ${r.exhausted} unfinished ${r.unfinished} | states ${r.states} | moves ${r.frames} | ${r.seconds.toFixed(1)} s`
     process.stdout.write(`${line}\n`)
     expect(r.found, `${line}: a way was found without the Echo key`).toBe(false)
     expect(r.unfinished, `${line}: unfinished (${r.unfinished})`).toBeNull()
