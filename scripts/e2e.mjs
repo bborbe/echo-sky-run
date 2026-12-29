@@ -4242,7 +4242,7 @@ try {
     JSON.stringify(pitAfter),
   )
 
-  // 1-1 has one pit (cols 39-46) and its first flag stands before it (col 36), claimed by passing its
+  // 1-1 has one pit (cols 40-47) and its first flag stands before it (col 36), claimed by passing its
   // column on its own floor. So the unclaimed case starts between the two; the claimed one starts on the well's
   // grass, comes out by the flag on an Echo and runs into the pit. He must not have to climb the well again.
   const flightBefore = await pitAt('1-1', 600, 306)
@@ -4251,7 +4251,7 @@ try {
     "1-1's pit, no flag claimed: Pip is back at the start and in control, same frame",
     JSON.stringify(flightBefore),
   )
-  const flightAfter = await pitAt('1-1', 583, 418, OUT_OF_THE_WELL)
+  const flightAfter = await pitAt('1-1', 583, 402, OUT_OF_THE_WELL)
   check(
     flightAfter.deaths === 1 &&
       flightAfter.spawnX === 583 &&
@@ -4641,7 +4641,7 @@ try {
 
   // The same behind the leap over 1-1's pit, seen from its near side with the meadow kit's own sky. 1-2 has
   // no pit, so there is no gap to look through.
-  const flightGap = await skyInGap('?level=1-1&x=600&y=306', { cols: [39, 46], top: 20, sky: MEADOW_SKY })
+  const flightGap = await skyInGap('?level=1-1&x=600&y=306', { cols: [40, 47], top: 20, sky: MEADOW_SKY })
   check(
     flightGap.samples > 20 && flightGap.worst <= 6 && flightGap.drawn === 0,
     "behind the leap over 1-1's pit only the meadow sky shows (±6 per channel)",
