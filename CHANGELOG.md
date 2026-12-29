@@ -10,7 +10,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: the Stormwright's round 3 steam warning shows the jump: while the white frame shows, round 1's dashed Pip stands on his ghost inside the frame (on the side away from the real Echo) and hops over it on the held jump, taking off as the ox pulls the lever (the frame's 20th frame) and at his apex above the strip through the steam blow; it shows until the first steam haul has been cleared and returns after a steam death, is two still pictures under reduced motion, and drawing only — no rule, tile or time changes
+- feat: the Stormwright's round 3 steam warning shows the jump: while the white frame shows, round 1's dashed Pip stands on his ghost inside the frame (on the side away from the real Echo) and hops over it on the held jump, taking off as the ox pulls the lever (the frame's 20th frame) and at his apex above the strip through the steam blow; it shows until the first steam haul has been jumped over (Pip above the strip through all six blow frames, counted per fixed step in the fight's presentation state) and returns after a death, is two still pictures under reduced motion, and changes no rule, tile or time
 
 ## v0.75.0
 

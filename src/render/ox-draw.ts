@@ -396,52 +396,6 @@ const HOP_TAKEOFF_P = OX_LOOK_F - 1
 const HOP_APEX_F = 26.67
 const HOP_APEX_PX = 66.67
 
-/**
- * The round-3 hop hint's memory. Presentation only: the fight's rules never read it, and it follows
- * the views the room draws in order. The hint shows until the first steam haul has been cleared,
- * and comes back after a steam death; leaving round 3 (a retry, a new visit) forgets it.
- */
-let hopCleared = false
-let hopInHaul = false
-let hopSawBlow = false
-/** The frame's side the dashed Pip stands on, latched when a haul's warning starts, clear of the real Pip. */
-let hopMid = OX_MIDDLE_X + HOP_SIDE_PX
-
-function forgetHop(): void {
-  hopCleared = false
-  hopInHaul = false
-  hopSawBlow = false
-}
-
-/** Follow round 3's views: a haul's steam blow ended without the death record is cleared; the death record brings the hint back. */
-function trackHop(view: OxView): void {
-  if (view.pausing || view.defeated || view.entrance !== undefined || view.ending !== undefined) {
-    forgetHop()
-    return
-  }
-  // The killing steam's one-step record: the blow's strip with the pull already cleared.
-  if (view.strip === 'blow' && view.pull < 0) {
-    forgetHop()
-    return
-  }
-  if (view.looking || view.pull >= 0) {
-    if (!hopInHaul) {
-      // A new warning frame: the dashed Pip stands on the side of the frame away from the real Echo,
-      // so the real Pip never hides him; the side stays put while the Echo drifts.
-      hopMid = (view.following ? view.echoX : OX_MIDDLE_X) <= OX_MIDDLE_X ? OX_MIDDLE_X + HOP_SIDE_PX : OX_MIDDLE_X - HOP_SIDE_PX
-    }
-    hopInHaul = true
-    if (view.strip === 'blow') hopSawBlow = true
-    return
-  }
-  if (hopInHaul) {
-    // The haul is over and no death record came: its steam blow was cleared.
-    if (hopSawBlow || view.answered) hopCleared = true
-    hopInHaul = false
-    hopSawBlow = false
-  }
-}
-
 /** Frames from the warning frame's first shown frame (0) to its blow's last frame; -1 when no warning frame shows. */
 function hopFrame(view: OxView): number {
   if (view.looking) return view.look - 1
@@ -451,17 +405,20 @@ function hopFrame(view: OxView): number {
 
 /**
  * Round 3's steam hint: while the warning frame shows, a dashed Pip — round 1's hint Pip, in its
- * hint colour and dark rim — stands on his ghost at the ride height inside the frame, then hops
- * over it on the real held jump: he takes off as the ox pulls the lever (the frame's 20th frame)
- * and is at his apex above the strip while the steam blows. It shows until the first steam haul
- * has been cleared, and again after a steam death. Under reduced motion the hop is shown as two
- * still pictures: standing while the ox looks, and at the apex from the pull on, so the moment he
- * takes off still reads.
+ * hint colour and dark rim — stands on his ghost at the ride height inside the frame, on the side
+ * away from the real Echo (`view.hopSide`, latched at the look's first frame), then hops over it on
+ * the real held jump: he takes off as the ox pulls the lever (the frame's 20th frame) and is at his
+ * apex above the strip while the steam blows. It shows until the first steam haul has been jumped
+ * over, and again after a death: that memory is the fight's own presentation state (`hopCleared`,
+ * counted per step by `oxNoticeHop`), so a preview, a second painter, a retry or a practice start
+ * cannot share or forget it. `view.pausing` is the pause between two rounds, never the pause menu:
+ * the menu stops the simulation, so nothing here changes while it is open. Under reduced motion the
+ * hop is shown as two still pictures: standing while the ox looks, and at the apex from the pull
+ * on, so the moment he takes off still reads.
  */
 export function drawSteamHop(ctx: CanvasRenderingContext2D, view: OxView, reducedMotion = false): void {
-  trackHop(view)
   const p = hopFrame(view)
-  if (p < 0 || hopCleared) return
+  if (p < 0 || view.hopCleared) return
   const t = p - HOP_TAKEOFF_P
   let feet = OX_RIDE_TOP_Y
   let pose: 'jump' | 'idle' = 'idle'
@@ -476,7 +433,7 @@ export function drawSteamHop(ctx: CanvasRenderingContext2D, view: OxView, reduce
     }
     pose = 'jump'
   }
-  hintPip(ctx, hopMid, feet, pose)
+  hintPip(ctx, OX_MIDDLE_X + view.hopSide * HOP_SIDE_PX, feet, pose)
 }
 
 /**
@@ -495,7 +452,6 @@ export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView, reducedM
     drawSteamHop(ctx, view, reducedMotion)
     return
   }
-  forgetHop()
   const p = view.hint
   if (p < 0) return
   const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
