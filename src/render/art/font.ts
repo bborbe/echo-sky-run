@@ -107,7 +107,15 @@ export const OVERLAY_TEXT = {
   ghostGold: 'GOLD',
   ghostSilver: 'SILVER',
   ghostBronze: 'BRONZE',
+  /** Settings: the footer line says how the selected row is changed, row by row. */
   settingsHint: '< >: VOLUME · ESC / B: BACK',
+  /** A row stepped with left/right and changed with confirm (speed, rebind). */
+  settingsHintStep: '< > / SPACE: CHANGE · ESC/B: BACK',
+  /** A row changed with confirm alone (the assists, reduced motion). */
+  settingsHintToggle: 'SPACE / A: CHANGE · ESC / B: BACK',
+  settingsHintReset: 'SPACE / A: RESET · ESC / B: BACK',
+  settingsHintOpen: 'SPACE / A: OPEN · ESC / B: BACK',
+  settingsHintBack: 'ESC / B: BACK',
   /** Results: the run's time, the best time, the medal and the per-section splits, then the two ways on. */
   clear: 'LEVEL CLEAR',
   /** Results on a world's last level: the clear finished a world, not just another level. */

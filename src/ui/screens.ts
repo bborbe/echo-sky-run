@@ -9,6 +9,8 @@
  * first screen is the game's shop window rather than a START button that always begins 1-1.
  */
 
+import { OVERLAY_TEXT } from '../render/art/font.ts'
+
 export type GameScreen = 'tiles' | 'level' | 'pause' | 'settings' | 'results' | 'ending' | 'clockending'
 
 /** What a menu row does. `music` and `effects` are the settings screen's volume sliders. */
@@ -104,6 +106,13 @@ export const MENUS: Readonly<Record<Exclude<GameScreen, 'level'>, readonly MenuI
   // passed, and without a key it returns to the map by itself when the credits have run out.
   clockending: [],
 }
+
+/**
+ * The level selection's fixed SETTINGS entry. It lives in the tile panel's chrome rather than in the
+ * scrolling catalogue, so a player finds it on the first screen before starting a level; the shell
+ * appends it after the catalogue's tiles, so every tile keeps its index.
+ */
+export const TILES_SETTINGS_ROW: MenuItem = { id: 'settings', label: 'SETTINGS' }
 
 const NO_ITEMS: readonly MenuItem[] = []
 
@@ -281,6 +290,15 @@ export function moveFocus(rows: readonly number[], index: number, dir: FocusDire
 }
 
 /**
+ * The focus rows of the tile screen: the catalogue's set rows, and — when the screen carries the fixed
+ * SETTINGS entry — one more row of its own for it. `moveFocus` over these rows reaches SETTINGS by
+ * pressing down from a set row or right from the last tile, and returns from it to the last set row.
+ */
+export function tileFocusRows(setRows: readonly number[], withSettings: boolean): readonly number[] {
+  return withSettings ? [...setRows, 1] : setRows
+}
+
+/**
  * The vertical scroll offset (pixels) that keeps row `index` inside a `viewport` tall window, for
  * a list of uniform rows without building a heights array every frame. `current` is the offset
  * already applied, so a row already in view does not make the panel jump; the offset stays between
@@ -317,6 +335,35 @@ export function isVolumeRow(item: MenuItem | undefined): boolean {
   return item?.id === 'music' || item?.id === 'effects'
 }
 
+/**
+ * The settings screen's footer line for the selected row: how that row is changed, so a player reads
+ * the way to change it off the screen itself instead of guessing. The volume rows keep their slider
+ * line; every other row names the keys that change it, and the BACK row says only that it goes back.
+ */
+export function settingsHintFor(item: MenuItem | undefined): string {
+  if (item === undefined) return OVERLAY_TEXT.settingsHint
+  if (isVolumeRow(item)) return OVERLAY_TEXT.settingsHint
+  switch (item.id) {
+    case 'speed':
+    case 'rebind':
+      return OVERLAY_TEXT.settingsHintStep
+    case 'controls':
+      return OVERLAY_TEXT.settingsHintOpen
+    case 'reset':
+      return OVERLAY_TEXT.settingsHintReset
+    case 'back':
+      return OVERLAY_TEXT.settingsHintBack
+    case 'invincible':
+    case 'longEcho':
+    case 'recharge':
+    case 'reducedMotion':
+      return OVERLAY_TEXT.settingsHintToggle
+    default:
+      // A row this screen does not know keeps the generic line rather than claiming a toggle.
+      return OVERLAY_TEXT.settingsHint
+  }
+}
+
 /** What confirming a row does. */
 export interface Activation {
   /** The screen after the press. */
@@ -337,7 +384,7 @@ export interface Activation {
  * row carries the successor, so continuing is a plain start of that level, never a retry of the one
  * that just finished.
  */
-export function activate(screen: GameScreen, id: MenuId): Activation {
+export function activate(screen: GameScreen, id: MenuId, settingsOrigin: GameScreen | null = null): Activation {
   switch (id) {
     case 'level':
     case 'restart':
@@ -349,7 +396,9 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
     case 'settings':
       return { screen: 'settings', restart: false, controls: false }
     case 'back':
-      return { screen: 'pause', restart: false, controls: false }
+      // BACK leaves the settings for the screen they were opened from: the pause menu inside a
+      // level, or the level selection when they were opened from there.
+      return { screen: screen === 'settings' && settingsOrigin === 'tiles' ? 'tiles' : 'pause', restart: false, controls: false }
     case 'menu':
       return { screen: 'tiles', restart: true, controls: false }
     case 'skip':
@@ -379,17 +428,18 @@ export function activate(screen: GameScreen, id: MenuId): Activation {
 }
 
 /**
- * Where the back key (Esc / pad B) goes from each screen. Null means it does nothing there — the
- * tile view is the root, so it has nowhere to go back to.
+ * Where the back key (Esc / pad B) goes from each screen. Null means it is not a back step there —
+ * the tile view is the root, so its back key opens the settings screen instead. `settingsOrigin` is
+ * the screen the settings were opened from: the pause menu or the level selection.
  */
-export function backTarget(screen: GameScreen): GameScreen | null {
+export function backTarget(screen: GameScreen, settingsOrigin: GameScreen | null = null): GameScreen | null {
   switch (screen) {
     case 'level':
       return 'pause'
     case 'pause':
       return 'level'
     case 'settings':
-      return 'pause'
+      return settingsOrigin === 'tiles' ? 'tiles' : 'pause'
     case 'results':
       return 'tiles'
     case 'ending':

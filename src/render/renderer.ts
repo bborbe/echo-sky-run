@@ -16,7 +16,7 @@ import { WorldPainter, nearMills, type WorldState } from './world.ts'
 import { painterForLevel, resetStorms } from './painters.ts'
 import { drawClockmakerEnding, drawFinishedMark } from './clockmaker-ending.ts'
 import { clipRow, type RowBox } from '../ui/pointer.ts'
-import { isVolumeRow, type GameScreen, type MenuItem } from '../ui/screens.ts'
+import { isVolumeRow, settingsHintFor, type GameScreen, type MenuItem } from '../ui/screens.ts'
 import {
   LABEL_Y,
   LOCKED_THUMB_ALPHA,
@@ -141,6 +141,17 @@ export interface MenuView {
    * clear read as an ending; undefined on every other clear and on every other screen.
    */
   readonly world?: string
+  /**
+   * The level the tile view's preview plays, when the shell knows it rather than reading the selected
+   * row: the last tile selected while SETTINGS has the focus, and the tile behind the settings screen
+   * opened from the level selection. Absent on every other screen.
+   */
+  readonly previewLevel?: string | null
+  /**
+   * True when the settings screen was opened from the level selection: the renderer draws the tile
+   * view's preview backdrop behind the settings panel instead of the running level. Absent otherwise.
+   */
+  readonly tileBackdrop?: boolean
   /** The tile view's sets, in drawing order. Absent on every other screen. */
   readonly groups?: readonly MenuGroupView[]
   /** The tile view's vertical scroll, in logical pixels, kept by the shell so the wheel can move it. */
@@ -627,8 +638,11 @@ export class Renderer {
       return
     }
     // The tile view shows its focused level — live when a preview run is up, a rendered still before
-    // the run's first step and for any level it cannot drive.
-    if (state.menu?.screen === 'tiles' && this.drawTilePreview(state.menu, state.preview ?? null)) return
+    // the run's first step and for any level it cannot drive. The settings opened from the tile view
+    // keep that same menu backdrop behind their panel; opened from a level's pause menu, the level stays.
+    const menu = state.menu ?? null
+    const tileBackdrop = menu !== null && (menu.screen === 'tiles' || (menu.screen === 'settings' && menu.tileBackdrop === true))
+    if (tileBackdrop && menu !== null && this.drawTilePreview(menu, state.preview ?? null)) return
     // The tile view is gone: its live preview's camera starts over the next time the view opens.
     this.livePreviewCamera.close()
     this.lastPreviewMs = null
@@ -747,7 +761,9 @@ export class Renderer {
    * rendered here, in the same frame, so there is no gap or flash of the previous level.
    */
   private drawTilePreview(view: MenuView, live: WorldState | null): boolean {
-    const levelId = focusedLevelId(view)
+    // The shell names the preview level when it is not the selected row (SETTINGS focused, or the
+    // settings opened from the tile view); otherwise the selected tile's own level is the preview.
+    const levelId = view.previewLevel !== undefined ? view.previewLevel : focusedLevelId(view)
     if (live !== null) {
       // The preview's own camera follows the running Pip as the game's camera does, carried from
       // frame to frame, so the tiles sit over a level framed as the game would frame it.
@@ -955,6 +971,8 @@ export class Renderer {
   private readonly signDownBox = { x: 0, y: 0, w: SCROLL_SIGN_W, h: SCROLL_SIGN_H }
   private readonly signTitleBox = { x: 0, y: 0, w: 0, h: 0 }
   private readonly signHintBox = { x: 0, y: 0, w: 0, h: 0 }
+  /** The fixed SETTINGS row in the tile panel's header line, in the picture's pixels. */
+  private readonly settingsRowBox = { x: 0, y: 0, w: 0, h: 0 }
   private signUpOn = false
   private signDownOn = false
 
@@ -1015,12 +1033,17 @@ export class Renderer {
       return
     }
     const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
-    const hint = MENU_HINT[view.screen]
+    // The settings screen's footer line names how the selected row is changed; the panel is sized
+    // for the widest line it can show, so moving the selection never resizes the panel.
+    const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index]) : MENU_HINT[view.screen]
     const subtitle: string | null = null
     const stats = view.screen === 'results'
     const sliders = view.screen === 'settings'
 
     let contentW = Math.max(textWidth(heading), textWidth(hint))
+    if (view.screen === 'settings') {
+      for (const item of view.items) contentW = Math.max(contentW, textWidth(settingsHintFor(item)))
+    }
     if (subtitle !== null) contentW = Math.max(contentW, textWidth(subtitle))
     for (const item of view.items) {
       contentW = Math.max(
@@ -1136,11 +1159,18 @@ export class Renderer {
     const groups = view.groups ?? []
     const heading = MENU_HEADING.tiles
     const hint = MENU_HINT.tiles
+    // The fixed SETTINGS entry is the tile screen's last item, drawn in the panel's header line beside
+    // the title rather than in the scrolling catalogue, so it stays visible without scrolling on any
+    // save. The panel is sized to hold the title, a gap and the entry on that one line.
+    const settingsIndex = view.items.length - 1
+    const settingsItem = settingsIndex >= 0 && view.items[settingsIndex].id === 'settings' ? view.items[settingsIndex] : undefined
+    const settingsW = settingsItem === undefined ? 0 : this.menuRowWidth(settingsItem.label)
     let rowW = 0
     for (const group of groups) {
       rowW = Math.max(rowW, group.items.length * TILE_W + Math.max(0, group.items.length - 1) * TILE_GAP)
     }
-    const contentW = Math.max(textWidth(heading), textWidth(hint), rowW)
+    const headerW = settingsItem === undefined ? textWidth(heading) : textWidth(heading) + 12 + settingsW
+    const contentW = Math.max(textWidth(heading), textWidth(hint), rowW, headerW)
     // 6 px of screen margin each side rather than 8: at 4:3 the six-tile World 1 row (1-S found) and
     // its selected frame's overhang need 287 px, and `viewW - 16` (283) cannot hold them.
     const w = Math.min(this.viewW - 12, contentW + 24)
@@ -1164,6 +1194,15 @@ export class Renderer {
     this.signTitleBox.y = y + PANEL_PAD_TOP
     this.signTitleBox.w = textWidth(heading)
     this.signTitleBox.h = GLYPH_H
+    if (settingsItem !== undefined) {
+      const rowY = y + PANEL_PAD_TOP
+      const rowX = x + w - 8 - settingsW
+      this.menuRow(settingsItem.label, settingsIndex === view.index, rowX + settingsW / 2, rowY)
+      this.settingsRowBox.x = rowX - 2
+      this.settingsRowBox.y = rowY - 2
+      this.settingsRowBox.w = settingsW + 4
+      this.settingsRowBox.h = ROW_H
+    }
     this.signUpOn = false
     this.signDownOn = false
 
@@ -1245,6 +1284,12 @@ export class Renderer {
       cy += TILE_ROW_PITCH
     }
     ctx.restore()
+
+    // The fixed SETTINGS row answers to the mouse last, at the index it holds in the tile screen's
+    // items — after every tile, so a hidden tile's zero-height row never shifts it.
+    if (settingsItem !== undefined) {
+      this.menuRows.rows.push(this.settingsRowBox)
+    }
 
     // The scroll signs are larger echo-blue triangles in the middle of the list: the upper pair
     // flanks the first visible world name ("▲ WORLD 3 ▲"), the lower one is centred between the last
