@@ -358,10 +358,9 @@ export async function graphicsResetChecks({ browser, URL, check }) {
           resumeState = r.st
           resumeSave = r.save
         }
-        if (!r.g.lost) {
-          restoredAt = Date.now() - started
-          break
-        }
+        if (!r.g.lost && restoredAt === null) restoredAt = Date.now() - started
+        // All contexts back and a frame run again are both needed: the restore frame itself does not step.
+        if (restoredAt !== null && resumedAt !== null) break
         await sleep(25)
       }
       if (restoredAt === null) {

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   anyArtLost,
   anyViewLost,
@@ -316,6 +316,25 @@ describe('a lost picture repaints itself on the next draw', () => {
     v.drawImage(next as unknown as HTMLCanvasElement, 0, 0)
     expect(artFrameIncomplete()).toBe(false)
     expect([...next.ctx.px].join(',')).toBe('sky,tile')
+  })
+
+  it('only a scratch canvas lost (no dirty picture) makes a frame incomplete, and complete after its return', async () => {
+    // A fresh store: no other test's pictures are dirty or lost here, so the check is entered by lost alone.
+    vi.resetModules()
+    const fresh = await import('./art-store.ts')
+    stubBrowser()
+    const scratch = fresh.scratchCanvas(1, 1)
+    const dest = fresh.scratchCanvas(1, 1)
+    scratch.canvas.dispatchEvent(new Event('contextlost'))
+    expect(fresh.artStoreStats().dirty).toBe(0)
+    expect(fresh.artLostCount()).toBe(1)
+    fresh.beginArtFrame()
+    dest.ctx.drawImage(scratch.canvas, 0, 0)
+    expect(fresh.artFrameIncomplete()).toBe(true)
+    scratch.canvas.dispatchEvent(new Event('contextrestored'))
+    fresh.beginArtFrame()
+    dest.ctx.drawImage(scratch.canvas, 0, 0)
+    expect(fresh.artFrameIncomplete()).toBe(false)
   })
 
   it('a forced loss and restore, the runner without a graphics card', () => {

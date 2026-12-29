@@ -7,8 +7,9 @@
 // paints it again. Nothing else has to know about a reset: there is no list of caches to clear, and a new picture
 // cannot be forgotten because no other file may create a canvas or a 2d context (`art-store.guard.test.ts`).
 //
-// The check per draw is a property read on the source canvas behind one flag: while nothing is lost or dirty the
-// wrapper does nothing but forward the call.
+// The check per draw is a property read on the source canvas behind one flag: while nothing is lost and nothing is
+// dirty the wrapper does nothing but forward the call. A loss of any watched canvas — a scratch canvas included —
+// enters the check, so drawing a lost scratch canvas marks the frame incomplete too.
 
 type Paint = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void
 
@@ -163,7 +164,7 @@ function wrapContext(ctx: CanvasRenderingContext2D): void {
     g?: number,
     h?: number,
   ): void {
-    if (dirtyCount > 0) repaintIfDirty(image)
+    if (dirtyCount > 0 || lostCount > 0) repaintIfDirty(image)
     switch (arguments.length) {
       case 3:
         return raw.call(this, image, a, b)
