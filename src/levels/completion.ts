@@ -139,7 +139,9 @@ export interface WorldCompletion {
  * Relic-Coin denominator is the coins the level maps really place (`relicCoinsInLevel`), so a level
  * without coins adds nothing. A set's secret level is included in its level list and its Relic Coins;
  * it contributes no secret exit of its own, because it *is* the exit's destination rather than a level
- * that holds a switch.
+ * that holds a switch. The bonus world's set (`BONUS WORLD`) is left out entirely: it is the reward
+ * for 100 %, never part of any total, so its levels can neither move the 100 % that opens it nor
+ * show a tally of their own.
  */
 export function worldCompletion(save: Save, levels: readonly LevelEntry[] = LEVEL_CATALOGUE): readonly WorldCompletion[] {
   // The bonus world is the reward for 100 %, never part of a total: its own levels are left out of
