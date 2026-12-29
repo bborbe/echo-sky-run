@@ -29,17 +29,19 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
  * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
  * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
- * the stone to the platform beyond (B-2 step 6). `thrownLeft` is 5-3 3b's right chamber: the ball's
- * left arrow throws Pip left through the window, with the held left key and no ghost. `stompStep` is
- * 5-4 step 1's wide sign, two pictures side by side at the board size of the game's boards: Pip
- * bounces off the Royal Beetle with Run and Jump held, then Pip high above the ledge on the Echo he
- * has just cast with Run and Jump held, the Echo key under the ghost, and an arrow from the ghost up
- * and over to the far bank. `leads` is 5-4 step 2's wide sign, two pictures side by side too: Pip in
- * a small hop, running, taps the Echo key and the ghost leaves just below his feet; then the ghost at
- * the king's head height flying ahead, the Royal Chaser close behind it past the net, and Pip already
- * on the net, climbing up. Drawing only.
+ * the stone to the platform beyond (B-2 step 6). `beltStands` is B-3 step 1's belt: Pip stands beside
+ * a belt, a dotted line to the Echo on the gear at the belt's end; `beltRuns` is B-3 step 4's: Pip
+ * running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear. `thrownLeft` is
+ * 5-3 3b's right chamber: the ball's left arrow throws Pip left through the window, with the held left
+ * key and no ghost. `stompStep` is 5-4 step 1's wide sign, two pictures side by side at the board size
+ * of the game's boards: Pip bounces off the Royal Beetle with Run and Jump held, then Pip high above
+ * the ledge on the Echo he has just cast with Run and Jump held, the Echo key under the ghost, and an
+ * arrow from the ghost up and over to the far bank. `leads` is 5-4 step 2's wide sign, two pictures
+ * side by side too: Pip in a small hop, running, taps the Echo key and the ghost leaves just below his
+ * feet; then the ghost at the king's head height flying ahead, the Royal Chaser close behind it past
+ * the net, and Pip already on the net, climbing up. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft' | 'stompStep' | 'leads'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft' | 'stompStep' | 'leads'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a

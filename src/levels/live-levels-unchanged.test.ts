@@ -375,6 +375,8 @@ function drawState(
     beetleFold: meta.beetleFold,
     gazeDeckOnly: meta.gazeDeckOnly,
     doorRattle: meta.doorRattle,
+    gateFlashOnPress: meta.gateFlashOnPress,
+    echoSpeedLines: meta.echoSpeedLines,
     chaserFlash,
     timedDoors: sim.timedDoors,
     walls: sim.walls,
