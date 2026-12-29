@@ -413,6 +413,8 @@ export class Background {
   /** The Thirteenth Hour level's own sky picture (the great clock face), baked once at its largest reach. */
   private clock: HTMLCanvasElement | null = null
   private clockFace: { readonly fromCol: number; readonly toCol: number; readonly startR: number; readonly endR: number; readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] } | null = null
+  /** The clock face's centre on the screen, reused every frame (no per-frame object). */
+  private readonly clockCentre = { x: 0, y: 0 }
   /** B-3's own sky picture (the Clockmaker's Yard), baked once at its logical size, and where it stands per part. */
   private yard: HTMLCanvasElement | null = null
   private yardSpec: { readonly w: number; readonly h: number; readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] } | null = null
@@ -638,7 +640,7 @@ export class Background {
     if (this.clockFace !== null && this.clock !== null) {
       const face = this.clockFace
       const r = thirteenthClockRadius(face, cameraX, this.viewW)
-      const centre = thirteenthClockCentre(face, cameraX, this.viewW)
+      const centre = thirteenthClockCentre(face, cameraX, this.viewW, this.clockCentre)
       // The baked canvas is square at the largest reach; drawn at (2r + 4) logical px, its radius is r.
       const w = (2 * r + 4) * k
       const h = w
@@ -649,7 +651,7 @@ export class Background {
     // The Thirteenth Hour level's own sky picture: the Clockmaker's Yard, behind the town, placed per part.
     if (this.yardSpec !== null && this.yard !== null) {
       const yard = this.yardSpec
-      const centre = thirteenthClockCentre(yard, cameraX, this.viewW)
+      const centre = thirteenthClockCentre(yard, cameraX, this.viewW, this.clockCentre)
       const w = yard.w * k
       const h = yard.h * k
       ctx.drawImage(this.yard, centre.x * k - w / 2, centre.y * k - h / 2, w, h)

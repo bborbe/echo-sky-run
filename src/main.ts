@@ -575,8 +575,8 @@ function bonusUnlockedNow(): boolean {
 /**
  * The map's nodes, resolved against the current save on every read rather than once at load: clearing
  * a level writes an unlock, and the map must show it on the next frame without a reload. The bonus
- * area's nodes are all open once the bonus world is unlocked: B-1 and B-2 ship a level module, B-3 and
- * B-4 read NOT BUILT YET and cannot start.
+ * area's nodes are all open once the bonus world is unlocked: B-1, B-2 and B-4 ship a level module, B-3
+ * reads NOT BUILT YET and cannot start.
  */
 function mapNodesNow() {
   const area = mapAreaNow()
@@ -713,9 +713,8 @@ function focusedTileVisible(): boolean {
 }
 
 /**
- * The last bonus level whose module exists (B-2 while B-3 and B-4 are not built): the picture a
- * not-built bonus tile keeps behind the panel, so selecting B-3 or B-4 never jumps to a world's
- * meadow.
+ * The last bonus level whose module exists (B-4 while B-3 is not built): the picture a not-built bonus
+ * tile keeps behind the panel, so selecting B-3 never jumps to a world's meadow.
  */
 function lastBuiltBonusLevel(): LevelEntry | null {
   for (let i = BONUS_PATH.length - 1; i >= 0; i--) {
@@ -727,7 +726,7 @@ function lastBuiltBonusLevel(): LevelEntry | null {
 
 /**
  * The level the tile view previews for `id`: the level itself, or — for a bonus tile whose module is
- * not built yet (B-3, B-4) — the last built bonus level, whose night sky and snow stay behind the
+ * not built yet (B-3) — the last built bonus level, whose night sky and snow stay behind the
  * panel. Any other unknown id has no preview.
  */
 function previewLevelFor(id: string | null): LevelEntry | null {

@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: B-4 The Thirteenth Hour passes the level toolkit and ships as a real level of BONUS WORLD: its robust designer route (2376 f, 0 deaths, every jump pressed from the ground with margin so a press 0–3 frames late still lands) and fast line (2196 f), medal table from the designer run (author 2693, gold 3590, silver 4488, bronze 5386), golden replay, checkpoints every ≤ 12.1 s est., the step-4 warp holding from Echo x 1948.5 (clear of the blade's cutting circle, safe for all 180 blade beats and both sizes) so the Echo leaves 49 of its 240 frames (20.4 %) at the warp and the shortest life that clears is 192 f — exactly the 20 % floor, not above it, the level's tile (B-3 still NOT BUILT), its catalogue entry and tests; the plank outline's culling bounds are two tiles wide, and the clock face's centre reuses one object per frame. Level check PASS (2 decided, 10 unverified at the state cap); rating 78.
+
 ## v0.80.0
 
 - feat: B-3 The Clockmaker's Yard wears The Thirteenth Hour's look and sound: the snow ground, the navy starry sky and the sleeping town, its music (`thirteenth-hour`), the level's own sky picture — the Clockmaker's Yard behind the great clock: the great clock with its thirteenth mark, a timber crane, a row of big wheels at rest and the workshop's one lit window, darker than the play layer, painted once through the art store and placed per part — and houses, the bell tower and snow pines in open stretches on the floor; the tall blade's warning outline (`sawWarningOutline`) and the pale edge on the unlit cables (`cableEdge`) as B-4's, the blades' warning (`sawWarn`) and a clock strike at the bell (`goalStrike`); drawing and sound only, the room's tiles, rules and times unchanged

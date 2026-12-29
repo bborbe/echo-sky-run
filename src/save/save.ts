@@ -600,13 +600,14 @@ function isTime(v: unknown): v is number {
 const LEGACY_TIME_IDS: Readonly<Record<string, string>> = {
   'B-1': 'test-b-1',
   'B-2': 'test-b-2',
+  'B-4': 'test-b-4',
 }
 
 /**
  * The best time on a level's current layout in seconds, or null before that layout has been cleared.
  * Null does not mean "never cleared": the level may have been rebuilt since. Ask `hasClearTime`.
  *
- * A bonus level (B-1, B-2) also reads the test room's own time under its old id and reports the
+ * A bonus level (B-1, B-2, B-4) also reads the test room's own time under its old id and reports the
  * faster of the two — a read-only alias, so an old save's `test-b-1` time shows on B-1's tile and
  * results screen without the old key ever being moved.
  */

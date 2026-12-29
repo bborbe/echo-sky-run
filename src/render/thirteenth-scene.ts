@@ -216,25 +216,33 @@ export function thirteenthClockRadius(face: { readonly fromCol: number; readonly
 /**
  * The great clock face's centre on the screen at a camera: the anchors' `x` (a fraction of the view
  * width) and `y` (px from the top), interpolated linearly by the camera's centre column, clamped at
- * both ends. Continuous in the camera, so the face glides rather than jumps as the camera runs.
+ * both ends. Continuous in the camera, so the face glides rather than jumps as the camera runs. Pass
+ * `out` to reuse one object frame after frame (the renderer's per-frame call); without it a fresh
+ * object is returned.
  */
 export function thirteenthClockCentre(
   face: { readonly anchors: readonly { readonly col: number; readonly x: number; readonly y: number }[] },
   cameraX: number,
   viewW: number,
+  out: { x: number; y: number } = { x: 0, y: 0 },
 ): { readonly x: number; readonly y: number } {
   const anchors = face.anchors
-  if (anchors.length === 0) return { x: viewW * 0.5, y: 72 }
+  const set = (x: number, y: number): { readonly x: number; readonly y: number } => {
+    out.x = x
+    out.y = y
+    return out
+  }
+  if (anchors.length === 0) return set(viewW * 0.5, 72)
   const col = (cameraX + viewW / 2) / 16
-  if (col <= anchors[0]!.col) return { x: anchors[0]!.x * viewW, y: anchors[0]!.y }
+  if (col <= anchors[0]!.col) return set(anchors[0]!.x * viewW, anchors[0]!.y)
   const last = anchors[anchors.length - 1]!
-  if (col >= last.col) return { x: last.x * viewW, y: last.y }
+  if (col >= last.col) return set(last.x * viewW, last.y)
   let i = 0
   while (anchors[i + 1]!.col < col) i++
   const a = anchors[i]!
   const b = anchors[i + 1]!
   const u = (col - a.col) / (b.col - a.col)
-  return { x: (a.x + (b.x - a.x) * u) * viewW, y: a.y + (b.y - a.y) * u }
+  return set((a.x + (b.x - a.x) * u) * viewW, a.y + (b.y - a.y) * u)
 }
 
 /**

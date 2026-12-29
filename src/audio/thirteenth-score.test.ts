@@ -170,6 +170,6 @@ describe('the bonus world’s music: The Thirteenth Hour', () => {
     expect(musicTrackFor('test-thirteenth-hour', findTestRoom('test-thirteenth-hour')?.music)).toBe('thirteenth-hour')
     const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => musicTrackFor(it.id, it.music) === 'thirteenth-hour')
     // The two finished bonus levels (B-1, B-2), their accepted rooms, B-3's and B-4's rooms and the look room.
-    expect(asking.map((it) => it.id)).toEqual(['B-1', 'B-2', 'test-b-1', 'test-b-2', 'test-b-3', 'test-b-4', 'test-thirteenth-hour'])
+    expect(asking.map((it) => it.id)).toEqual(['B-1', 'B-2', 'B-4', 'test-b-1', 'test-b-2', 'test-b-3', 'test-b-4', 'test-thirteenth-hour'])
   })
 })

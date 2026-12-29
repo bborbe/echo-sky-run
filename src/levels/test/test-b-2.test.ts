@@ -24,6 +24,7 @@ import { Juice, NO_CHARGE_TEXT } from '../../render/juice.ts'
 import { WorldPainter, type WorldState } from '../../render/world.ts'
 import { cloneSim } from '../../toolkit/reachability.ts'
 import { LEVEL_META, LEVEL_ROWS, SIGNS } from './test-b-2.level.ts'
+import { LEVEL_META as B4_META } from './test-b-4.level.ts'
 import { RULES, Pilot, boatFlush, mk, overDeck, px, setSH, steps } from './test-b-2-route.ts'
 
 const map = parseLevel(LEVEL_ROWS)
@@ -104,13 +105,14 @@ describe('B-2 signs: the high jump (step 5), the ghost over the stone (step 6) a
     expect(tileAt(map, 151, 13), 'open air at the board').toBe('.')
   })
 
-  it('reaches the draw meta, the map and the preview; B-2 is the one live level with these signs, and no other declares one', () => {
+  it('reaches the draw meta, the map and the preview; B-2 is the one live level with these signs, B-4 has its own, and no other declares one', () => {
     expect(levelDrawMeta('test-b-2').signs).toEqual(SIGNS)
     // B-2 The Sleeping Fountain is the accepted room as a real level, so it declares the same three
-    // sign boards; no other live level declares any sign.
+    // sign boards; B-4 declares its own room's; no other live level declares any sign.
     expect(levelDrawMeta('B-2').signs).toEqual(SIGNS)
+    expect(levelDrawMeta('B-4').signs).toEqual(B4_META.signs)
     for (const level of LEVEL_CATALOGUE) {
-      if (level.id === 'B-2') continue
+      if (level.id === 'B-2' || level.id === 'B-4') continue
       expect(levelDrawMeta(level.id).signs, `${level.id} declares no sign`).toBeUndefined()
     }
     const mapSource = levelMapSource('test-b-2')

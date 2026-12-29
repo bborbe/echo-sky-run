@@ -36,17 +36,18 @@ describe('simRulesFor', () => {
     }
   })
 
-  it('turns the wall sign on the ground on for the ox’s room, 4-B, 5-3 and the bonus levels B-1 and B-2 alone, and for no other catalogue level', () => {
+  it('turns the wall sign on the ground on for the ox’s room, 4-B, 5-3 and the bonus levels B-1, B-2 and B-4 alone, and for no other catalogue level', () => {
     expect(findTestRoom('test-stormwright')?.wallSignOnGround).toBe(true)
     expect(simRulesFor('test-stormwright').wallSignOnGround).toBe(true)
     expect(simRulesFor('4-B').wallSignOnGround).toBe(true)
     expect(simRulesFor('5-3').wallSignOnGround).toBe(true)
-    // B-1 and B-2 are their accepted rooms as levels, and both rooms declare it: a refused cast on the
+    // B-1, B-2 and B-4 are their accepted rooms as levels, and all three rooms declare it: a refused cast on the
     // ground beside a full wall is the wall's doing there too.
     expect(simRulesFor('B-1').wallSignOnGround).toBe(true)
     expect(simRulesFor('B-2').wallSignOnGround).toBe(true)
+    expect(simRulesFor('B-4').wallSignOnGround).toBe(true)
     for (const level of LEVEL_CATALOGUE) {
-      if (level.id === '4-B' || level.id === '5-3' || level.id === 'B-1' || level.id === 'B-2') continue
+      if (level.id === '4-B' || level.id === '5-3' || level.id === 'B-1' || level.id === 'B-2' || level.id === 'B-4') continue
       expect(simRulesFor(level.id).wallSignOnGround, level.id).toBeUndefined()
     }
   })
