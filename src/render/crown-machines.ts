@@ -15,6 +15,7 @@ import {
 } from './art/crown-machines.ts'
 import { paintRim, rimAround } from './crown-rim.ts'
 import { PLANK_W, WAITING_GHOST } from './plate-draw.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 
@@ -111,19 +112,15 @@ export function hatchTiles(map: TileMap, doors: readonly DoorBox[], door: DoorBo
 }
 
 export function canvasOf(rows: Mask, inks: Readonly<Record<string, string>> = CROWN_INKS, flip = false): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = rows[0].length
-  canvas.height = rows.length
-  const c = canvas.getContext('2d')
-  if (!c) throw new Error('no 2d context')
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (ch === CLEAR) return
-    const ink = inks[ch]
-    if (ink === undefined) throw new Error(`a Crown picture uses '${ch}', which has no ink`)
-    c.fillStyle = ink
-    c.fillRect(flip ? row.length - 1 - x : x, y, 1, 1)
-  }))
-  return canvas
+  return artCanvas(rows[0].length, rows.length, (c) => {
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === CLEAR) return
+      const ink = inks[ch]
+      if (ink === undefined) throw new Error(`a Crown picture uses '${ch}', which has no ink`)
+      c.fillStyle = ink
+      c.fillRect(flip ? row.length - 1 - x : x, y, 1, 1)
+    }))
+  })
 }
 
 export class CrownMachines {

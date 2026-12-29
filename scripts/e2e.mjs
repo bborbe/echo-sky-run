@@ -5,7 +5,7 @@
 //
 //   E2E_URL   page to drive (default: the local `vite preview` build)
 //   SHOT_PATH where to write the screenshot (default: /tmp/echo-sky-run-1-1.png)
-//   E2E_PART  run one of the five parts only: 1, 2, 3, 4 or 5 (default: all of them)
+//   E2E_PART  run one of the six parts only: 1, 2, 3, 4, 5 or 6 (default: all of them)
 //
 // The browser is launched muted: audio on the operator's speakers is a defect, not noise.
 
@@ -30,6 +30,7 @@ import { holdsLimit, MENU_FRAME_LIMIT, PLAY_FRAME_LIMIT } from '../src/game/fram
 import { relicsKey, timesKey } from '../src/levels/revisions.ts'
 import { describeFrames, measureFrames } from './frame-window.mjs'
 import { countWayChimes, holdsWayChimeRule, WAY_CHIME_RULE } from './way-chime.mjs'
+import { graphicsResetChecks } from './graphics-reset.mjs'
 import {
   holdsLampSignRule, holdsOtherReasonsRule, holdsSupplySignRule, holdsVaultSignRule, holdsWallSignRule, LAMP_SIGN_RULE,
   OTHER_REASONS_RULE, pressBeforeTheLamp, pressBesideWall, pressForOtherReasons, pressTwiceInTheVault, pressWithoutSupply, SUPPLY_SIGN_RULE, VAULT_SIGN_RULE, WALL_SIGN_RULE,
@@ -46,7 +47,7 @@ const BEST_1_3 = timesKey('1-3')
 // The check runs in PARTS parts of similar length, so CI can run them side by side. E2E_PART
 // picks one; without it, all of them run in one go. A part starts with a fresh browser and an empty save, so
 // it may use only what is declared above the `try`, never what an earlier part declared or left on the page.
-const PARTS = 5
+const PARTS = 6
 const PART = process.env.E2E_PART ? Number(process.env.E2E_PART) : null
 if (PART !== null && !(Number.isInteger(PART) && PART >= 1 && PART <= PARTS)) {
   console.log(`FAIL  E2E_PART must be 1 to ${PARTS}, not "${process.env.E2E_PART}"`)
@@ -11110,6 +11111,14 @@ try {
   check(clockmaker.screen === 'level' && Boolean(clockmaker.boss?.clockmaker) && clockmaker.boss.hitsLanded === 0, 'CONTINUE after 5-4 starts the Clockmaker, unbeaten', JSON.stringify({ screen: clockmaker.screen, hits: clockmaker.boss?.hitsLanded }))
 
   check(errors.length === 0, 'no console errors', errors.slice(0, 3).join(' | '))
+  if (inPart(6)) {
+  // ---- graphics reset: the picture comes back whole, and the game waits meanwhile --------------------------
+  // The checks live in scripts/graphics-reset.mjs: a real GPU process crash where the runner has one, the
+  // store's own loss where it has not, the running level (pause, plain line, keys, music, state and save)
+  // and the picture digest before and after in the listed levels and in the level selection.
+  await graphicsResetChecks({ browser, URL, check })
+  }
+
 } catch (err) {
   failed = true
   console.log(`FAIL  run threw — ${err}`)

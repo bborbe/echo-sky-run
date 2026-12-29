@@ -17,6 +17,7 @@ import { PIP_KEYS, PIP_SMALL, type PipPose } from './art/pip.ts'
 import { GROUND_FILL, GROUND_TOP, TILE_KEYS } from './art/tiles.ts'
 import { WORLD5_AREA } from '../levels/map.ts'
 import type { MusicTrack } from '../audio/score.ts'
+import { artCanvas } from './art-store.ts'
 
 /** The music the ending plays: World 5's own theme, "Loose Springs" — the Clockmaker's world. */
 export const CLOCKMAKER_ENDING_MUSIC: MusicTrack = 'world-5'
@@ -234,16 +235,6 @@ const layerCache = new Map<string, HTMLCanvasElement>()
 let layerViewW = -1
 const spriteCache = new Map<string, HTMLCanvasElement>()
 
-function newCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(w))
-  canvas.height = Math.max(1, Math.round(h))
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  ctx.imageSmoothingEnabled = false
-  return { canvas, ctx }
-}
-
 /** A full-view picture layer, baked once per view width and drawn with one blit a frame. */
 function layer(key: string, viewW: number, paint: (b: Brush) => void): HTMLCanvasElement {
   // Only the current width's pictures are kept: a window dragged wider must not pile them up.
@@ -253,9 +244,10 @@ function layer(key: string, viewW: number, paint: (b: Brush) => void): HTMLCanva
   }
   let img = layerCache.get(key)
   if (img === undefined) {
-    const made = newCanvas(viewW, VIEW_H)
-    paint(new Brush(made.ctx))
-    img = made.canvas
+    img = artCanvas(viewW, VIEW_H, (ctx) => {
+      ctx.imageSmoothingEnabled = false
+      paint(new Brush(ctx))
+    })
     layerCache.set(key, img)
   }
   return img
@@ -265,9 +257,10 @@ function layer(key: string, viewW: number, paint: (b: Brush) => void): HTMLCanva
 function sprite(key: string, w: number, h: number, paint: (b: Brush) => void): HTMLCanvasElement {
   let img = spriteCache.get(key)
   if (img === undefined) {
-    const made = newCanvas(w, h)
-    paint(new Brush(made.ctx))
-    img = made.canvas
+    img = artCanvas(w, h, (ctx) => {
+      ctx.imageSmoothingEnabled = false
+      paint(new Brush(ctx))
+    })
     spriteCache.set(key, img)
   }
   return img
