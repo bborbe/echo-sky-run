@@ -183,6 +183,12 @@ export interface SimRules {
    */
   readonly momentumEcho?: boolean
   /**
+   * The momentum Echo's still threshold (B-3 only): a ghost placed with less own speed than this (px/f)
+   * stands still, so a Pip still sliding a little after a sprint still leaves a still ghost. Absent
+   * leaves every other level as it was (a ghost keeps Pip's exact speed).
+   */
+  readonly echoStillBelowPxF?: number
+  /**
    * How many Echoes may exist at once. Absent leaves the shipped behaviour (no cap: a placement is
    * refused only by the air charge). A placement past this cap evicts the oldest live Echo — the Echo
    * Goggles' rule, the secret level's reward. Distinct from `oneEcho`, which refuses outright.
@@ -1690,6 +1696,13 @@ function echoSpeed(sim: SimState, runHeld: boolean): number {
   return Math.max(-limit, Math.min(limit, speed))
 }
 
+/** The speed a momentum Echo placed now sets off with: Pip's, or 0 below the level's still threshold (`echoStillBelowPxF`). */
+function echoPlacedSpeed(sim: SimState, runHeld: boolean): number {
+  const v = echoSpeed(sim, runHeld)
+  const floor = sim.rules.echoStillBelowPxF
+  return floor !== undefined && Math.abs(v) < floor ? 0 : v
+}
+
 /** The current room's momentum Echo rule: the room's own when declared, else the level's (5-4 § 6 point 1). */
 export function simRoomMomentumEcho(sim: SimState): boolean {
   return roomMomentumEcho(sim.rules.echoRooms, sim.echoRoom, sim.rules.momentumEcho)
@@ -2959,7 +2972,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
       const placement = echoPlacement(sim.field, box, map, {
         lifeFrames: sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
         oneAtATime: sim.rules.oneEcho === true,
-        momentumVx: simRoomMomentumEcho(sim) ? echoSpeed(sim, input.sprint) : null,
+        momentumVx: simRoomMomentumEcho(sim) ? echoPlacedSpeed(sim, input.sprint) : null,
         maxEchoes: sim.rules.echoBudget ?? Infinity,
         solids: bossSolidsInto(sim),
         barred: echoBarredBy(sim, box),

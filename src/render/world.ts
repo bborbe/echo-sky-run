@@ -3217,37 +3217,58 @@ export class WorldPainter {
   }
 
   /**
-   * B-3 step 1's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): Pip
-   * stands on the floor beside a belt, a white dotted line rises to the Echo (the blue ghost platform)
-   * on the gear at the belt's end. No key, no words.
+   * B-3 step 1's sign picture, two panels side by side (36 x 20 px, filling the 44 x 28 board as the
+   * crates picture does): left, Pip stands beside the belt, the Echo (the blue ghost platform) on the
+   * gear and the gate open; right, Pip runs, the Echo past the gear at the wall and the gate shut.
+   * No key, no words.
    */
   private drawBeltStandsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
-    // The floor, and the belt running right along it.
+    // The floor across both panels.
     rect('earthLight', 0, 16, 36, 4)
-    rect('outline', 10, 16, 15, 2)
-    rect('steel', 11, 16, 13, 1)
-    for (const px of [12, 15, 18, 21]) rect('brassLight', px, 16, 2, 1)
-    // Pip standing beside the belt.
-    this.drawMiniPip(ctx, x + 2, y + 10)
-    // The gear at the belt's end: teeth, dark edge, brass ring and its steel hub.
-    rect('brass', 27, 5, 1, 1)
-    rect('brass', 32, 5, 1, 1)
-    rect('outline', 27, 6, 6, 1)
-    rect('outline', 26, 7, 8, 2)
-    rect('outline', 27, 9, 6, 1)
-    rect('brass', 28, 6, 4, 1)
-    rect('brass', 27, 7, 6, 2)
-    rect('brass', 28, 9, 4, 1)
-    rect('brass', 25, 7, 1, 2)
-    rect('brass', 34, 7, 1, 2)
-    rect('brass', 27, 10, 1, 1)
-    rect('brass', 32, 10, 1, 1)
-    rect('steel', 30, 7, 1, 2)
-    // The Echo on the gear: the blue ghost platform on its top.
-    this.drawMiniPlatform(ctx, x + 26, y + 2, 9)
-    // The white dotted line from Pip up to the Echo.
-    for (const [px, py] of [[10, 9], [13, 8], [16, 7], [19, 6], [22, 5], [24, 4]] as const) rect('white', px, py, 1, 1)
+    // The divider between the two pictures.
+    for (const py of [2, 6, 10, 14]) rect('white', 17, py, 1, 2)
+    // Left: Pip stands beside the belt.
+    this.drawMiniPip(ctx, x + 1, y + 10)
+    rect('outline', 7, 16, 4, 2)
+    rect('steel', 8, 16, 2, 1)
+    rect('brassLight', 8, 16, 1, 1)
+    // Left: the Echo on the gear (a small gear: teeth, brass ring, steel hub).
+    rect('brass', 11, 8, 1, 1)
+    rect('brass', 15, 8, 1, 1)
+    rect('outline', 11, 9, 5, 1)
+    rect('outline', 10, 10, 7, 2)
+    rect('outline', 11, 12, 5, 1)
+    rect('brass', 12, 9, 3, 1)
+    rect('brass', 11, 10, 5, 2)
+    rect('brass', 12, 12, 3, 1)
+    rect('steel', 13, 10, 1, 2)
+    this.drawMiniPlatform(ctx, x + 10, y + 5, 7)
+    // Left: the gate open (a bright opening between its posts, the leaf raised).
+    rect('brass', 13, 1, 1, 5)
+    rect('brass', 16 - 2, 1, 1, 5)
+    rect('echoRim', 14, 1, 1, 4)
+    rect('white', 14, 1, 1, 1)
+    // Right: Pip runs.
+    this.drawMiniPip(ctx, x + 19, y + 10)
+    rect('outline', 25, 16, 5, 2)
+    rect('steel', 26, 16, 3, 1)
+    rect('brassLight', 26, 16, 1, 1)
+    rect('brassLight', 28, 16, 1, 1)
+    // Right: the Echo past the gear, against the wall.
+    this.drawMiniPlatform(ctx, x + 29, y + 9, 6)
+    rect('outline', 35, 5, 1, 11)
+    // Right: the gear left behind, unpressed.
+    rect('outline', 26, 12, 5, 1)
+    rect('outline', 25, 13, 7, 2)
+    rect('outline', 26, 15, 5, 1)
+    rect('brass', 27, 12, 3, 1)
+    rect('brass', 26, 13, 5, 2)
+    rect('steel', 28, 13, 1, 2)
+    // Right: the gate shut (its dark leaf between the posts).
+    rect('brass', 30, 1, 1, 5)
+    rect('brass', 34, 1, 1, 5)
+    rect('outline', 31, 1, 3, 5)
   }
 
   /**

@@ -112,6 +112,8 @@ export interface LevelMeta {
    * plays, so the golden replays stay frame-exact.
    */
   readonly echoMomentum?: boolean
+  /** The momentum Echo's still threshold (B-3 only): a ghost placed with less own speed than this (px/f) stands still. */
+  readonly echoStillBelowPxF?: number
   /**
    * With `echoMomentum`: the run key picks the Echo's speed. Held at the press, the Echo keeps Pip's;
    * not held, it moves at a walk at most. Absent leaves `echoMomentum` as it is.

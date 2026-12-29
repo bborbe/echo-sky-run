@@ -59,12 +59,12 @@ export const LOOKS: readonly CameraLook[] = [
 
 /**
  * The sign boards, each two tiles before the flag that begins its step, no key:
- * - step 1 (col 3): Pip stands beside a belt, a dotted line, the Echo on a gear at the belt's end (beltStands);
+ * - step 1 (col 8, the belt's edge where one has to stand): two pictures — left Pip stands beside the belt, the Echo on the gear and the gate open; right Pip runs, the Echo past the gear at the wall and the gate shut (beltStands);
  * - step 2 (col 31): the existing moves picture;
  * - step 4 (col 86): Pip running onto a belt, a long arrow with Pip on the Echo, the far wall with a gear (beltRuns).
  */
 export const SIGNS: readonly LevelSign[] = [
-  { sign: { col: 3, row: 12 }, picture: 'beltStands' },
+  { sign: { col: 8, row: 12 }, picture: 'beltStands' },
   { sign: { col: 31, row: 8 }, picture: 'moves' },
   { sign: { col: 86, row: 11 }, picture: 'beltRuns' },
 ]
@@ -77,6 +77,9 @@ export const LEVEL_META = {
   goggles: { maxEchoes: 2, lifeF: 360 },
   // World 2's momentum Echo, and NOT echoByRunKey: the Echo keeps Pip's own speed (no SHIFT anywhere).
   echoMomentum: true,
+  // A ghost placed with less than 1 px/f of own speed stands still (B-3 only): a Pip still sliding a
+  // little after a sprint still leaves a still ghost beside the belt (list-after-player point 1).
+  echoStillBelowPxF: 1,
   // The whole ghost presses a gear: a ghost seen covering one always does.
   wholeGhostPresses: true,
   // A refused cast on the ground beside a full wall is the wall's doing.

@@ -10,6 +10,12 @@ import { tileAt, isSolid } from '../../physics/tilemap.ts'
 import { paletteFor, PRISM_PAINT } from '../../render/art/palette.ts'
 import { drawPlates } from '../../render/plate-draw.ts'
 import { LEVEL_META, LEVEL_ROWS, SIGNS } from './test-b-3.level.ts'
+import { LEVEL_CATALOGUE } from '../catalogue.ts'
+import { TEST_ROOMS } from '../test-rooms.ts'
+import { stepSim } from '../../game/sim.ts'
+import { NO_INPUT } from '../../physics/player.ts'
+
+const IDLE = { ...NO_INPUT, echoPressed: false }
 import { clear, MAP, RULES, T, mk, steps, Pilot, setSH } from './test-b-3-route.ts'
 
 describe('B-3 loads', () => {
@@ -38,11 +44,55 @@ describe('B-3 loads', () => {
   })
 })
 
-describe('B-3 signs: beltStands (step 1), moves (step 2) and beltRuns (step 4)', () => {
+describe('B-3 step 1: a ghost placed with less than 1 px/f of own speed stands still (echoStillBelowPxF, this level only)', () => {
+  it('only test-b-3 switches the still threshold on', () => {
+    const asking = [...LEVEL_CATALOGUE, ...TEST_ROOMS].filter((it) => (it as { echoStillBelowPxF?: number }).echoStillBelowPxF !== undefined)
+    expect(asking.map((it) => it.id)).toEqual(['test-b-3'])
+    expect((LEVEL_META as { echoStillBelowPxF?: number }).echoStillBelowPxF).toBe(1)
+  })
+
+  it('a sliding Pip (0.5 px/f) leaves a still ghost in B-3; without the rule the ghost keeps the speed', () => {
+    const place = (strip: boolean): any => {
+      const s = mk(1, false) as any
+      if (strip) s.rules = { ...s.rules, echoStillBelowPxF: undefined }
+      // A cast is pressed in the air (the 32 x 4 ghost box needs four frames of hop to clear the floor),
+      // then C with Pip sliding at 0.5 px/f.
+      for (let i = 0; i < 4; i++) stepSim(s, { ...IDLE, jump: true, jumpPressed: i === 0 })
+      s.player.vx = 0.5
+      stepSim(s, { ...IDLE, jump: true, echoPressed: true })
+      expect(s.echoPlacedThisStep, 'the cast is placed').toBe(true)
+      return s.field.echoes.at(-1)
+    }
+    expect(place(false).vx, 'B-3: below 1 px/f the ghost stands still').toBeUndefined()
+    expect(place(true).vx, 'without the rule the ghost keeps the 0.5 px/f').toBeCloseTo(0.5, 2)
+  })
+
+  it('measures the frames of C after a sprint: the ghost stands still once Pip has slowed below 1 px/f', () => {
+    const s = mk(1, false) as any
+    s.player.meter = 112
+    for (let i = 0; i < 60; i++) stepSim(s, { ...IDLE, right: true, sprint: true })
+    expect(s.player.vx, 'at sprint speed').toBeCloseTo(3, 1)
+    let frames = 0
+    while (Math.abs(s.player.vx) >= 1 && frames < 60) {
+      stepSim(s, IDLE)
+      frames++
+    }
+    expect(frames, 'frames from letting go of the sprint until below 1 px/f').toBeGreaterThan(0)
+    expect(Math.abs(s.player.vx), 'below 1 px/f now').toBeLessThan(1)
+    // Hop and C now: the ghost stands still (with the rule); the frame before, at or above 1 px/f, it slid.
+    for (let i = 0; i < 4; i++) stepSim(s, { ...IDLE, jump: true, jumpPressed: i === 0 })
+    s.player.vx = 0.5
+    stepSim(s, { ...IDLE, jump: true, echoPressed: true })
+    expect(s.field.echoes.at(-1).vx, 'C after the sprint: the ghost stands still').toBeUndefined()
+    process.stdout.write(`B-3 step 1: ${frames} frames from letting go of the sprint until a still ghost is placed\n`)
+  })
+})
+
+describe('B-3 signs: beltStands (step 1, two pictures at the belt edge), moves (step 2) and beltRuns (step 4)', () => {
   it('three boards stand on free tiles with solid floor below, no key', () => {
     expect(SIGNS).toHaveLength(3)
     expect(SIGNS.map((s) => [s.sign.col, s.sign.row, s.picture])).toEqual([
-      [3, 12, 'beltStands'],
+      [8, 12, 'beltStands'],
       [31, 8, 'moves'],
       [86, 11, 'beltRuns'],
     ])
