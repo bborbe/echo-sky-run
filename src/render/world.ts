@@ -1977,9 +1977,7 @@ function echoSignBox(room: SignSpec, state: WorldState): SignBox {
       ? null
       : room.key === 'run-echo'
         ? `${state.runKey ?? DEFAULT_RUN_KEY}+${state.echoKey ?? DEFAULT_ECHO_KEY}`
-        : room.key === 'run'
-          ? (state.runKey ?? DEFAULT_RUN_KEY)
-          : (state.echoKey ?? DEFAULT_ECHO_KEY)
+        : (state.echoKey ?? DEFAULT_ECHO_KEY)
   const cellX = Math.round(room.sign.col * TILE + TILE / 2)
   const maxBoardW = Math.max(44, cellX + 22)
   const maxKeyW = maxBoardW - 8
@@ -3001,8 +2999,6 @@ export class WorldPainter {
       rect('echoRim', 17, 8, 4, 1)
       rect('echoRim', 18, 7, 1, 1)
       rect('echoRim', 16, 9, 3, 1)
-    } else if (picture === 'swims') {
-      this.drawSwimPicture(ctx, x, y)
     } else if (picture === 'leaps') {
       this.drawLeapPicture(ctx, x, y)
     } else {
@@ -3015,39 +3011,6 @@ export class WorldPainter {
         rect('echoRim', px, 3, 1, 5)
       }
     }
-  }
-
-  /**
-   * The swim sign (24 x 10 px, B-2 steps 2 and 7): Pip level in the water swimming to the right, three
-   * speed lines trailing behind him, the wave line under him and a splash at his front. The sign's
-   * keycap says which key sprints; no solution is given.
-   */
-  private drawSwimPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
-    // The wave line under him, with a ripple where he swims.
-    rect('echoRim', 0, 9, 5, 1)
-    rect('echoRim', 7, 8, 2, 1)
-    rect('echoRim', 10, 9, 6, 1)
-    rect('echoRim', 18, 8, 2, 1)
-    rect('echoRim', 21, 9, 3, 1)
-    // Three speed lines trailing behind him (left).
-    rect('echoRim', 0, 2, 4, 1)
-    rect('echoRim', 1, 5, 3, 1)
-    rect('echoRim', 3, 7, 3, 1)
-    // Pip level in the water: dark edge, fur, the ears on top of his head, the goggle band and lenses.
-    rect('outline', 8, 1, 10, 6)
-    rect('fur', 9, 2, 8, 4)
-    rect('outline', 11, 0, 2, 2)
-    rect('fur', 11, 0, 1, 1)
-    rect('outline', 15, 0, 2, 2)
-    rect('fur', 15, 0, 1, 1)
-    rect('brass', 10, 3, 7, 1)
-    rect('lens', 12, 3, 1, 1)
-    rect('lens', 14, 3, 1, 1)
-    rect('cream', 10, 5, 4, 1)
-    // A splash at his front.
-    rect('echoRim', 19, 2, 2, 1)
-    rect('echoRim', 20, 4, 2, 1)
   }
 
   /**
@@ -3080,6 +3043,48 @@ export class WorldPainter {
     rect('brass', 18, 5, 1, 1)
     rect('brass', 22, 5, 1, 1)
     rect('steel', 20, 2, 1, 2)
+  }
+
+  /**
+   * B-2 step 7's sign picture (36 x 20 px, filling the 44 x 28 board as the crates picture does): left,
+   * Pip on the stream at its edge, a white arrow in the water pointing left; a dotted line over the edge
+   * and down; Pip on the blue ghost platform low in the gap; a dotted line with an arrowhead up to the
+   * far bank with its grass top. No key, no words.
+   */
+  private drawFallsPicture(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => this.pictureRect(ctx, x, y, ink, px, py, w, h)
+    // The stream on its bed, the brink at x 11, and its arrow pointing left.
+    rect('echoDeep', 0, 8, 11, 5)
+    rect('echoRim', 0, 8, 11, 1)
+    rect('earthLight', 0, 13, 11, 7)
+    rect('echoRim', 2, 10, 5, 1)
+    rect('echoRim', 3, 9, 1, 3)
+    // Over the edge and down, dotted.
+    rect('white', 12, 4, 1, 1)
+    rect('white', 14, 5, 1, 1)
+    rect('white', 15, 7, 1, 1)
+    rect('white', 16, 9, 1, 1)
+    // Up and over, with its arrowhead.
+    rect('white', 22, 9, 1, 1)
+    rect('white', 23, 7, 1, 1)
+    rect('white', 24, 5, 1, 1)
+    rect('white', 26, 4, 1, 1)
+    rect('white', 28, 4, 1, 1)
+    rect('white', 30, 3, 1, 1)
+    rect('white', 28, 2, 1, 1)
+    rect('white', 28, 6, 1, 1)
+    rect('white', 29, 5, 1, 1)
+    rect('white', 29, 3, 1, 1)
+    // The far bank, with its grass top.
+    rect('grass', 31, 8, 5, 1)
+    rect('earthLight', 31, 9, 5, 11)
+    // The ghost in the gap.
+    rect('echoEdge', 13, 17, 12, 3)
+    rect('echo', 14, 17, 10, 2)
+    rect('echoRim', 14, 17, 10, 1)
+    // Pip on the stream, and Pip on the ghost low in the gap.
+    this.drawMiniPip(ctx, x + 4, y + 1)
+    this.drawMiniPip(ctx, x + 16, y + 10)
   }
 
   /**
@@ -3274,6 +3279,9 @@ export class WorldPainter {
     } else if (room.picture === 'crates') {
       // No Echo in the room: the crates picture fills the board.
       this.drawCratesPicture(ctx, left + 4, top + 4)
+    } else if (room.picture === 'falls') {
+      // B-2 step 7's sign: the whole move, no key, fills the board (36 x 20 px, as crates).
+      this.drawFallsPicture(ctx, left + 4, top + 4)
     } else if (ghosts > 0) {
       // The ghosts on top, centred; the picture below them.
       const gx = left + Math.round((boardW - rowW) / 2)
@@ -3356,11 +3364,14 @@ export class WorldPainter {
         this.drawEchoSign(ctx, room, box)
       }
     }
-    // A level's own sign boards (B-2), drawn the same way, without an Echo row.
-    for (const sign of state.signs ?? []) {
-      const box = echoSignBox(sign, state)
-      if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
-      this.drawEchoSign(ctx, sign, box)
+    // A level's own sign boards (B-2), drawn the same way, without an Echo row. No iterable is built
+    // when the level declares none: every live level draws through here each frame.
+    if (state.signs !== undefined) {
+      for (const sign of state.signs) {
+        const box = echoSignBox(sign, state)
+        if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h + 6 < camY) continue
+        this.drawEchoSign(ctx, sign, box)
+      }
     }
   }
 

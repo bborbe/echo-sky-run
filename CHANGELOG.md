@@ -10,8 +10,9 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
-- feat: B-2 The Sleeping Fountain's plain room (`?level=test-b-2`): 213 x 24, seven steps on the Echo Goggles and the stream — five gear gates, the Dream-Eater on the deck, the Hook-Gull over the last pit; three sign boards (the run-key keycap with Pip swimming at steps 2 and 7, the high jump to the gear at step 5); step 4's view one row higher and step 6's look from its own start
-- feat: a level's own sign boards (`signs`): a picture and an optional keycap drawn in the world without echo rooms, with the new `swims` and `leaps` pictures and the `run` keycap (the run key alone); no live level declares one
+- feat: B-2 The Sleeping Fountain's plain room (`?level=test-b-2`): 213 x 24, seven steps on the Echo Goggles and the stream — five gear gates, the Dream-Eater on the deck; two sign boards (the high jump to the gear at step 5, the fall over the pit at step 7, no key); step 7's stream flows left over an 8-tile pit with the bell at col 206; step 6 has a stone at (158,14-15) in the stream under the deck; step 2's brink has water at (47,16-17); step 4's view one row higher and step 6's look from its own start to col 174
+- feat: a level's own sign boards (`signs`): a picture and an optional keycap drawn in the world without echo rooms, with the new `leaps` (the high jump to a gear over the stream) and `falls` (the whole move over a pit: the stream's edge with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the dotted line up to the far bank) pictures; no live level declares one
+- test: B-2's slow proofs: `test-b-2-no-echo.slow.test.ts` (a search over rounded states, the Echo key never pressed, from each step's start, small and Super, with the step room's enemies and every door's open bit in the state key, finds no way to the next flag; controls: a two-tile gap is crossed, and the bed trick of step 2 before the water at (47,16-17) is found on the old tiles while the built tiles empty the frontier) and `test-b-2-step6-back.slow.test.ts` (from the water right of the stone at step 6, small and Super, the search finds a way back to the bank)
 
 ## v0.70.0
 

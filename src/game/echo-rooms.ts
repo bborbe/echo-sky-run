@@ -24,19 +24,19 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * takes the ghost along, then Pip goes to the ghost behind the wall. `under` and `duct` are
  * the boss's passage under a low block and its slit. `movesSlow` is the slow Echo (one tick behind it, no
  * speed lines: 5-2 step 1b), `movesLeft` the Echo thrown to the left (5-2 step 4's throw), and `crates` the
- * crossing on two crates with no Echo in the room (5-2 step 2). `swims` is Pip swimming with speed lines
- * (B-2 steps 2 and 7: the sprint while swimming) and `leaps` the high jump to a gear over the stream
- * (B-2 step 5).
+ * crossing on two crates with no Echo in the room (5-2 step 2). `leaps` is the high jump to a gear over
+ * the stream (B-2 step 5) and `falls` the whole move over B-2 step 7's pit: the stream at its edge with
+ * the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the dotted
+ * line up to the far bank.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'swims' | 'leaps'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'leaps' | 'falls'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
  * laid or slow Echo does the job), `run-echo` the run key held with the Echo key (only the flying Echo does
- * the job), `run` the run key alone (the sprint while swimming, B-2 step 7). Drawing only: the keys' own
- * names come from the player's bindings.
+ * the job). Drawing only: the keys' own names come from the player's bindings.
  */
-export type SignKey = 'echo' | 'run-echo' | 'run'
+export type SignKey = 'echo' | 'run-echo'
 
 /**
  * A sign board a level draws in the world beside its steps without echo rooms (B-2): one picture on a
@@ -86,8 +86,8 @@ export interface EchoRoomRule {
   /**
    * The keycap the room's sign shows in its top row, in place of the small ghost row (the corner counter
    * already shows the room's Echoes): `echo` is the Echo key alone (a laid or slow Echo does the job),
-   * `run-echo` the run key held with the Echo key (only the flying Echo does the job), `run` the run key
-   * alone. Drawing only: the keys' own names come from the player's bindings.
+   * `run-echo` the run key held with the Echo key (only the flying Echo does the job). Drawing only: the
+   * keys' own names come from the player's bindings.
    */
   readonly key?: SignKey
   /**

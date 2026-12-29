@@ -36,7 +36,7 @@ import { carefulPlayer } from './boss/ferry.autopilot.ts'
 import type { FistsField } from './boss/fists-field.ts'
 import { FrameWindow, type FrameTimings } from './game/frame-budget.ts'
 import { cancelEchoFeedback, createSim, setTier, simRoomWarp, stepSim, warpReady, type BossHook, type BossStatus, type SimInput, type SimState } from './game/sim.ts'
-import { ghostCameHome, lampBox, roomEchoLimit, roomLamps } from './game/echo-rooms.ts'
+import { ghostCameHome, lampBox, roomEchoLimit, roomLamps, type LevelSign } from './game/echo-rooms.ts'
 import { createDeathRecorder, type DeathEvent } from './game/death-record.ts'
 import { createSessionLog, isSlowFrame, sessionSettings } from './game/session-log.ts'
 import { LEVEL_REVISIONS } from './levels/revisions.ts'
@@ -2277,17 +2277,19 @@ function confirm(item: MenuItem | undefined): void {
  * The live preview's frame as the renderer reads it, or null when the tile view holds no run — then
  * the renderer falls back to the cached still.
  */
+/** The preview level's sign boards, resolved once per level: the menu preview draws every frame. */
+let previewSignsOf: { readonly id: string; readonly signs: readonly LevelSign[] | undefined } | null = null
 function previewWorld(levelId: string | undefined): WorldState | null {
   const run = previewRunner.current()
   if (run === null) return null
-  return worldStateOf(
-    run.sim,
-    run.prevX,
-    run.prevY,
-    settings.reducedMotion,
-    run.hideGoal,
-    levelId === undefined ? undefined : levelDrawMeta(levelId).signs,
-  )
+  let signs: readonly LevelSign[] | undefined
+  if (levelId !== undefined) {
+    if (previewSignsOf === null || previewSignsOf.id !== levelId) {
+      previewSignsOf = { id: levelId, signs: levelDrawMeta(levelId).signs }
+    }
+    signs = previewSignsOf.signs
+  }
+  return worldStateOf(run.sim, run.prevX, run.prevY, settings.reducedMotion, run.hideGoal, signs)
 }
 
 /** The menu the renderer draws: the screen's rows, the selection, and the numbers it shows. */
