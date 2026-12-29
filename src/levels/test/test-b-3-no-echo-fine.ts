@@ -192,6 +192,11 @@ export const NIGHTLY_RESULTS: Readonly<Record<string, FineResult>> = {
 }
 
 /** The fine (1, 2 and 6 frame) results, filled by running `npm run no-echo-fine-b3` by hand, one step and size at a time. */
-export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {}
+export const FINE_RESULTS: Readonly<Record<string, FineResult>> = {
+  'step 2 small': { states: 711517, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 2 Super': { states: 643940, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 small': { states: 684045, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+  'step 5 Super': { states: 317153, found: false, verdict: FINE_VERDICT, holds: '1, 2, 6' },
+}
 
 export const FINE_CHECKSUM = '18132abc71ea9d4140c9720bcf068f4a6b0b46b22be88ff84c6179282845139e'
