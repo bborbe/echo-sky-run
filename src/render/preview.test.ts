@@ -217,11 +217,11 @@ describe('the tile sky band', () => {
     return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)
   }
 
-  it("shows World 3's cave sky and leaves every other level on the base band", () => {
+  it("shows World 3's cave sky and The Thirteenth Hour's blue hour, and leaves every other level on the base band", () => {
     const base = { mid: SKY.mid, horizon: SKY.horizon }
     for (const level of LEVEL_CATALOGUE) {
       const band = tileSkyBand(level.id)
-      if (level.set === 'WORLD 3') {
+      if (level.set === 'WORLD 3' || level.set === 'BONUS WORLD') {
         const sky = skyFor(level.id)
         expect(band, level.id).toEqual({ mid: sky.mid, horizon: sky.horizon })
         expect(luma(band.mid), level.id).toBeLessThan(luma(SKY.mid))

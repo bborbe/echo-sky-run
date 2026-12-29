@@ -86,6 +86,8 @@ export function levelDrawMeta(levelId: string): LevelDrawMeta {
     doorRattle: meta?.doorRattle === true ? true : undefined,
     returnPuff: meta?.returnPuff === true ? true : undefined,
     looks: meta?.looks,
-    goggles: findLevel(levelId)?.goggles !== undefined,
+    // The Echo Goggles badge follows the level's or room's own metadata: the room `test-b-2` and the
+    // level B-2 both declare `goggles`, so both draw the badge (one test compares the two).
+    goggles: meta?.goggles !== undefined,
   }
 }

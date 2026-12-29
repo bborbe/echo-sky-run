@@ -15,7 +15,7 @@ import { LEVEL_2_B_ID } from './level2-B.level.ts'
 import { LEVEL_3_B_ID } from './level3-B.level.ts'
 import { LEVEL_4_B_ID } from './level4-B.level.ts'
 import { LEVEL_BARON_ID } from './levelBaron.level.ts'
-import { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
+import { BONUS_PATH, BONUS_WORLD_SET, WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH } from './world-paths.ts'
 import { CLOCKMAKER_WIN_MIN_SECONDS, hasClearTime, isBaronDefeated, isSkipped, isUnlocked, recordLevelBest, unlockLevel, type LevelCounts, type Save } from '../save/save.ts'
 import { findTiles, parseLevel, RELIC_COIN, SECRET_SWITCH } from '../physics/tilemap.ts'
 import type { MenuItem } from '../ui/screens.ts'
@@ -94,7 +94,7 @@ const WORLD5_SPOTS: readonly MapSpot[] = [
 ]
 
 /** The paths live in `world-paths.ts`, so the catalogue can read them without importing the map. */
-export { WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH }
+export { BONUS_PATH, BONUS_WORLD_SET, WORLD1_PATH, WORLD2_PATH, WORLD3_PATH, WORLD4_PATH, WORLD5_PATH }
 
 /**
  * The secret level's id. It is a branch off 1-3, reached only through that level's secret switch, so
@@ -203,8 +203,38 @@ export const WORLD5_AREA: MapArea = {
   edges: WORLD5_PATH.slice(0, -1).map((id, i) => [id, WORLD5_PATH[i + 1]] as const),
 }
 
-/** Every map area, in world-select order. The world-select screen lists exactly this. */
-export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA, WORLD5_AREA]
+/** The bonus world's map nodes: its path verbatim. B-3 and B-4 are drawn as not built yet. */
+export const BONUS_NODE_IDS: readonly string[] = [...BONUS_PATH]
+
+/**
+ * The bonus world's spots: a straight stair climbing the middle of the map, B-1 at the bottom to B-4 at
+ * the top — the bell stair up into the sleeping town. Every spot's centre sits at fx 0.45, in the
+ * corridor between the two columns Worlds 1 to 5 draw their nodes in (fx 0.2 and 0.63), so the bonus
+ * area's spots lie outside the areas of Worlds 1 to 5 and never reuse a world's spot.
+ */
+const BONUS_SPOTS: readonly MapSpot[] = [
+  { fx: 0.45, fy: 0.9 },
+  { fx: 0.45, fy: 0.7 },
+  { fx: 0.45, fy: 0.5 },
+  { fx: 0.45, fy: 0.3 },
+]
+
+/**
+ * The bonus world's area: The Thirteenth Hour's four levels, B-1 to B-4, in a stair of their own. It is
+ * drawn only when the save has unlocked the bonus world (100 % of Worlds 1 to 5), never in place of a
+ * world's own area.
+ */
+export const BONUS_AREA: MapArea = {
+  world: 'bonus',
+  heading: BONUS_WORLD_SET,
+  path: BONUS_PATH,
+  nodeIds: BONUS_NODE_IDS,
+  spots: BONUS_SPOTS,
+  edges: BONUS_PATH.slice(0, -1).map((id, i) => [id, BONUS_PATH[i + 1]] as const),
+}
+
+/** Every map area, in world-select order: Worlds 1 to 5, then the bonus world's own area. */
+export const MAP_AREAS: readonly MapArea[] = [WORLD1_AREA, WORLD2_AREA, WORLD3_AREA, WORLD4_AREA, WORLD5_AREA, BONUS_AREA]
 
 /** The area whose drawn nodes hold `id`, or undefined for an id no area draws. */
 export function areaForLevel(id: string, areas: readonly MapArea[] = MAP_AREAS): MapArea | undefined {
@@ -458,13 +488,18 @@ export function mapNodeMeta(
   bestSeconds: number | null,
   defeated = false,
   secretExit: boolean | null = null,
+  placed: number = RELIC_SLOTS,
 ): string {
   if (node.state === 'unbuilt') return 'NOT BUILT YET'
   if (node.state === 'locked') return 'LOCKED'
   // The Baron's node reads its own defeat, so the flag the ending sets is visible on the map.
   if (defeated) return 'BARON DEFEATED'
   const time = bestSeconds === null ? '--' : formatMapTime(bestSeconds)
-  const base = `${relicGlyphs(relics)} · ${time}`
+  // The coin slots stand only under a level that places coins, as the tiles show them only there: a
+  // level without coins (the bonus levels, World 1's, the bosses) shows its time alone, so a player
+  // who collected everything never sees empty slots that look like something missing.
+  const slots = Math.max(0, Math.min(RELIC_SLOTS, Math.floor(placed)))
+  const base = slots === 0 ? time : `${relicGlyphs(relics, slots)} · ${time}`
   if (secretExit === null) return base
   return `${base} ${secretExit ? SECRET_EXIT_OPEN_GLYPH : SECRET_EXIT_SHUT_GLYPH}`
 }
@@ -542,6 +577,9 @@ export function layoutMap(
     if (spot === undefined) throw new Error(`no layout spot for map node ${i} (${node.id})`)
     const cx = box.x + spot.fx * box.w
     const cy = box.y + spot.fy * box.h
+    // The coins the node's own level places: a node with no level module yet (or none at all) places none.
+    const level = findLevel(node.id)
+    const placed = level === undefined ? 0 : relicCoinsInLevel(level)
     return {
       id: node.id,
       state: node.state,
@@ -556,6 +594,7 @@ export function layoutMap(
         counts.bestTimes?.[node.id] ?? null,
         counts.baronDefeated === true && node.id === LEVEL_BARON_ID,
         secretExit(node.id),
+        placed,
       ),
     }
   })
