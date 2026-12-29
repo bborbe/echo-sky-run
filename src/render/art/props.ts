@@ -398,13 +398,9 @@ function echoDoorMask(): Mask {
 
 export const ECHO_DOOR: Mask = echoDoorMask()
 
-// ---- The piston: a scissor lift with a timing gauge ------------------------------------------------
-//
-// Every part below is generated from rectangles and 1 px strokes, the way the operator's picked mockup
-// drew it (2026-12-07: head H2 "timing gauge", mount M2 "rotor base", effects FX1–FX4), so the masks are
-// that mockup's pixels rather than a hand-typed copy of them.
+// ---- The piston: a scissor lift with a state window -----------------------------------------------
 
-/** One ink map for every piston part: brass shell, steel legs and shoe, cream dial, hazard lamp. */
+/** One ink map for every piston part: brass shell, steel legs and shoe, hazard crush teeth, outline. */
 export const PISTON_KEYS: Keys = {
   o: 'outline',
   b: 'brass',
@@ -413,8 +409,6 @@ export const PISTON_KEYS: Keys = {
   S: 'steel',
   l: 'steelLight',
   d: 'steelDeep',
-  c: 'cream',
-  a: 'hazard',
   H: 'hazard',
   D: 'hazardDark',
 }
@@ -464,12 +458,11 @@ export const PISTON_WINDOW_W = 10
 export const PISTON_WINDOW_H = 8
 
 /**
- * What the lift does NEXT, as one 10 × 8 symbol filling the window: an arrow up while it waits to rise
- * and rises (t 0–59), a calm bar while it stands at full reach (t 60), and an arrow down while it drops
- * (t 61–119) — the arrow down blinking in the warning window (`pistonWarning`: the last 18 frames of
- * the descent) in the same 3-on / 3-off beat the warning lamp used. Rows top to bottom, `#` a pixel of
- * the symbol, `.` the dark window showing through. The arrow down is the arrow up turned over, so the
- * two differ by shape and not only by colour.
+ * The symbols the window shows, one 10 × 8 sprite each, filling the window: an arrow up while the head
+ * waits to rise or rises, a calm bar at full reach, an arrow down while it drops (blinking in the
+ * warning window), and a two-bar still sign while an Echo or a ceiling holds it still. Rows top to
+ * bottom, `#` a pixel of the symbol, `.` the dark window showing through. The arrow down is the arrow
+ * up turned over, so the two differ by shape and not only by colour.
  */
 export const PISTON_ARROW_UP: readonly string[] = [
   '....##....',
@@ -501,27 +494,38 @@ export const PISTON_CALM_BAR: readonly string[] = [
   '..........',
   '..........',
 ]
+export const PISTON_TWO_BARS: readonly string[] = [
+  '..........',
+  '##########',
+  '##########',
+  '..........',
+  '..........',
+  '##########',
+  '##########',
+  '..........',
+]
 
-/** The lit pixels of one symbol, as `[x, y]` in head-local coordinates, built once at load. */
-function symbolPixels(rows: readonly string[]): readonly (readonly [number, number])[] {
-  const out: (readonly [number, number])[] = []
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y]!
-    for (let x = 0; x < row.length; x++) if (row[x] === '#') out.push([PISTON_WINDOW_X + x, PISTON_WINDOW_Y + y])
-  }
-  return out
+/** The symbols' inks: the arrows in cream and hazard orange, the calm and still signs in steel light. */
+export const PISTON_SYMBOL_UP_KEYS: Keys = { '#': 'cream' }
+export const PISTON_SYMBOL_DOWN_KEYS: Keys = { '#': 'hazard' }
+export const PISTON_SYMBOL_CALM_KEYS: Keys = { '#': 'steelLight' }
+
+/** One symbol as a sprite mask: its `#` pixels take the ink map's key, `.` stays clear. */
+function symbolMask(rows: readonly string[]): Mask {
+  return rows
 }
 
-export const PISTON_SYMBOL_UP: readonly (readonly [number, number])[] = symbolPixels(PISTON_ARROW_UP)
-export const PISTON_SYMBOL_DOWN: readonly (readonly [number, number])[] = symbolPixels(PISTON_ARROW_DOWN)
-export const PISTON_SYMBOL_BAR: readonly (readonly [number, number])[] = symbolPixels(PISTON_CALM_BAR)
+export const PISTON_SYMBOL_UP: Mask = symbolMask(PISTON_ARROW_UP)
+export const PISTON_SYMBOL_DOWN: Mask = symbolMask(PISTON_ARROW_DOWN)
+export const PISTON_SYMBOL_CALM: Mask = symbolMask(PISTON_CALM_BAR)
+export const PISTON_SYMBOL_HELD: Mask = symbolMask(PISTON_TWO_BARS)
 
 /**
  * The head: a brass shell with a 32 px light tread on rows 1–2, a riveted plate, a dark-brass frame and
- * a deep-steel inset window (H2) the painter fills per frame with the lift's next action (the arrow up,
- * the calm bar or the arrow down). The bottom rows 28–30 are the toothed crush face (FX4): 3 px blocks
- * of light steel and dark brass under an outline row, marking the dangerous edge by shape. The symbol
- * is not in the mask; the painter draws it per frame.
+ * a deep-steel inset window (H2) the painter blits the state symbol into (a 10 × 8 sprite: the arrow up,
+ * the calm bar, the arrow down or the two-bar still sign). The bottom rows 28–30 are the toothed crush
+ * face (FX4): 3 px blocks of light steel and dark brass under an outline row, marking the dangerous edge
+ * by shape. The symbol is not in the head mask; the painter blits it per frame.
  */
 function pistonHeadMask(): Mask {
   const g = grid(PISTON_HEAD_W, PISTON_HEAD_H)
