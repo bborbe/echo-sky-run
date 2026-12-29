@@ -414,8 +414,10 @@ export const LEVEL_META = {
     },
     {
       // Step 3 two leaps: each warp brings the slime to where Pip warped from, the second onto the plate.
+      // Its sign is the three-scene board: the slime leaps to where Pip stands, Pip stands on the gear
+      // plate and warps back to the Echo at the door, and the slime on the gear opens the gate.
       echoes: 1,
-      picture: 'warps',
+      picture: 'leapStep',
       warp: true,
       sign: ROOM_5_4_COLS.sign2,
       won: [{ col: 95, row: 0, cols: 8, rows: ROWS }],

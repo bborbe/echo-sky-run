@@ -34,9 +34,10 @@ describe('test room test-5-4 "THE ELEVENTH HOUR"', () => {
     // Each picture says what solves its room: step 1's wide sign shows the stomp with the Jump key held and
     // the still Echo with the Echo key and the arrow to the far bank (stompStep), step 2's wide sign shows
     // Pip running in the jump tapping the Echo key and the ghost leading the king away past the net while
-    // Pip climbs the net (leads), then warping to the plate, the way up the stair (rises — no ghost solves
-    // it), warping back to the ghost left at the exit, drifting, and the crown's still Echo step.
-    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stompStep', 'leads', 'warps', 'rises', 'warps', 'drifts', 'stands'])
+    // Pip climbs the net (leads), step 3's three-scene board shows the slime's two leaps into the ring and
+    // onto the gear plate (leapStep), then the way up the stair (rises — no ghost solves it), warping back
+    // to the ghost left at the exit, drifting, and the crown's still Echo step.
+    expect(LEVEL_META.echoRooms.map((r) => r.picture)).toEqual(['stompStep', 'leads', 'leapStep', 'rises', 'warps', 'drifts', 'stands'])
     // The plain pictures of steps 3 and 4: the slime's ring at cols 76..79, its mark on the plate, and
     // the wires from the plate and the switch to their gates.
     expect(LEVEL_META.roomPictures).toEqual([

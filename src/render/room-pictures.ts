@@ -26,7 +26,7 @@ export interface SlimeRingPicture {
   readonly row: number
 }
 
-/** The Mirror-Slime's own mark on the plate it has to land on: a small rose blob on the plate's face. */
+/** The Mirror-Slime's own mark on the plate it has to land on: a rose blob on the plate's face inside a bright rose-light frame on the tile. */
 export interface SlimeMarkPicture {
   readonly kind: 'slime-mark'
   readonly col: number
@@ -111,10 +111,30 @@ function drawSlimeRing(ctx: CanvasRenderingContext2D, p: SlimeRingPicture, palet
   }
 }
 
-/** The slime's mark, centred on the plate tile. */
+/** The plate mark's four dark corners on its tile, fixed once: the draw path builds no arrays per frame. */
+const MARK_CORNERS: readonly (readonly [number, number])[] = [[1, 1], [TILE - 2, 1], [1, TILE - 2], [TILE - 2, TILE - 2]]
+
+/**
+ * The slime's mark on the plate: the rose blob on the gear, inside a bright rose-light frame on the
+ * tile — the strongest mark in the room, so the gear reads from across it as the place the slime
+ * lands on its second leap.
+ */
 function drawSlimeMark(ctx: CanvasRenderingContext2D, p: SlimeMarkPicture, palette: Palette): void {
-  const left = p.col * TILE + Math.floor((TILE - SLIME_MARK[0]!.length) / 2)
-  const top = p.row * TILE + Math.floor((TILE - SLIME_MARK.length) / 2)
+  const x0 = p.col * TILE
+  const y0 = p.row * TILE
+  // The frame just inside the tile: dark corners, a bright rose-light line between them.
+  ctx.fillStyle = palette.outline
+  for (let i = 0; i < MARK_CORNERS.length; i++) {
+    const c = MARK_CORNERS[i]!
+    ctx.fillRect(x0 + c[0], y0 + c[1], 1, 1)
+  }
+  ctx.fillStyle = palette.roseLight
+  ctx.fillRect(x0 + 2, y0 + 1, TILE - 4, 1)
+  ctx.fillRect(x0 + 2, y0 + TILE - 2, TILE - 4, 1)
+  ctx.fillRect(x0 + 1, y0 + 2, 1, TILE - 4)
+  ctx.fillRect(x0 + TILE - 2, y0 + 2, 1, TILE - 4)
+  const left = x0 + Math.floor((TILE - SLIME_MARK[0]!.length) / 2)
+  const top = y0 + Math.floor((TILE - SLIME_MARK.length) / 2)
   for (let row = 0; row < SLIME_MARK.length; row++) {
     const line = SLIME_MARK[row]!
     for (let col = 0; col < line.length; col++) {

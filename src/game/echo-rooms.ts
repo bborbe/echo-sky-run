@@ -39,9 +39,14 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * arrow from the ghost up and over to the far bank. `leads` is 5-4 step 2's wide sign, two pictures
  * side by side too: Pip in a small hop, running, taps the Echo key and the ghost leaves just below his
  * feet; then the ghost at the king's head height flying ahead, the Royal Chaser close behind it past
- * the net, and Pip already on the net, climbing up. Drawing only.
+ * the net, and Pip already on the net, climbing up. `leapStep` is 5-4 step 3's three-scene board: the
+ * slime leaps to the place Pip has just left — first into the ring, then from the ring onto the gear
+ * plate — a pale outline of Pip stands where he warped away and the real Pip at the Echo at the door,
+ * and the slime on the gear opens the gate. `thrownStand` is 5-3 3b's left chamber: the ball on its
+ * chain passes through the jumping Pip and nothing happens; standing on his Echo the ball throws him
+ * through the window. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft' | 'stompStep' | 'leads'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'beltStands' | 'beltRuns' | 'thrownLeft' | 'stompStep' | 'leads' | 'leapStep' | 'thrownStand'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a
@@ -49,6 +54,13 @@ export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crat
  * the job). Drawing only: the keys' own names come from the player's bindings.
  */
 export type SignKey = 'echo' | 'run-echo'
+
+/**
+ * The short line a pendulum bob's air touch shows (5-3 3b): `'ghost'` — STAND ON YOUR GHOST, standing on
+ * the Echo is the throw; `'ground'` — STAND ON THE GROUND, standing on the floor under the swing is
+ * thrown up, holding the way out. Text only: the sim never reads it.
+ */
+export type AirTouchLine = 'ghost' | 'ground'
 
 /**
  * A sign board a level draws in the world beside its steps without echo rooms (B-2): one picture on a
@@ -107,6 +119,21 @@ export interface EchoRoomRule {
    * spent-supply line alone (5-4 step 5, after the rooms that warp). Drawing and text only.
    */
   readonly warpOffCue?: boolean
+  /**
+   * The short line a pendulum bob's air touch shows in this room's own place (5-3 3b): `'ghost'` —
+   * STAND ON YOUR GHOST, an airborne Pip is only pushed sideways, never lifted, and standing on his
+   * Echo is the throw (the left chamber, where the lamp is at hand); `'ground'` — STAND ON THE GROUND,
+   * standing on the floor under the swing is thrown up, holding the way out (the right chamber, where
+   * no Echo can be had). A touch inside another room's `won` place takes that room's line (the right
+   * chamber is room 3's won place), else the current room's own. Text only: the sim never reads it.
+   */
+  readonly airTouchLine?: AirTouchLine
+  /**
+   * This room shows no drop-point brackets of a carrier bob (5-3 3b's both chambers): the brackets
+   * mark the turning points where a carried ghost is set down, and players read them as a place to
+   * stand; the bob's carry itself is unchanged and still visible. Drawing only: the sim never reads it.
+   */
+  readonly dropMarksOff?: boolean
   /**
    * The tile the room's sign stands on (bottom on the ground). Put it two tiles before the checkpoint
    * that begins the room (or, for the first room, within the first screen), so the sign is read
@@ -299,6 +326,27 @@ export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number):
   const top = y + h - 14
   for (let i = 0; i < room.won.length; i++) if (inTileBox(room.won[i], x, top, 14)) return true
   return false
+}
+
+/**
+ * The line an air touch shows (5-3 3b): the line of the room whose won place Pip is in when that room
+ * names one, else the current room's own line. The right chamber is room 3's won place and names
+ * `'ground'`; the left chamber lies in no room's won place and uses the current room's line (room 4
+ * names `'ghost'`; the fresh start at the left-chamber flag is room 4 through both chambers).
+ */
+export function airTouchLineAt(
+  rooms: readonly EchoRoomRule[] | undefined,
+  room: number,
+  x: number,
+  y: number,
+  h: number,
+): AirTouchLine | undefined {
+  if (rooms === undefined) return undefined
+  for (let i = 0; i < rooms.length; i++) {
+    const r = rooms[i]!
+    if (r.airTouchLine !== undefined && inWonPlace(r, x, y, h)) return r.airTouchLine
+  }
+  return rooms[room]?.airTouchLine
 }
 
 /** The Echo limit of room `index`, or undefined for a room without one (and for any other rule set). */

@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { NO_ASSISTS } from './assists.ts'
-import { createSim, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
+import { createSim, PENDULUM_PASS_F, respawnPlayer, stepSim, type SimInput, type SimState } from './sim.ts'
 import { parseLevel, PENDULUM_PIVOT, PENDULUM_PIVOT_IN_WALL, isSolid, findPendulumSpawns } from '../physics/tilemap.ts'
 import { TILE } from '../physics/constants.ts'
 import { SoundWatcher } from '../audio/events.ts'
@@ -230,7 +230,7 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
     expect(sim.power).toBe('small')
   })
 
-  it('an airborne Pip keeps his own vertical speed and is nudged sideways once: vx 2 along the bob, vy untouched', () => {
+  it('an airborne Pip keeps his own vertical speed and is nudged sideways once: vx 2 along the bob, vy untouched (never lifted), and the air-touch cue names the way of the push', () => {
     const sim = createSim(SAFE_MAP, NO_ASSISTS, {})
     walkTo(sim, 194)
     // Jump into the bob near its lowest pass: he is in the air when it touches him.
@@ -246,10 +246,34 @@ describe('pendulum rule 3: Pip is thrown, never hurt', () => {
         expect(sim.player.vy).toBeLessThan(0)
         expect(Math.abs(sim.player.vy - (vyBefore + 0.1875))).toBeLessThan(1e-9)
         expect(sim.thrown).toBe(false)
+        // Pushed sideways, never lifted: the cue is up for its whole life, at the contact, and its
+        // direction is the bob's (the push's way); the throw's -8 is never applied.
+        expect(sim.pendulumPassF).toBe(PENDULUM_PASS_F)
+        expect(sim.pendulumPassX).toBeGreaterThan(0)
+        expect(Math.abs(sim.pendulumPassDir)).toBe(1)
+        expect(sim.player.vy).not.toBe(PENDULUM_BLOW_VY)
+        expect(sim.deaths).toBe(0)
       }
     }
     expect(knocked).toBe(true)
     expect(sim.deaths).toBe(0)
+    // It fades out over its life: the sim's own frames, one fewer each step, then clear.
+    for (let f = 0; f < PENDULUM_PASS_F - 1; f++) stepSim(sim, IDLE)
+    expect(sim.pendulumPassF).toBe(1)
+    stepSim(sim, IDLE)
+    expect(sim.pendulumPassF).toBe(0)
+  })
+
+  it('a standing throw sets no pass cue', () => {
+    const sim = createSim(THROW_MAP, NO_ASSISTS, {})
+    let blown = false
+    for (let f = 0; f < 60 && !blown; f++) {
+      stepSim(sim, IDLE)
+      expect(sim.pendulumPassF).toBe(0)
+      if (sim.thrown) blown = true
+    }
+    expect(blown).toBe(true)
+    expect(sim.pendulumPassF).toBe(0)
   })
 
   it('sweeps small and grown across neutral, braking and reversing during the rise, and lands unhurt', () => {

@@ -10,7 +10,7 @@ import { clearKeyLayout, DEFAULT_BINDINGS, keyName, loadKeyLayout, noteKeyLetter
 import { ECHO_HINT, controlsCardView, echoHint } from './controls-card.ts'
 import { hintNames, renderHint } from './hint-text.ts'
 import { controlsRowKeys, LEVEL_MOVES, moveRowKeys, moveRows, movesOfLevel } from './level-moves.ts'
-import { settingsHintFor } from './screens.ts'
+import { settingsHintFor, settingsRows } from './screens.ts'
 import { INK } from '../render/art/palette.ts'
 import { pauseHintFor, wrapMenuText } from '../render/renderer.ts'
 import { boardCapLayout, drawSignPlate, wrapPixelText } from '../render/world.ts'
@@ -58,6 +58,17 @@ describe('the controls card keys', () => {
     expect(moveRowKeys('run', rebind(DEFAULT_BINDINGS, 'run', ['ShiftLeft']))).toBe('SHIFT')
     expect(controlsRowKeys(rebind(DEFAULT_BINDINGS, 'controls', ['KeyT']))).toBe('T')
     for (const move of LEVEL_MOVES) expect(moveRowKeys(move, DEFAULT_BINDINGS)).toBe(moveRows([move]).find((r) => r.action !== 'Controls')?.keys)
+  })
+
+  it('the settings rebind row names the key in use and shows a rebound key at once', () => {
+    const row = (bindings: typeof DEFAULT_BINDINGS): string | undefined =>
+      settingsRows({
+        speed: 100, invincible: false, longEcho: false, recharge: false, reducedMotion: false,
+        rebindAction: 'echo', rebindKey: keyName(bindings.echo[0] ?? ''), capturing: false,
+      }).find((r) => r.id === 'rebind')?.label
+    expect(row(DEFAULT_BINDINGS)).toBe('REBIND ECHO: C')
+    expect(row(rebind(DEFAULT_BINDINGS, 'echo', ['KeyV']))).toBe('REBIND ECHO: V')
+    for (const label of [row(DEFAULT_BINDINGS), row(rebind(DEFAULT_BINDINGS, 'echo', ['KeyV']))]) expect(missingGlyphs(label ?? '')).toEqual([])
   })
 
   it('the Echo hint line names the Echo key set, and is today’s words with C', () => {

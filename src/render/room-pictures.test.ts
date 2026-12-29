@@ -73,11 +73,13 @@ const doorAt = (gate: { readonly col: number; readonly row: number }, open: bool
 })
 
 describe('the plain pictures of steps 3 and 4', () => {
-  it('draws the slime’s ring on the floor over cols 76..79 at floor row 28', () => {
+  it('draws the slime’s ring on the floor over cols 76..79 at floor row 28, bright: the landing place of the first leap', () => {
     const ring: RoomPicture = { kind: 'slime-ring', col: C.slimeRingFirst, cols: C.slimeRingLast - C.slimeRingFirst + 1, row: C.floorRow }
     const dabs = behind([ring])
     const rose = dabs.filter((d) => d.fill === INK.rose)
     expect(rose.length, 'rose pixels of the ring').toBeGreaterThan(80)
+    // It stays at full strength: it is the landing place of the slime's first leap, where Pip warps from first.
+    expect(dabs.every((d) => d.alpha === 1), 'the ring is at full alpha').toBe(true)
     // It lies inside the four columns (cols 76..79 = px 1216..1280) and straddles the floor line (y 448).
     const left = Math.min(...rose.map((d) => d.x))
     const right = Math.max(...rose.map((d) => d.x + d.w))
@@ -92,10 +94,14 @@ describe('the plain pictures of steps 3 and 4', () => {
     expect(dabs.some((d) => d.fill === INK.roseLight)).toBe(true)
   })
 
-  it('draws the slime’s mark on the plate tile at (84,27)', () => {
+  it('draws the slime’s mark on the plate tile at (84,27), framed bright: the strongest mark in the room', () => {
     const dabs = over([{ kind: 'slime-mark', col: C.plate3.col, row: C.plate3.row }])
     const rose = dabs.filter((d) => d.fill === INK.rose || d.fill === INK.roseDark)
     expect(rose.length, 'rose pixels of the mark').toBeGreaterThan(10)
+    // The bright frame round the tile, at full alpha — the ring stays at full alpha too.
+    const bright = dabs.filter((d) => d.fill === INK.roseLight && d.alpha === 1)
+    expect(bright.length, 'the bright frame').toBeGreaterThanOrEqual(4)
+    expect(dabs.every((d) => d.alpha === 1), 'the mark is at full alpha').toBe(true)
     for (const d of dabs) {
       expect(d.x).toBeGreaterThanOrEqual(C.plate3.col * TILE)
       expect(d.x + d.w).toBeLessThanOrEqual((C.plate3.col + 1) * TILE)

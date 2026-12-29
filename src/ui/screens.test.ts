@@ -336,6 +336,7 @@ describe('the settings screen rows', () => {
     recharge: false,
     reducedMotion: false,
     rebindAction: 'echo',
+    rebindKey: 'C',
     capturing: false,
   }
 
@@ -347,9 +348,14 @@ describe('the settings screen rows', () => {
     expect(rows.find((row) => row.id === 'reducedMotion')?.label).toBe('REDUCED MOTION OFF')
   })
 
-  it('shows the capture state on the rebind row', () => {
+  it('shows the capture state on the rebind row and names the key in use', () => {
     const idle = settingsRows(VIEW).find((row) => row.id === 'rebind')
-    expect(idle?.label).toBe('REBIND ECHO')
+    expect(idle?.label).toBe('REBIND ECHO: C')
+    // A moved key shows at once, in the row itself, without opening anything.
+    const moved = settingsRows({ ...VIEW, rebindKey: 'V' }).find((row) => row.id === 'rebind')
+    expect(moved?.label).toBe('REBIND ECHO: V')
+    const other = settingsRows({ ...VIEW, rebindAction: 'jump', rebindKey: 'SPACE' }).find((row) => row.id === 'rebind')
+    expect(other?.label).toBe('REBIND JUMP: SPACE')
     const capturing = settingsRows({ ...VIEW, capturing: true }).find((row) => row.id === 'rebind')
     expect(capturing?.label).toBe('PRESS A KEY')
   })
@@ -444,6 +450,7 @@ describe('the settings screen footer line', () => {
     recharge: false,
     reducedMotion: false,
     rebindAction: 'echo',
+    rebindKey: 'C',
     capturing: false,
   }
   const rows = settingsRows(VIEW)

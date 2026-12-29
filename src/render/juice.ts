@@ -6,6 +6,7 @@
 // thing the shell takes from it is `holding()`, which pauses the fixed step for a few frames.
 
 import type { EnemyKind } from '../game/enemies.ts'
+import type { AirTouchLine } from '../game/echo-rooms.ts'
 import type { EchoRefusal } from '../echo/echo.ts'
 import type { PipPose } from './art/pip.ts'
 
@@ -114,6 +115,19 @@ export const OUT_OF_ECHOES_TEXT = 'NO ECHOES'
 export const NO_WARP_TEXT = 'NO WARP HERE'
 /** The same press while a lamp of the room still burns: the ghost is to be fetched there, so the cue names it. */
 export const FETCH_LAMP_TEXT = 'TOUCH THE LAMP'
+/**
+ * A pendulum bob touching an airborne Pip (5-3 3b): he is only pushed sideways, never lifted. One short
+ * line, 1.5 s, in the refusal bubble, naming what is thrown: STAND ON YOUR GHOST where the Echo is at
+ * hand (the left chamber), STAND ON THE GROUND where no Echo can be had (the right chamber).
+ */
+export const STAND_ON_GHOST_TEXT = 'STAND ON YOUR GHOST'
+export const STAND_ON_GROUND_TEXT = 'STAND ON THE GROUND'
+export const STAND_ON_GHOST_F = 90
+
+/** True for either of the air-touch lines: the refusal bubble is drawn above the ball for both. */
+export function isAirTouchLine(text: string): boolean {
+  return text === STAND_ON_GHOST_TEXT || text === STAND_ON_GROUND_TEXT
+}
 /** The slime-only plate's refusal: the plate wears the slime's mark and answers the Mirror-Slime alone. */
 export const SLIME_PLATE_TEXT = 'ONLY THE SLIME'
 /**
@@ -252,6 +266,12 @@ export interface StepFacts {
   readonly echoLimitRefused?: boolean
   /** A lamp of the room still burns, so an empty press has a fix: touch it. */
   readonly lampBurns?: boolean
+  /**
+   * A pendulum bob touched an airborne Pip this step, in a room that declares `airTouchLine`: he was
+   * pushed sideways, never lifted, so the short line says what is thrown — `'ghost'` (STAND ON YOUR
+   * GHOST) or `'ground'` (STAND ON THE GROUND).
+   */
+  readonly airTouch?: AirTouchLine
   /** An Echo sits on a slime-only plate: the plate refuses the ghost (the bubble says why). */
   readonly plateRefused?: boolean
   /**
@@ -771,6 +791,11 @@ export class Juice {
       this.wallSignF = WALL_SIGN_F
     }
 
+    if (f.airTouch !== undefined) {
+      // An airborne touch by the bob: pushed sideways, never lifted. One short line for 1.5 s, naming
+      // what is thrown in this chamber; it takes the bubble and hides the warp hint for that time.
+      refuse(f.airTouch === 'ghost' ? STAND_ON_GHOST_TEXT : STAND_ON_GROUND_TEXT, STAND_ON_GHOST_F)
+    }
     if (f.plateRefused === true) {
       // A ghost left on a slime-only plate: the plate answers the Mirror-Slime alone and refuses it,
       // with the same bubble and fizzle as every other refusal, held while the ghost sits there. Aged

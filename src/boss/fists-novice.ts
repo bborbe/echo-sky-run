@@ -181,7 +181,7 @@ export function runFistsLaterNovice(round: 2 | 3, options: NoviceOptions): Later
   let way: -1 | 0 | 1 = 0
   let leaping: -1 | 0 | 1 = 0
   let leapTo = FISTS_CENTER_X
-  const pressAt: Record<string, number> = { 'fists-cap-jump': -1, 'fists-cap-echo': -1, 'fists-cap-leap': -1 }
+  const pressAt: Record<string, number> = { 'fists-cap-jump': -1, 'fists-cap-echo': -1, 'fists-cap-leap': -1, 'fists-cap-run': -1 }
   const maxFrames = options.maxFrames ?? 900
   for (let f = 1; f <= 2400; f += 1) {
     const sprites: readonly BossSprite[] = field.status().sprites ?? []
@@ -252,6 +252,12 @@ export function runFistsLaterNovice(round: 2 | 3, options: NoviceOptions): Later
         steerOff = off()
         const lamp = see('fists-lamp-lit')
         if (lamp !== undefined) leapTo = lamp.x + lamp.w / 2
+      }
+      // Out of round 2's clap: the jump key and the way together — he jumps and steers the way shown.
+      if (name === 'fists-cap-run') {
+        way = s?.flip === true ? -1 : 1
+        wayFrom = f
+        wayUntil = f + 20
       }
     }
     const goLeft = over(see('fists-cap-left'))
