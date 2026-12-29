@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { ECHO_LIFE_F, WARP_HOLD_F } from '../echo/echo.ts'
 import { createEnemy, GEAR_GOOMBA_H, SHELL_H, SHELL_W, type Enemy } from '../game/enemies.ts'
 import { PISTON_CYCLE_F, PISTON_HALF_F, PISTON_WARN_F, pistonCycleT, pistonExtension } from '../game/props.ts'
-import { createSim, stepSim, warpReady, type SimInput, type SimState } from '../game/sim.ts'
+import { createSim, stepSim, warpReady, type SimInput, type SimRules, type SimState } from '../game/sim.ts'
+import { NO_ASSISTS } from '../game/assists.ts'
+import { TILE } from '../physics/constants.ts'
 import { NO_INPUT } from '../physics/player.ts'
 import { parseLevel } from '../physics/tilemap.ts'
 import { OLD_LEVEL_1_1_ROWS } from '../levels/fixtures/old-level1-1.ts'
@@ -519,5 +521,101 @@ describe('the Relic Coin chime', () => {
     const sim = createSim(COINS)
     const heard = play(sim, 60, () => IDLE)
     expect(all(heard)).not.toContain('coin')
+  })
+})
+
+describe('a wide plate whose gate shuts (B-1 step 6: the bell\'s gate, a lost weight)', () => {
+  // Open floor, a plate at cols 5-6, its gate at col 12. Walking over the plate opens the gate; walking
+  // off it shuts the gate again — the heavy gate-shut speaks, in place of the light click, heard where
+  // he is. A one-tile plate keeps the plain click, and a declared gear-and-gate pair speaks gate-shut too.
+  const ROOM = parseLevel([
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '.S..........D.....F.',
+    '####################',
+  ])
+  const GEAR_ROOM = parseLevel([
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '.S...s......D.....F.',
+    '####################',
+  ])
+  /** Play a run, keeping each frame's sound beside the door's open state after that frame. */
+  const runWithDoors = (
+    map: ReturnType<typeof parseLevel>,
+    rules: SimRules,
+    stopX: number,
+  ): { heard: SoundEvent[][]; door: boolean[] } => {
+    const sim = createSim(map, NO_ASSISTS, rules)
+    for (let i = 0; i < 30; i++) stepSim(sim, IDLE)
+    const watcher = new SoundWatcher()
+    const heard: SoundEvent[][] = []
+    const door: boolean[] = []
+    for (let i = 0; i < 300; i++) {
+      const input = { ...IDLE, right: sim.player.x < stopX * TILE }
+      watcher.before(sim, input)
+      stepSim(sim, input)
+      heard.push([...watcher.after(sim, input)])
+      door.push(sim.switches.doors[0]!.open)
+    }
+    return { heard, door }
+  }
+  const run = (map: ReturnType<typeof parseLevel>, rules: SimRules, stopX: number): SoundEvent[][] =>
+    runWithDoors(map, rules, stopX).heard
+
+  it('speaks gate-shut on the exact frame the gate closes, and echo-door only on the opening (never both)', () => {
+    const { heard, door } = runWithDoors(ROOM, { plates: [{ col: 5, row: 4, tiles: 2 }] }, 9)
+    const shutAt = heard.findIndex((e) => e.includes('gate-shut'))
+    expect(shutAt).toBeGreaterThan(0)
+    expect(door[shutAt], 'the gate is shut on the gate-shut frame itself').toBe(false)
+    expect(door[shutAt - 1], 'the gate was open the frame before').toBe(true)
+    expect(heard[shutAt], 'one sound for the closing gate').not.toContain('echo-door')
+    expect(count(heard, 'gate-shut')).toBe(1)
+    expect(count(heard, 'echo-door'), 'the opening click only').toBe(1)
+    // no gate-shut while the gate opens and stands open
+    expect(heard.slice(0, shutAt).some((e) => e.includes('gate-shut'))).toBe(false)
+    // the opening is the echo-door frame, before the shut, on the frame the gate opens
+    const openAt = heard.findIndex((e) => e.includes('echo-door'))
+    expect(openAt).toBeLessThan(shutAt)
+    expect(door[openAt], 'the gate is open on the echo-door frame').toBe(true)
+  })
+
+  it('a one-tile plate keeps the plain echo-door alone', () => {
+    const heard = run(ROOM, { plates: [{ col: 5, row: 4, tiles: 1 }] }, 9)
+    expect(count(heard, 'echo-door')).toBe(2)
+    expect(count(heard, 'gate-shut')).toBe(0)
+  })
+
+  it('a declared gear-and-gate pair speaks gate-shut on the close too; an undeclared gear keeps echo-door', () => {
+    const cued = run(GEAR_ROOM, { gateCues: [{ switchCol: 5, gateCol: 12 }] }, 9)
+    expect(count(cued, 'gate-shut')).toBe(1)
+    expect(count(cued, 'echo-door')).toBe(1)
+    const shutAt = cued.findIndex((e) => e.includes('gate-shut'))
+    expect(cued[shutAt]).not.toContain('echo-door')
+    const plain = run(GEAR_ROOM, {}, 9)
+    expect(count(plain, 'gate-shut')).toBe(0)
+    expect(count(plain, 'echo-door')).toBe(2)
+  })
+
+  it('a new run starts silent on the shell\'s reused watcher: no gate-shut for the gate the old run left open', () => {
+    // The shell keeps one watcher across a restart: the old run leaves its gate open, then a fresh sim
+    // (fresh doors, closed) steps through the same watcher — nothing is heard for the old gate.
+    const watcher = new SoundWatcher()
+    const first = createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles: 2 }] })
+    for (let i = 0; i < 30; i++) stepSim(first, IDLE)
+    for (let i = 0; i < 200 && first.player.x < 4 * TILE; i++) {
+      watcher.before(first, { ...IDLE, right: true })
+      stepSim(first, { ...IDLE, right: true })
+      watcher.after(first, { ...IDLE, right: true })
+    }
+    for (let i = 0; i < 60; i++) stepSim(first, IDLE)
+    expect(first.switches.doors[0]!.open, 'the old run left its gate open').toBe(true)
+    const heard = play(createSim(ROOM, NO_ASSISTS, { plates: [{ col: 5, row: 4, tiles: 2 }] }), 60, () => IDLE, watcher)
+    expect(all(heard)).not.toContain('gate-shut')
+    expect(all(heard)).not.toContain('echo-door')
   })
 })

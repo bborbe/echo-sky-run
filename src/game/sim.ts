@@ -99,7 +99,7 @@ import {
   type Prop,
   type PropField,
 } from './props.ts'
-import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, ghostPressesSwitch, type EchoSwitch, type PlateSpec, type SwitchField } from './switches.ts'
+import { closedDoors, createDoor, createPlate, createSwitch, createSwitchField, DOOR_H, DOOR_W, stepSwitches, ghostPressesSwitch, type EchoSwitch, type GateCue, type PlateSpec, type SwitchField } from './switches.ts'
 import { berthShips, createCargoField, isSolidCargo, stepCargo, type CargoField, type CargoSpec } from './cargo.ts'
 import {
   FAN_CLOCK,
@@ -263,6 +263,14 @@ export interface SimRules {
    * Off by default.
    */
   readonly gullGuards?: boolean
+  /** The raised Royal Beetle's waiting box 2 px wider on each side (`beetleWaitWide`). Off by default. */
+  readonly beetleWaitWide?: boolean
+  /**
+   * Switch-and-gate pairs, by column, that get the plate's cable, one white flash and the `gate-shut`
+   * sound when the gate shuts (B-1's gear 171 and gate 178): a gear that is not a wide plate holds its
+   * gate the same way. Declared pairs only; every other gear keeps the plain door click.
+   */
+  readonly gateCues?: readonly GateCue[]
   /**
    * A refused Echo press on the ground beside a full wall is the wall's doing, not the floor's: the
    * reason is `'wall'`, the wall sign shows and no "jump then C" is raised. Beside a step a jump
@@ -1480,6 +1488,11 @@ export function cancelEchoFeedback(sim: SimState): void {
 /** Put Pip back at the last checkpoint, in his starting tier. */
 export function respawnPlayer(sim: SimState): void {
   cancelEchoFeedback(sim)
+  // A death or a room restart is no gate closing: the doors stay as master leaves them (stepSwitches
+  // shuts them on the step after), and only the bookkeeping is cleared — no flash state, and the next
+  // stepSwitches does not record the reset's close as a shut (`resetStep`).
+  for (let i = 0; i < sim.switches.doors.length; i++) sim.switches.doors[i]!.shutF = undefined
+  sim.switches.resetStep = true
   sim.power = 'small'
   sim.invuln = 0
   sim.player = createPlayer(sim.respawn.x, sim.respawn.y, heightOf('small'))
@@ -3202,6 +3215,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
     lampsOut,
     sim.echoRoom,
     SHELL_DOORS,
+    sim.rules.beetleWaitWide === true,
   )
   sim.stomped = events.stomped
   // A Dream-Eater that finished its ring and reached the Echo ate it: gone at once, whatever its life.
@@ -3365,7 +3379,7 @@ export function stepSim(sim: SimState, input: SimInput): void {
   stepNimbus(sim.nimbus)
   tickEchoes(sim.field)
   settleLampGhost(sim)
-  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined)
+  stepSwitches(sim.switches, playerBox(sim.player), echoPlatforms(sim.field), sim.enemies.enemies, sim.rules.echoRooms !== undefined, sim.frames)
   // A ghost left on a slime-only plate is refused: the plate answers the Mirror-Slime alone, and the
   // shell raises its usual refusal bubble and sound while the ghost sits on it (`plateRefused`).
   sim.plateRefused = false
