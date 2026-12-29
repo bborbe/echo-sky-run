@@ -8,7 +8,7 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
-## Unreleased
+## v0.74.0
 
 - feat: B-2 The Sleeping Fountain wears the bonus world's look (The Thirteenth Hour): the snow ground, the navy starry sky, the sleeping town behind the play layer, the bell tower behind the spawn and the sleeping fountain at the start (col 11, drawing only), and plays its music, "Snow Lullaby" (track thirteenth-hour); the goal flag keeps its World 5 gold, the gears read one step lighter (steelLight) on the night sky; the streams show their current with arrows (right in '}' water, left in step 7's turned stream); the five gear-gate pairs (8-21, 61-76, 92-107, 134-143, 157-172) get the cable, the one flash and the gate-shut sound as B-1's pair does, the four whose gear row misses the gate declaring `bend` so the cable turns at the gate's column and ends at the gate's edge
 - feat: B-2 The Sleeping Fountain's plain room (`?level=test-b-2`): 213 x 24, seven steps on the Echo Goggles and the stream — five gear gates, the Dream-Eater on the deck; three sign boards (the high jump to the gear at step 5, the ghost on the stream drifting over the stone at step 6, the fall over the pit at step 7; no keys); step 7's stream flows left over an 8-tile pit with the bell at col 206; step 6 has a stone at (158,14-15) in the stream under the deck; step 2's brink has water at (47,16-17); step 4's view one row higher and step 6's look from its own start to col 174
