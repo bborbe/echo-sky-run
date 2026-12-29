@@ -5593,7 +5593,7 @@ try {
   const WORLD5_COIN_SAVE = {
     ...MAP_SAVE,
     unlockedLevels: ['1-1', '5-1', '5-2', '5-3', '5-4', '5-B'],
-    bestTimes: { [BEST_1_1]: 42.3, '5-B': 80 },
+    bestTimes: { [BEST_1_1]: 42.3, [timesKey('5-B')]: 80 },
     relics: { '5-1': 1 },
   }
   await page.evaluate((save) => localStorage.setItem('echo-sky-run.v1', JSON.stringify(save)), WORLD5_COIN_SAVE)
@@ -5768,7 +5768,7 @@ try {
   // SC2: the bonus row is absent before the unlock and present after it. SC3: B-1 starts from its
   // tile, is cleared by script, its medal and best time are saved, and CONTINUE leads to B-2.
   // The map: right from World 5's last node steps into the bonus area, left from B-1 steps back.
-  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, '5-B': 80 } }
+  const BONUS_SAVE = { ...FULL_SAVE, bestTimes: { ...FULL_SAVE.bestTimes, [timesKey('5-B')]: 80 } }
   const FRESH_SAVE_FOR_PREVIEW = {
     version: 5,
     bestSeconds: null,
@@ -6235,7 +6235,8 @@ try {
   await page.waitForFunction(() => window.__echoSkyRun.overlayLines().some((l) => l.startsWith('1-1 ')), null, { timeout: HANG_MS })
   // The key goes down inside the page, on the ending's own clock. A machine that draws no frame between 0.15 s and
   // 0.9 s starts the ending again.
-  const earlyKey = await bounded(page.evaluate(async () => {
+  const fiveBKey = timesKey('5-B')
+  const earlyKey = await bounded(page.evaluate(async (fiveBKey) => {
     const api = window.__echoSkyRun
     let keyAt = null
     for (let n = 0; n < 20 && keyAt === null; n++) {
@@ -6248,8 +6249,8 @@ try {
     }
     await window.__frame()
     await window.__frame()
-    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined }
-  }), 2 * HANG_MS)
+    return { keyAt, screen: api.screen(), ending: api.ending(), won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[fiveBKey] !== undefined }
+  }, fiveBKey), 2 * HANG_MS)
   check(
     earlyKey.screen === 'clockending' && earlyKey.ending !== null && earlyKey.keyAt !== null && earlyKey.keyAt < earlyKey.ending.ignoreSkip && !earlyKey.won,
     'a key in the first second does not skip the Clockmaker ending, and showing it finishes no game',
@@ -6258,12 +6259,12 @@ try {
   await endingPast(1.1)
   await page.keyboard.press('Space')
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'tiles', null, { timeout: HANG_MS }).catch(() => {})
-  const skipped = await page.evaluate(() => ({
+  const skipped = await page.evaluate((fiveBKey) => ({
     framesAfterKey: window.__after,
     screen: window.__echoSkyRun.screen(),
     ending: window.__echoSkyRun.ending(),
-    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.['5-B'] !== undefined,
-  }))
+    won: JSON.parse(localStorage.getItem('echo-sky-run.v1') ?? 'null')?.bestTimes?.[fiveBKey] !== undefined,
+  }), fiveBKey)
   check(
     skipped.screen === 'tiles' && skipped.framesAfterKey !== null && skipped.framesAfterKey <= 2 && skipped.ending === null && !skipped.won,
     'after the first second a key skips the ending to the map',
