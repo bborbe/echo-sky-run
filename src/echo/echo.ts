@@ -147,6 +147,10 @@ export interface EchoPlacementOptions {
   readonly grounded?: boolean
   /** The room's wall sign rule: names a grounded press at a full wall `wall`. */
   readonly wallSignOnGround?: boolean
+  /** The room's narrow-mouth rule: a grounded press in a one-tile mouth says `wall` (B-4). Display only. */
+  readonly gearHoleNoRoom?: boolean
+  /** B-4's shut-gate advice: beside a shut gate no jump can clear, a grounded press says `wall` with the gate as its part. Display only. */
+  readonly shutGateNoRoom?: boolean
 }
 
 /** The overlap of two boxes, or null when they do not overlap. */
@@ -182,7 +186,41 @@ function decideEcho(field: EchoField, player: Box, map: TileMap, o: EchoPlacemen
   // On the ground the box is in the floor under his feet, so "jump then C" is the fix — except in a
   // room with the wall sign rule, where a wall a jump cannot clear is the reason, not the floor.
   if (o.wallSignOnGround !== true) return { placed: false, refusal: { reason: 'ground' } }
-  if (!wallAbove(box, map)) return { placed: false, refusal: { reason: 'ground' } }
+  if (!wallAbove(box, map)) {
+    // B-4: a one-tile mouth between stone shoulders has no room for the Echo either, and a jump does
+    // not help — say so with the two ends that stick into the shoulders. Display only.
+    if (o.gearHoleNoRoom === true) {
+      const mouth = narrowMouthAt(player, map)
+      if (mouth !== null) return { placed: false, refusal: { reason: 'wall', box: mouth.box, parts: mouth.parts } }
+    }
+    // B-4: beside a shut gate that no jump clears, the gate is the reason — name the wall, not the floor.
+    if (o.shutGateNoRoom === true && o.solids !== undefined && o.solids.length > 0) {
+      let free = false
+      for (let up = 1; up <= JUMP_ROWS && !free; up++) {
+        const lifted = echoBoxAt({ x: player.x, y: player.y - up * TILE, w: player.w, h: player.h })
+        if (overlapsSolid(lifted, map)) continue
+        let blocked = false
+        for (const s of o.solids) {
+          if (overlapOf(lifted, s) !== null) {
+            blocked = true
+            break
+          }
+        }
+        if (!blocked) free = true
+      }
+      if (!free) {
+        const jumped = { x: player.x, y: player.y - TILE, w: player.w, h: player.h }
+        const jb = echoBoxAt(jumped)
+        const parts: Box[] = [...echoWallParts(jumped, map)]
+        for (const s of o.solids) {
+          const part = overlapOf(jb, s)
+          if (part !== null) parts.push(part)
+        }
+        if (parts.length > 0) return { placed: false, refusal: { reason: 'wall', box: jb, parts } }
+      }
+    }
+    return { placed: false, refusal: { reason: 'ground' } }
+  }
   // The wall sign stands where the Echo would be left after a jump: one tile up, in the wall above.
   const jumped = { x: player.x, y: player.y - TILE, w: player.w, h: player.h }
   return { placed: false, refusal: { reason: 'wall', box: echoBoxAt(jumped), parts: echoWallParts(jumped, map) } }
@@ -222,9 +260,32 @@ export function echoRefusal(
   grounded = false,
   wallSignOnGround = false,
   solids?: readonly Box[],
+  gearHoleNoRoom = false,
 ): EchoRefusal | null {
-  const decision = decideEcho(field, player, map, { oneAtATime, grounded, wallSignOnGround, solids })
+  const decision = decideEcho(field, player, map, { oneAtATime, grounded, wallSignOnGround, solids, gearHoleNoRoom })
   return decision.placed ? null : decision.refusal.reason
+}
+
+/**
+ * The mouth of a one-tile hole the player stands at the bottom of: the Echo box lifted to the highest
+ * row where its two ends still stick into the stone shoulders with open air between them, and those
+ * two end parts. Null when the player is not in such a mouth (on flat floor the overlap is one part
+ * across the whole box, so nothing is returned).
+ */
+function narrowMouthAt(player: Box, map: TileMap): { box: Box; parts: Box[] } | null {
+  const base = echoBoxAt(player)
+  let best: { box: Box; parts: Box[] } | null = null
+  for (let up = 1; up <= JUMP_ROWS + 2; up++) {
+    const box = { x: base.x, y: base.y - up * TILE, w: base.w, h: base.h }
+    if (!overlapsSolid(box, map)) break
+    const parts = wallPartsOfBox(box, map)
+    if (parts.length < 2) break
+    const first = parts[0]!
+    const last = parts[parts.length - 1]!
+    if (first.x > box.x || last.x + last.w < box.x + box.w) break
+    best = { box, parts }
+  }
+  return best
 }
 
 /** Rows above the Echo's box that a jump can lift it: the sprint jump's apex, rounded up. */
@@ -256,7 +317,11 @@ function wallAbove(box: Box, map: TileMap): boolean {
  * one part. Empty exactly when the box is free. It allocates, so ask it once per refused press.
  */
 export function echoWallParts(player: Box, map: TileMap): Box[] {
-  const box = echoBoxAt(player)
+  return wallPartsOfBox(echoBoxAt(player), map)
+}
+
+/** The parts of a given Echo box that would stick in solid tiles, left to right. */
+function wallPartsOfBox(box: Box, map: TileMap): Box[] {
   const parts: Box[] = []
   const right = box.x + box.w
   const bottom = box.y + box.h

@@ -5,10 +5,17 @@
 // nets does not tell the player to climb rigging, and the old `Spin jump` row — a move the game does
 // not have — is gone from every level.
 
+import { keyName, type Bindings } from './bindings.ts'
+import { padButtonName } from './gamepad.ts'
 import { LEVEL_MOVES, moveRows, type LevelMove } from './level-moves.ts'
 
+/** The Echo line with the Echo key's name: today's words with the default C. */
+export function echoHint(key: string): string {
+  return `${key} leaves a ghost platform where you are — jump on it`
+}
+
 /** The one line that explains the twist. It is the whole reason the card exists. */
-export const ECHO_HINT = 'C leaves a ghost platform where you are — jump on it'
+export const ECHO_HINT = echoHint('C')
 
 export interface ControlsCard {
   show(): void
@@ -32,6 +39,8 @@ export interface ControlsCardOptions {
    * level it is over. Absent shows every move the game can have (the full card).
    */
   moves?: () => readonly LevelMove[]
+  /** The player's key bindings, read every time the card opens so a rebind shows at once. */
+  bindings?: () => Bindings
 }
 
 const STYLE_ID = 'controls-card-style'
@@ -61,6 +70,20 @@ function installStyles(): void {
   style.id = STYLE_ID
   style.textContent = STYLES
   document.head.append(style)
+}
+
+/** What the card shows for a set of moves, bindings and device. Pure, so tests read the same lines. */
+export function controlsCardView(
+  moves: readonly LevelMove[],
+  bindings: Bindings | undefined,
+  pad: boolean,
+): { readonly rows: readonly { readonly action: string; readonly keys: string }[]; readonly hint: string; readonly footer: string } {
+  const rows = moveRows(moves, bindings).map((row) => ({ action: row.action, keys: pad ? row.pad : row.keys }))
+  const echoMoved = bindings !== undefined && (bindings.echo.length !== 1 || bindings.echo[0] !== 'KeyC')
+  const hint = bindings === undefined ? ECHO_HINT : echoHint(pad && echoMoved ? padButtonName('echo') : keyName(bindings.echo[0] ?? 'KeyC'))
+  const controlsKey = bindings === undefined ? 'H' : keyName(bindings.controls[0] ?? 'KeyH')
+  const footer = pad ? 'View / Back — controls again · any button — start' : `${controlsKey} — controls again · any key — start`
+  return { rows, hint, footer }
 }
 
 /**
@@ -97,17 +120,16 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
 
   function render(): void {
     list.replaceChildren()
-    const rows = moveRows(options.moves?.() ?? LEVEL_MOVES)
-    for (const row of rows) {
+    const view = controlsCardView(options.moves?.() ?? LEVEL_MOVES, options.bindings?.(), pad)
+    for (const row of view.rows) {
       const dt = document.createElement('dt')
       dt.textContent = row.action
       const dd = document.createElement('dd')
-      dd.textContent = pad ? row.pad : row.keys
+      dd.textContent = row.keys
       list.append(dt, dd)
     }
-    footer.textContent = pad
-      ? 'View / Back — controls again · any button — start'
-      : 'H — controls again · any key — start'
+    hint.textContent = view.hint
+    footer.textContent = view.footer
     card.dataset.layout = pad ? 'pad' : 'keyboard'
   }
 

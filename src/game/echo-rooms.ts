@@ -29,12 +29,14 @@ import { PLAYER_W, SPRINT_MAX, TILE } from '../physics/constants.ts'
  * over the stream (B-2 step 5), `falls` the whole move over B-2 step 7's pit: the stream at its edge
  * with the arrow left, the dotted line over the edge and down, Pip on the ghost low in the gap, the
  * dotted line up to the far bank, and `overstone` the ghost on the stream at its left end drifting over
- * the stone to the platform beyond (B-2 step 6). `stompStep` is 5-4 step 1's wide sign, two pictures
- * side by side at the board size of the game's boards: Pip bounces off the Royal Beetle with the Jump
- * key held, then the still Echo stands in the gap (Echo key) with an arrow from it up and over to the
- * far bank. Drawing only.
+ * the stone to the platform beyond (B-2 step 6). `thrownLeft` is 5-3 3b's right chamber: the ball's
+ * left arrow throws Pip left through the window, with the held left key and no ghost. `stompStep` is
+ * 5-4 step 1's wide sign, two pictures side by side at the board size of the game's boards: Pip
+ * bounces off the Royal Beetle with Run and Jump held, then Pip high above the ledge on the Echo he
+ * has just cast with Run and Jump held, the Echo key under the ghost, and an arrow from the ghost up
+ * and over to the far bank. Drawing only.
  */
-export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'stompStep'
+export type EchoPicture = 'stands' | 'moves' | 'movesSlow' | 'movesLeft' | 'crates' | 'warps' | 'rises' | 'drifts' | 'throws' | 'lures' | 'under' | 'duct' | 'carried' | 'turns' | 'leaps' | 'falls' | 'overstone' | 'thrownLeft' | 'stompStep'
 
 /**
  * The keycap a sign shows in its top row, in place of the small ghost row: `echo` is the Echo key alone (a

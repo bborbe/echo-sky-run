@@ -341,3 +341,140 @@ describe('a press that may begin a warp hold', () => {
     expect(sim.field.echoes, 'a refused warp leaves the Echo alive').toHaveLength(1)
   })
 })
+
+
+describe('a death clears the NO ROOM mark and a room restart clears its own', () => {
+  // A flat one-room map: a wall at each edge, the spawn right against the left wall, the goal at the right.
+  // The spawn against the wall is 1-B's spawn: a press on the first step after a respawn is refused there
+  // because the fresh player is not yet grounded, so the placement says wall (the playtest's P1 case).
+  const WALL_ROWS = [
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#........#',
+    '#S......F#',
+    '##########',
+  ]
+
+  /** One fixed step the way the shell runs it: the sim, then the juice's tick and facts. */
+  function shellStep(sim: SimState, juice: Juice, input: Partial<SimInput> = {}, queued = false): void {
+    const deathsBefore = sim.deaths
+    const restartsBefore = sim.roomRestarts
+    const wasGrounded = sim.player.grounded
+    const prevVy = sim.player.vy
+    step(sim, input)
+    const p = sim.player
+    const box = { x: p.x, y: p.y, w: PLAYER_W, h: p.h }
+    const refusal = refusalOf(sim)
+    const facts: StepFacts = {
+      inputDir: input.left === true ? -1 : input.right === true ? 1 : 0,
+      grounded: p.grounded,
+      wasGrounded,
+      prevVy,
+      vx: p.vx,
+      vy: p.vy,
+      player: box,
+      stomps: [],
+      died: sim.deaths > deathsBefore,
+      deathBox: box,
+      deathSuper: false,
+      bigHit: false,
+      baronHit: false,
+      echoPlaced: null,
+      echoRefused: refusal !== null,
+      echoRefusal: (refusal?.reason ?? null) as StepFacts['echoRefusal'],
+      echoWall: refusal?.reason === 'wall' && refusal.box !== undefined ? { box: refusal.box, parts: refusal.parts ?? [] } : null,
+      flagGrew: sim.flagGrew,
+      echoPressed: input.echoPressed === true,
+      echoQueuedDuringHold: queued && input.echoPressed === true,
+      onNet: p.climb,
+      echoLimitRefused: sim.echoLimitRefused,
+      lampBurns: sim.lampGhosts.includes('home'),
+      plateRefused: sim.plateRefused,
+      ghostHint: false,
+      blockHit: null,
+      pose: 'idle',
+      poseFrame: 0,
+      facing: 1,
+      superForm: false,
+      roomRestarted: sim.roomRestarts > restartsBefore,
+    }
+    juice.tick()
+    juice.observe(facts)
+  }
+
+  it('a press on the first step after a respawn keeps its sim result, leaves no mark, and a fresh press after it shows at once', () => {
+    const sim = createSim(parseLevel(WALL_ROWS), undefined, {})
+    const juice = new Juice()
+    for (let i = 0; i < 5; i++) shellStep(sim, juice)
+    expect(sim.player.grounded).toBe(true)
+    // Die through the real pit rule: the respawn puts Pip back at the spawn against the wall.
+    sim.player.y = sim.map.rows * TILE + 20
+    shellStep(sim, juice)
+    expect(sim.deaths, 'the pit killed him').toBe(1)
+    expect(juice.deathHold, 'the death pop holds the world').toBeGreaterThan(0)
+    // The shell holds the world for the death pop; a press made meanwhile stays latched.
+    let held = 0
+    while (juice.holding() && held++ < 60) juice.tickHold()
+    expect(juice.holding(), 'the hold is over').toBe(false)
+    // The first step after the hold is the respawn step: the press queued during the hold lands there, at the wall.
+    shellStep(sim, juice, { echoPressed: true }, true)
+    expect(refusalOf(sim)?.reason, 'the simulation keeps its own refusal of the press').toBe('wall')
+    expect(juice.wallSign, 'no NO ROOM mark at the old place from the press made before the death').toBeNull()
+    expect(juice.refusedCue, 'and no bubble').toBe(0)
+    expect(juice.effects.some((e) => e.active && e.kind === 'fizzle'), 'and no fizzle').toBe(false)
+    // A fresh press — not queued — on the first step after a death shows its mark and its reason at once.
+    const freshSim = createSim(parseLevel(WALL_ROWS), undefined, {})
+    const freshJuice = new Juice()
+    for (let i = 0; i < 5; i++) shellStep(freshSim, freshJuice)
+    freshSim.player.y = freshSim.map.rows * TILE + 20
+    shellStep(freshSim, freshJuice)
+    expect(freshSim.deaths, 'the pit killed him').toBe(1)
+    held = 0
+    while (freshJuice.holding() && held++ < 60) freshJuice.tickHold()
+    shellStep(freshSim, freshJuice, { echoPressed: true })
+    expect(refusalOf(freshSim)?.reason, 'the fresh press is refused by the wall').toBe('wall')
+    expect(freshJuice.wallSign, 'a fresh press on the first step after a death shows its sign at once').not.toBeNull()
+    expect([freshJuice.refusedCue, freshJuice.refusedText]).toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+  })
+
+  it('World 5: a room restart clears the refusal bubble, and a fresh press after it shows at once', () => {
+    const sim = createSim(parseLevel(WALL_ROWS), undefined, {
+      echoRooms: [{ echoes: 1, picture: 'stands', sign: { col: 1, row: 1 }, won: [] }],
+    })
+    const juice = new Juice()
+    for (let i = 0; i < 5; i++) shellStep(sim, juice)
+    // Spend the room's one Echo with a mid-air press away from the wall (the supply goes to zero).
+    for (let i = 0; i < 240 && sim.player.x < 48; i++) shellStep(sim, juice, { right: true })
+    shellStep(sim, juice, { jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) shellStep(sim, juice, { jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    expect(sim.field.echoes, 'the Echo was placed').toHaveLength(1)
+    expect(sim.echoesLeft, 'the room supply is spent').toBe(0)
+    let guard = 0
+    while (!sim.player.grounded && guard++ < 200) shellStep(sim, juice, { jump: sim.player.vy < 0 })
+    // Wait for the Echo to fade; the room's grace starts. A press now is refused for the spent supply.
+    guard = 0
+    while (sim.field.echoes.length > 0 && guard++ < 400) shellStep(sim, juice)
+    expect(sim.field.echoes, 'the Echo faded').toHaveLength(0)
+    expect(sim.roomRestarts, 'not restarted yet').toBe(0)
+    shellStep(sim, juice, { echoPressed: true })
+    expect(sim.echoLimitRefused, 'the spent supply refused the press').toBe(true)
+    expect(juice.refusedCue, 'the bubble is up on the press step itself').toBe(ECHO_REFUSED_F)
+    expect(juice.refusedText).toBe('NO ECHOES')
+    // Stand still with that bubble visible: the grace runs out and the room restarts, and the bubble goes with it.
+    guard = 0
+    while (sim.roomRestarts === 0 && guard++ < 120) shellStep(sim, juice)
+    expect(sim.roomRestarts, 'the room restarted').toBe(1)
+    expect(sim.deaths, 'no life lost').toBe(0)
+    expect(juice.refusedCue, 'the restart clears the bubble').toBe(0)
+    // A fresh press after the restart shows its reason at once, on the press step itself (the supply is back, so jump at the wall).
+    for (let i = 0; i < 240 && sim.player.x > 16; i++) shellStep(sim, juice, { left: true })
+    shellStep(sim, juice, { jump: true, jumpPressed: true })
+    for (let i = 1; i <= 7; i++) shellStep(sim, juice, { jump: true, ...(i === 7 ? { echoPressed: true } : {}) })
+    expect(refusalOf(sim)?.reason).toBe('wall')
+    expect(juice.wallSign, 'a fresh press after the restart shows its sign').not.toBeNull()
+    expect([juice.refusedCue, juice.refusedText], 'the bubble is on its first frame, not faded in').toEqual([ECHO_REFUSED_F, NO_ROOM_TEXT])
+  })
+})
