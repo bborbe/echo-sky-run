@@ -219,6 +219,27 @@ export interface SearchNoEchoOptions {
    * search stops at a death.
    */
   readonly followDeaths?: boolean
+  /**
+   * How many frames one move holds its input (default 1: every frame is a step): a number or a list of
+   * durations offered at every expansion (B-2: 1, 2 and 6, so taps and releases off the 6-frame grid
+   * exist). A held move presses jump on its first frame only. Water's slow drift against a stream (a
+   * fraction of a pixel a frame) never crosses a 2 px state bucket in one frame, so a water step
+   * searches with the longer holds too.
+   */
+  readonly holdFrames?: number | readonly number[]
+  /**
+   * Whether the state key carries the meter (in 16-point bands; default true). A search that drops it
+   * merges states whose only difference is the sprint meter: coarser, fewer states.
+   */
+  readonly keyMeter?: boolean
+  /**
+   * Keep the sprint meter full for the whole search (more than the game allows, so the search can only
+   * find more ways): the seeds start full and every successor gets a full meter. The meter then adds no
+   * state dimension and every sprint choice is charged.
+   */
+  readonly fullMeter?: boolean
+  /** Keep the way to the found target (the moves from a seed), for a control that inspects its inputs. */
+  readonly trace?: boolean
 }
 
 export interface SearchNoEchoResult {
@@ -232,6 +253,8 @@ export interface SearchNoEchoResult {
   readonly seconds: number
   /** Never kept: a run of thousands of states would hold a sim each (the memory); a found target is traced again. */
   readonly run: null
+  /** The moves from a seed to the found target when `trace` was set (else null). */
+  readonly path: readonly { readonly hold: number; readonly input: SimInput }[] | null
 }
 
 /** Which enemies a search's state key tracks. */
@@ -244,8 +267,8 @@ export function roomEnemyFilter(world: NoEchoWorld, room: number): EnemyFilter {
   return (e) => e.baseX >= first && e.baseX < last
 }
 
-/** The rounded state key: position to 2 px and speed to 1 px/f, the meter in 16-point bands, every tracked enemy to 4 px with its own timers. */
-export function noEchoKey(sim: SimState, keyEnemies?: EnemyFilter): string {
+/** The rounded state key: position to 2 px and speed to 1 px/f, the meter in 16-point bands (unless dropped), every tracked enemy to 4 px with its own timers. */
+export function noEchoKey(sim: SimState, keyEnemies?: EnemyFilter, keyMeter = true): string {
   const p = sim.player
   let es = ''
   for (const e of sim.enemies.enemies as any[]) {
@@ -257,7 +280,8 @@ export function noEchoKey(sim: SimState, keyEnemies?: EnemyFilter): string {
   // The open bit of every door: a closed and an open gate are different states for Pip.
   let doors = ''
   for (const d of sim.switches.doors) doors += d.open ? '1' : '0'
-  return `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${Math.floor(p.meter / 16)},${sim.invuln > 0 ? 1 : 0},${doors}${es}`
+  const meter = keyMeter ? Math.floor(p.meter / 16) : 0
+  return `${Math.round(p.x / 2)},${Math.round(p.y / 2)},${Math.round(p.vx)},${Math.round(p.vy)},${p.grounded ? 1 : 0}${p.coyote > 0 ? 1 : 0}${p.jumpBuffer > 0 ? 1 : 0},${p.h},${meter},${sim.invuln > 0 ? 1 : 0},${doors}${es}`
 }
 
 /** The input alphabet the search expands: the chaser lane's (walk, full jump, sprint), no Echo key. */
@@ -293,18 +317,39 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
   const maxFrames = options.maxFrames ?? 400
   const deadline = maxMs === undefined ? undefined : startedAt + maxMs
   const keyEnemies = options.keyEnemies
+  const keyMeter = options.keyMeter !== false
   const followDeaths = options.followDeaths === true
+  const fullMeter = options.fullMeter === true
+  const rawHolds = options.holdFrames === undefined ? [1] : Array.isArray(options.holdFrames) ? options.holdFrames : [options.holdFrames]
+  const holds = rawHolds.map((h) => Math.max(1, Math.floor(h)))
+  const trace = options.trace === true
+  const parents = trace ? new Map<string, { prev: string | null; hold: number; input: SimInput }>() : null
   const seen = new Set<string>()
   let layer: SimState[] = []
   for (const start of options.starts) {
-    const id = noEchoKey(start, keyEnemies)
+    if (fullMeter) start.player.meter = METER_MAX
+    const id = noEchoKey(start, keyEnemies, keyMeter)
     if (seen.has(id)) continue
     seen.add(id)
+    parents?.set(id, { prev: null, hold: 0, input: { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false } })
     layer.push(start)
   }
   let frames = 0
   let unfinished: SearchNoEchoResult['unfinished'] = null
-  const result = (found: boolean, exhausted: boolean): SearchNoEchoResult => ({
+  const wayTo = (key: string): { hold: number; input: SimInput }[] => {
+    const path: { hold: number; input: SimInput }[] = []
+    let k: string | null = key
+    // Bounded: the parent map has one entry per seen key, so a chain longer than it can only be a cycle.
+    const bound = parents === null ? 0 : parents.size
+    for (let steps = 0; k !== null && parents !== null && steps <= bound; steps++) {
+      const node = parents.get(k)
+      if (node === undefined || node.prev === null) break
+      path.push({ hold: node.hold, input: node.input })
+      k = node.prev
+    }
+    return path.reverse()
+  }
+  const result = (found: boolean, exhausted: boolean, path: readonly { hold: number; input: SimInput }[] | null = null): SearchNoEchoResult => ({
     found,
     exhausted,
     unfinished,
@@ -312,6 +357,7 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
     frames,
     seconds: (performance.now() - startedAt) / 1000,
     run: null,
+    path,
   })
   while (layer.length > 0) {
     if (frames >= maxFrames) {
@@ -333,21 +379,39 @@ export function searchNoEcho(options: SearchNoEchoOptions): SearchNoEchoResult {
         unfinished = 'time'
         break
       }
+      const fromKey = parents === null ? '' : noEchoKey(sim, keyEnemies, keyMeter)
       for (const input of moves(sim)) {
-        const c = cloneSim(sim)
-        stepSim(c, input)
-        // The target is asked first: a death can be the target (a way out to the respawn), while a
-        // search for the next flag never names it.
-        if (options.target(c)) return result(true, false)
-        if ((c.deaths > 0 || c.roomRestarts > 0) && !followDeaths) continue
-        const id = noEchoKey(c, keyEnemies)
-        if (seen.has(id)) continue
-        seen.add(id)
-        next.push(c)
-        if (seen.size > maxStates) {
-          unfinished = 'states'
-          break
+        for (const hold of holds) {
+          const c = cloneSim(sim)
+          stepSim(c, input)
+          if (hold > 1) {
+            const held = { ...input, jumpPressed: false }
+            for (let h = 1; h < hold; h++) stepSim(c, held)
+          }
+          if (fullMeter) c.player.meter = METER_MAX
+          // The target is asked first: a death can be the target (a way out to the respawn), while a
+          // search for the next flag never names it.
+          if (options.target(c)) {
+            if (parents !== null) {
+              // The hit's key may already be known — even its own predecessor's key, when the last move
+              // stays inside one rounded bucket. The parents of a known key are never overwritten: the
+              // way is the chain to the state expanded here plus the hit's own move.
+              return result(true, false, [...wayTo(fromKey), { hold, input }])
+            }
+            return result(true, false)
+          }
+          if ((c.deaths > 0 || c.roomRestarts > 0) && !followDeaths) continue
+          const id = noEchoKey(c, keyEnemies, keyMeter)
+          if (seen.has(id)) continue
+          seen.add(id)
+          parents?.set(id, { prev: fromKey, hold, input })
+          next.push(c)
+          if (seen.size > maxStates) {
+            unfinished = 'states'
+            break
+          }
         }
+        if (unfinished !== null) break
       }
       if (unfinished !== null) break
     }

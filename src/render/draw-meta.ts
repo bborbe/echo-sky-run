@@ -2,7 +2,7 @@
 // place, so the browser shell and the live-level lock read the same fields the same way. A shipped
 // level wins an id collision, as `resolveLevel` does.
 
-import type { JumpStrip } from '../game/echo-rooms.ts'
+import type { JumpStrip, LevelSign } from '../game/echo-rooms.ts'
 import type { LaunchStrip, ThrowStrip } from '../game/pendulum.ts'
 import { findLevel, type LevelMeta } from '../levels/catalogue.ts'
 import { findTestRoom } from '../levels/test-rooms.ts'
@@ -11,6 +11,8 @@ import type { GlassCase } from './glass-case.ts'
 import type { RoomPicture } from './room-pictures.ts'
 
 export interface LevelDrawMeta {
+  /** Sign boards a level draws without echo rooms (B-2): a picture and an optional keycap each. */
+  readonly signs?: readonly LevelSign[]
   readonly glassCases?: readonly GlassCase[]
   /** The plain look's pictures beyond the tiles (`src/render/room-pictures.ts`): rings, slime marks, plate wires. */
   readonly roomPictures?: readonly RoomPicture[]
@@ -39,6 +41,7 @@ export interface LevelDrawMeta {
 
 /** Every drawing-only field the shell reads from the metadata. */
 export const LEVEL_DRAW_META_FIELDS = [
+  'signs',
   'glassCases',
   'roomPictures',
   'openings',
@@ -57,6 +60,7 @@ export const LEVEL_DRAW_META_FIELDS = [
 export function levelDrawMeta(levelId: string): LevelDrawMeta {
   const meta = findLevel(levelId) ?? findTestRoom(levelId)
   return {
+    signs: meta?.signs,
     glassCases: meta?.glassCases,
     roomPictures: meta?.roomPictures,
     openings: meta?.openings,

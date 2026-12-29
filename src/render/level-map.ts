@@ -184,6 +184,7 @@ export function levelMapSource(id: string): Omit<PreviewSource, 'level'> | null 
     returnPuff: meta.returnPuff === true,
     glassCases: meta.glassCases,
     doorRattle: meta.doorRattle === true,
+    signs: meta.signs,
   })
 }
 

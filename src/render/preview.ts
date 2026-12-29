@@ -22,6 +22,7 @@ import { Camera, VIEW_H } from './camera.ts'
 import { tilePreviewBandCenter } from './menu-layout.ts'
 import { Juice } from './juice.ts'
 import { viewSettles } from './view-rest.ts'
+import type { LevelSign } from '../game/echo-rooms.ts'
 import type { GlassCase } from './glass-case.ts'
 import type { WorldPainter, WorldState } from './world.ts'
 
@@ -55,6 +56,7 @@ export function previewSource(level: LevelEntry): PreviewSource {
       returnPuff: level.returnPuff === true,
       glassCases: level.glassCases,
       doorRattle: level.doorRattle === true,
+      signs: level.signs,
     }),
   }
 }
@@ -64,6 +66,8 @@ export interface PreviewDraw {
   readonly returnPuff?: boolean
   readonly glassCases?: readonly GlassCase[]
   readonly doorRattle?: boolean
+  /** The level's own sign boards (B-2), from its draw metadata. */
+  readonly signs?: readonly LevelSign[]
 }
 
 /**
@@ -75,6 +79,7 @@ export function previewSourceForRows(rows: readonly string[], rules: SimRules, d
   const sim = createSim(map, undefined, rules)
   const state: WorldState = {
     map,
+    signs: draw.signs,
     player: sim.player,
     prevX: sim.player.x,
     prevY: sim.player.y,
@@ -142,6 +147,7 @@ export function worldStateOf(
   const boss = sim.boss === null ? null : sim.boss.status()
   return {
     map: sim.map,
+    signs: draw.signs,
     player: sim.player,
     prevX,
     prevY,
