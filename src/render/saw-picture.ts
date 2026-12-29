@@ -10,6 +10,7 @@ import { TILE } from '../physics/constants.ts'
 import type { TileMap } from '../physics/tilemap.ts'
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME, type Palette } from './art/palette.ts'
 import { findSaws, type Saw } from '../game/saw-blade.ts'
+import { artCanvas } from './art-store.ts'
 
 /** The colours of a style. */
 export interface SawInks {
@@ -102,21 +103,18 @@ export class SawPictures {
     if (picture === undefined) {
       const flat = saw.side === 'floor' || saw.side === 'ceiling'
       const [w, h] = flat ? [saw.long, saw.out + SLOT_DEPTH] : [saw.out + SLOT_DEPTH, saw.long]
-      picture = document.createElement('canvas')
-      picture.width = w
-      picture.height = h
-      const ctx = picture.getContext('2d')
-      if (!ctx) throw new Error('no 2d context')
-      // `along` runs along the surface; `up` counts away from it: 0 is the first pixel in the open, -1 the first in the wall.
-      paintSaw(saw, state, step, this.inks, (along, up, ink) => {
-        const deep = up + SLOT_DEPTH
-        const [x, y] =
-          saw.side === 'floor' ? [along, h - 1 - deep]
-          : saw.side === 'ceiling' ? [along, deep]
-          : saw.side === 'left' ? [deep, along]
-          : [w - 1 - deep, along]
-        ctx.fillStyle = ink
-        ctx.fillRect(x, y, 1, 1)
+      picture = artCanvas(w, h, (ctx) => {
+        // `along` runs along the surface; `up` counts away from it: 0 is the first pixel in the open, -1 the first in the wall.
+        paintSaw(saw, state, step, this.inks, (along, up, ink) => {
+          const deep = up + SLOT_DEPTH
+          const [x, y] =
+            saw.side === 'floor' ? [along, h - 1 - deep]
+            : saw.side === 'ceiling' ? [along, deep]
+            : saw.side === 'left' ? [deep, along]
+            : [w - 1 - deep, along]
+          ctx.fillStyle = ink
+          ctx.fillRect(x, y, 1, 1)
+        })
       })
       this.pictures.set(key, picture)
     }

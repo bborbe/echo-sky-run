@@ -5,6 +5,7 @@
 import { TILE } from '../physics/constants.ts'
 import { FLOW_LEFT, FLOW_RIGHT, SPARK_EEL, WATER, isSolid, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { TEMPEST_PAINT as P } from './art/palette.ts'
+import { scratchCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 interface Box {
@@ -87,12 +88,7 @@ export class Afloat {
 
   private pad(): { readonly canvas: HTMLCanvasElement; readonly ctx: Ctx } {
     if (this.scratch !== null) return this.scratch
-    const canvas = document.createElement('canvas')
-    canvas.width = 64
-    canvas.height = 64
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('no 2d context')
-    return (this.scratch = { canvas, ctx })
+    return (this.scratch = scratchCanvas(64, 64))
   }
 
   /**

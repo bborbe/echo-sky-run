@@ -15,6 +15,7 @@ import { APP_VERSION, BUILD_LABEL, COMMIT_SHA } from './build-info.ts'
 import { mountDebugOverlay, readAgent, readAutopilot, readEchoSpot, readFreeze, readGhost, readGhosts, readImperfect, readLead, readLevel, readLoop, readSpawn, readTileRows, spawnQuery } from './debug/overlay.ts'
 import { isPracticeStart } from './debug/practice-start.ts'
 import { OVERLAY_TEXT } from './render/art/font.ts'
+import { anyArtLost, artStoreStats, forceArtLoss, forceArtRestore } from './render/art-store.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
 import { EchoHold, echoLifeFor } from './echo/echo.ts'
@@ -1875,8 +1876,31 @@ let hiddenAt: number | null = document.hidden ? performance.now() : null
 let seamHalted = false
 /** A menu screen stops the game as surely as a pause does; the hidden tab is tracked apart. */
 const isPaused = (): boolean => screen !== 'level' || tabHidden
+/**
+ * The browser took the graphics memory away and the pictures are being painted again. The game waits
+ * with no step and no half picture; after half a second a plain DOM line says so.
+ */
+let graphicsLost = false
+let graphicsLostAt = 0
+let graphicsPauseLine: HTMLDivElement | null = null
+const GRAPHICS_PAUSE_TEXT = 'THE PICTURE IS COMING BACK'
+function showGraphicsPauseLine(): void {
+  if (graphicsPauseLine !== null) return
+  const el = document.createElement('div')
+  el.id = 'graphics-pause'
+  el.textContent = GRAPHICS_PAUSE_TEXT
+  el.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff;font:16px monospace;letter-spacing:1px;pointer-events:none;z-index:20'
+  document.body.appendChild(el)
+  graphicsPauseLine = el
+}
+function hideGraphicsPauseLine(): void {
+  if (graphicsPauseLine === null) return
+  graphicsPauseLine.remove()
+  graphicsPauseLine = null
+}
 /** Everything that stops the fixed step. A frozen page still renders; that is what the shot captures. */
-const isHalted = (): boolean => isPaused() || frozen || seamHalted
+const isHalted = (): boolean => isPaused() || frozen || seamHalted || graphicsLost
 let tick = 0
 /** Set once the tally for this run has been recorded, so a finished level is not saved every frame. */
 let recorded = false
@@ -2525,6 +2549,13 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
 
+  // The picture is being painted again: no key is the game's until it is back, so nothing pressed or
+  // held during the wait fires afterwards.
+  if (graphicsLost) {
+    event.preventDefault()
+    return
+  }
+
   // The browser starts audio only inside a real gesture. Unlock first, so the sound this very press
   // raises plays. A pad's synthetic key is not a gesture and cannot unlock.
   if (event.isTrusted) audio.unlock()
@@ -2875,6 +2906,15 @@ function frame(now: number): void {
   // while a session log is recording.
   saveLogButton?.setVisible(sessionLog !== null && (screen === 'level' || screen === 'pause' || screen === 'results'))
 
+  // The browser can take the graphics memory away: every pre-drawn picture comes back blank. The game
+  // waits, with no step and no half picture, until the screen's pictures are painted again.
+  const lostNow = anyArtLost()
+  if (lostNow && !graphicsLost) {
+    graphicsLost = true
+    graphicsLostAt = now
+    releaseAll()
+  }
+
   let steps = 0
   if (!isHalted() && !controls.visible()) {
     steps = stepper.advance(elapsed, () => {
@@ -2899,7 +2939,7 @@ function frame(now: number): void {
 
   // The Clockmaker's ending runs on its own clock: the tick slows to one last beat, a short silence,
   // then its music; when the credits have run out it returns to the map by itself.
-  if (screen === 'clockending') {
+  if (screen === 'clockending' && !graphicsLost) {
     const clock = clockEndingClock()
     // Over first: a page that slept through the end must not sound its last beats over the map.
     const over = clockEndingHoldS === null && clockmakerEndingDone(clock)
@@ -3066,7 +3106,7 @@ function frame(now: number): void {
     previewRunner.focus(previewLevel, previewUnlocked)
   }
   if (previewLevel === null) previewStepper.reset()
-  else previewStepper.advance(elapsed, () => previewRunner.step())
+  else if (!graphicsLost) previewStepper.advance(elapsed, () => previewRunner.step())
 
   // Every boss draws through its own sprite list (`bossSprites`); the status also carries the
   // entrance and the hidden goal the shell reads below.
@@ -3077,7 +3117,8 @@ function frame(now: number): void {
   // A level's look holds the view further over than the boss's `keepRight` does, so it lets Pip nearer the edge.
   const lookKeep = bossStatus?.viewRight === undefined ? lookRight(drawMeta.looks, sim.player.x, sim.player.y) : undefined
 
-  renderer.draw({
+  if (graphicsLost && !lostNow) renderer.restoreContexts()
+  if (!lostNow) renderer.draw({
     level: currentLevel,
     map,
     player: sim.player,
@@ -3204,6 +3245,12 @@ function frame(now: number): void {
   })
   cameraStopPending = false
   placeSignHint(sim)
+  if (graphicsLost && !lostNow) {
+    graphicsLost = false
+    releaseAll()
+  }
+  if (graphicsLost && now - graphicsLostAt >= 500) showGraphicsPauseLine()
+  else hideGraphicsPauseLine()
 
   pushOverlay(frameStats(frameMs, steps))
 
@@ -3376,6 +3423,14 @@ interface EchoSkyRunTestApi {
   paused(): boolean
   /** True while `?freeze=1` holds the simulation — the screenshot tool's own still-frame check. */
   frozen(): boolean
+  /**
+   * The pictures drawn in advance and kept (art-store): how many, how much memory, which still wait to
+   * be painted after a graphics reset, and whether the plain pause line is up.
+   */
+  graphics(): ReturnType<typeof artStoreStats> & { pauseLine: boolean; pauseLineText: string | null }
+  /** The automatic test's way to produce a graphics reset where no graphics card can lose its context. */
+  forceGraphicsLoss(): void
+  forceGraphicsRestore(): void
   /**
    * The recent window: the time between frames, and under `work` the time the game itself spent in
    * each. The browser check holds `work` to the budget, `make frame-check` both.
@@ -3771,6 +3826,13 @@ const api: EchoSkyRunTestApi = {
   }),
   paused: () => isPaused(),
   frozen: () => frozen,
+  graphics: () => ({
+    ...artStoreStats(),
+    pauseLine: graphicsPauseLine !== null,
+    pauseLineText: graphicsPauseLine?.textContent ?? null,
+  }),
+  forceGraphicsLoss: () => forceArtLoss(),
+  forceGraphicsRestore: () => forceArtRestore(),
   hold() {
     seamHalted = false
     frozen = true

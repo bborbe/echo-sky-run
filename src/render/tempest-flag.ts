@@ -3,6 +3,7 @@
 // flies from the top. The two differ in shape and in brightness, not in hue alone.
 
 import { INK, TEMPEST_PAINT as P, TEMPEST_TERRAIN as T, TEMPEST_THEME } from './art/palette.ts'
+import { artCanvas } from './art-store.ts'
 
 type Ctx = CanvasRenderingContext2D
 const KEYS = { ...INK, ...TEMPEST_THEME.ink }
@@ -80,11 +81,7 @@ export class TempestFlags {
 }
 
 function paint(claimed: boolean, step: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = FLAG_W
-  canvas.height = FLAG_H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  paintFlag(ctx, claimed, step)
-  return canvas
+  return artCanvas(FLAG_W, FLAG_H, (ctx) => {
+    paintFlag(ctx, claimed, step)
+  })
 }

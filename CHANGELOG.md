@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- fix: the game draws itself again after the browser loses its graphics memory. Every picture painted in advance (sprites, level tiles, glyphs, parallax strips, sky, previews, thumbnails) is made through `src/render/art-store.ts`, which keeps each picture's recipe and watches its canvas: on `contextlost` the game pauses at once with no fixed step and no half picture (a plain line, `THE PICTURE IS COMING BACK`, appears after half a second, held keys are dropped, the music stops and goes on after), and on `contextrestored` the screen's pictures paint again the first time the next frame draws them, so the complete picture is back without a reload and with run, position, deaths and save unchanged. `src/render/art-store.guard.test.ts` fails if any other file creates a canvas or takes a 2d context; `scripts/graphics-reset.mjs` (e2e part 6) crashes the GPU process where the runner has one (or uses the store's own loss), checks the pause, the plain line, the keys and the music on a running level, and compares the picture before and after in 1-1, 2-1, 3-1, 3-B, 4-1, 5-1, 5-B, B-1 (`test-b-1`) and the level selection; `scripts/graphics-reset-real.mjs` runs the real reset against any URL for the operator's check.
+
 ## v0.73.0
 
 - feat: the level selection carries a fixed SETTINGS entry beside its title, visible without scrolling on every save and reachable by keyboard, gamepad and mouse (Esc opens it too, and leaving the settings returns to the same tile), and the settings screen's footer line says how the selected row is changed — slider, stepped value, toggle, reset, open or back — rather than the volume wording on every row

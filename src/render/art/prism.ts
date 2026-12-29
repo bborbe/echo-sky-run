@@ -12,6 +12,7 @@ import { QUESTION, isOneWay, isSolid, tileAt, type TileMap } from '../../physics
 import { edgeColOf, hash, NO_PAD, Pen as KitPen, type KitGrid, type Pad } from './kit-grid.ts'
 import { airDistance } from './meadow.ts'
 import { PRISM_PAINT, PRISM_TERRAIN, type Palette } from './palette.ts'
+import { artCanvas } from '../art-store.ts'
 
 type TerrainInk = keyof typeof PRISM_TERRAIN
 type DecorInk = keyof typeof PRISM_PAINT
@@ -460,14 +461,10 @@ function isAlert(enemy: Enemy): boolean {
 
 /** A sprite's silhouette grown by one pixel on every side, in one colour: drawn behind it, a rim light. */
 export function paintRim(img: HTMLCanvasElement, colour: string): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = img.width + 2
-  canvas.height = img.height + 2
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]] as const) ctx.drawImage(img, dx, dy)
-  ctx.globalCompositeOperation = 'source-in'
-  ctx.fillStyle = colour
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  return canvas
+  return artCanvas(img.width + 2, img.height + 2, (ctx, canvas) => {
+    for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]] as const) ctx.drawImage(img, dx, dy)
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = colour
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  })
 }

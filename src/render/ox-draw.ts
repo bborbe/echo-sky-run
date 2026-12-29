@@ -71,6 +71,7 @@ import { OxSheet } from './art/ox-sheet.ts'
 import { drawOxEnding, drawOxMorning, oxLampBurns } from './ox-ending.ts'
 import { drawOxEntrance, drawOxNight } from './ox-entrance.ts'
 import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W, textWidth } from './art/font.ts'
+import { artCanvas } from './art-store.ts'
 
 const BODY_DARK = '#153F4F'
 const BODY_LIGHT = '#2A7188'
@@ -516,20 +517,17 @@ const BAKED = new Map<number, Baked>()
 function bake(sheet: OxSheet): Baked {
   // Without a page (the tests) the pixels themselves are drawn, row by row.
   if (typeof document === 'undefined') return { sheet, canvas: null }
-  const canvas = document.createElement('canvas')
-  canvas.width = sheet.w
-  canvas.height = sheet.h
-  const ctx = canvas.getContext('2d')
-  if (ctx === null) throw new Error('no 2d context')
-  const image = ctx.createImageData(sheet.w, sheet.h)
-  const data = new Uint32Array(image.data.buffer)
-  const inks = sheet.inks.map((hex) => {
-    if (hex === '') return 0
-    const n = parseInt(hex.slice(1), 16)
-    return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+  const canvas = artCanvas(sheet.w, sheet.h, (ctx) => {
+    const image = ctx.createImageData(sheet.w, sheet.h)
+    const data = new Uint32Array(image.data.buffer)
+    const inks = sheet.inks.map((hex) => {
+      if (hex === '') return 0
+      const n = parseInt(hex.slice(1), 16)
+      return (0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)) >>> 0
+    })
+    for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
+    ctx.putImageData(image, 0, 0)
   })
-  for (let i = 0; i < data.length; i++) data[i] = inks[sheet.px[i]]
-  ctx.putImageData(image, 0, 0)
   return { sheet, canvas }
 }
 

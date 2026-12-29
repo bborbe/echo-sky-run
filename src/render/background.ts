@@ -27,18 +27,10 @@ import { FALL_FRAMES, PRISM_BARE_SHORE, PRISM_FALLS, PRISM_LAYERS, paintFallStre
 import type { SceneLayer } from './scene-brush.ts'
 import { MOON_LAYER, ROOF_LAYER, TEMPEST_CHUTES, TEMPEST_LAYERS, drawTempestLive, paintTempestChute, paintTempestLight } from './tempest-scene.ts'
 import { THIRTEENTH_LAYERS, drawThirteenthLive, paintThirteenthLight } from './thirteenth-scene.ts'
+import { artCanvas, canvasPixels, context2d, scratchCanvas } from './art-store.ts'
 
 /** The painted canvas's resolution per logical pixel: soft art needs no more. */
 export const BG_SCALE = 3
-
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas')
-  c.width = Math.max(1, Math.round(w))
-  c.height = Math.max(1, Math.round(h))
-  const ctx = c.getContext('2d')
-  if (!ctx) throw new Error('no 2d context')
-  return [c, ctx]
-}
 
 /** `#rrggbb` to its three channels, for the sun glow's rgba stops. */
 function hexRgb(hex: string): [number, number, number] {
@@ -80,23 +72,47 @@ function paintShape(ctx: CanvasRenderingContext2D, s: Shape, dx: number): void {
 /** One layer as a horizontally repeating strip, blurred and faded out before the haze line. */
 function paintLayer(layer: Layer): HTMLCanvasElement {
   const k = BG_SCALE
-  const [c, ctx] = makeCanvas(layer.width * k, VIEW_H * k)
-  ctx.scale(k, k)
+  return artCanvas(layer.width * k, VIEW_H * k, (ctx) => {
+    ctx.scale(k, k)
+    ctx.filter = `blur(${layer.blur * k}px)`
+    // Shapes near the strip's seam are painted twice, one strip-width apart, so the wrap is invisible.
+    for (const dx of [-layer.width, 0, layer.width]) for (const s of layer.shapes) paintShape(ctx, s, dx)
+    ctx.filter = 'none'
+    // Fade the layer out from fadeFrom to fadeTo and clear everything below: no art in a gap.
+    const fade = ctx.createLinearGradient(0, layer.fadeFrom, 0, layer.fadeTo)
+    fade.addColorStop(0, 'rgba(0,0,0,1)')
+    fade.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, layer.width, layer.fadeTo)
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillRect(0, layer.fadeTo, layer.width, VIEW_H - layer.fadeTo)
+    ctx.globalCompositeOperation = 'source-over'
+  })
+}
+
+/** The full scene of a kit's strip, painted sharp, softened as a whole and faded out over its own rows. */
+function paintSceneFull(layer: SceneLayer, ctx: CanvasRenderingContext2D, fullW: number, fullH: number): void {
+  const k = BG_SCALE
+  const sharp = scratchCanvas(layer.width * k, VIEW_H * k)
+  sharp.ctx.scale(k, k)
+  // Three copies one strip-width apart, so whatever crosses the seam wraps.
+  for (const dx of [-layer.width, 0, layer.width]) {
+    sharp.ctx.save()
+    sharp.ctx.translate(dx, 0)
+    layer.paint(sharp.ctx)
+    sharp.ctx.restore()
+  }
   ctx.filter = `blur(${layer.blur * k}px)`
-  // Shapes near the strip's seam are painted twice, one strip-width apart, so the wrap is invisible.
-  for (const dx of [-layer.width, 0, layer.width]) for (const s of layer.shapes) paintShape(ctx, s, dx)
+  for (const dx of [-fullW, 0, fullW]) ctx.drawImage(sharp.canvas, dx, 0)
   ctx.filter = 'none'
-  // Fade the layer out from fadeFrom to fadeTo and clear everything below: no art in a gap.
-  const fade = ctx.createLinearGradient(0, layer.fadeFrom, 0, layer.fadeTo)
+  const fade = ctx.createLinearGradient(0, layer.fadeFrom * k, 0, layer.fadeTo * k)
   fade.addColorStop(0, 'rgba(0,0,0,1)')
   fade.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.globalCompositeOperation = 'destination-in'
   ctx.fillStyle = fade
-  ctx.fillRect(0, 0, layer.width, layer.fadeTo)
-  ctx.globalCompositeOperation = 'destination-out'
-  ctx.fillRect(0, layer.fadeTo, layer.width, VIEW_H - layer.fadeTo)
+  ctx.fillRect(0, 0, fullW, fullH)
   ctx.globalCompositeOperation = 'source-over'
-  return c
 }
 
 /**
@@ -105,27 +121,32 @@ function paintLayer(layer: Layer): HTMLCanvasElement {
  */
 function paintSceneLayer(layer: SceneLayer, keepWidth = true): Painted {
   const k = BG_SCALE
-  const [sharp, sctx] = makeCanvas(layer.width * k, VIEW_H * k)
-  sctx.scale(k, k)
-  // Three copies one strip-width apart, so whatever crosses the seam wraps.
-  for (const dx of [-layer.width, 0, layer.width]) {
-    sctx.save()
-    sctx.translate(dx, 0)
-    layer.paint(sctx)
-    sctx.restore()
+  const fullW = layer.width * k
+  const fullH = VIEW_H * k
+  // First paint in a scratch canvas: the painted span is measured from its pixels, then the kept picture
+  // gets the recipe and is seeded with that first paint.
+  const probe = scratchCanvas(fullW, fullH)
+  paintSceneFull(layer, probe.ctx, fullW, fullH)
+  const bounds = paintedBounds(probe.canvas, probe.ctx, keepWidth)
+  if (bounds === null) {
+    const canvas = artCanvas(
+      fullW,
+      fullH,
+      (ctx, c) => paintSceneFull(layer, ctx, c.width, c.height),
+      (ctx) => ctx.drawImage(probe.canvas, 0, 0),
+    )
+    return { canvas, x: 0, y: 0 }
   }
-  const [c, ctx] = makeCanvas(layer.width * k, VIEW_H * k)
-  ctx.filter = `blur(${layer.blur * k}px)`
-  for (const dx of [-c.width, 0, c.width]) ctx.drawImage(sharp, dx, 0)
-  ctx.filter = 'none'
-  const fade = ctx.createLinearGradient(0, layer.fadeFrom * k, 0, layer.fadeTo * k)
-  fade.addColorStop(0, 'rgba(0,0,0,1)')
-  fade.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = fade
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.globalCompositeOperation = 'source-over'
-  return trimmed(c, ctx, keepWidth)
+  const [left, top, w, h] = bounds
+  const paint = (ctx: CanvasRenderingContext2D): void => {
+    // Paint the full scene straight into the cropped picture: the canvas itself is the clip.
+    ctx.save()
+    ctx.translate(-left, -top)
+    paintSceneFull(layer, ctx, fullW, fullH)
+    ctx.restore()
+  }
+  const canvas = artCanvas(w, h, paint, (ctx) => ctx.drawImage(probe.canvas, -left, -top))
+  return { canvas, x: left, y: top }
 }
 
 /** A picture without its empty margins, and where its corner stood on the full canvas. */
@@ -149,12 +170,13 @@ export function paintedSpan(length: number, painted: (i: number) => boolean): [n
 }
 
 /**
- * Cut the empty rows off a painted strip, and the empty columns too unless the strip repeats at its own
- * width. A frame lays all of a kit's strips on one canvas, and a browser without a graphics card stops
- * to draw on the spot once the pictures of a frame take too much memory, counting empty pixels like
- * painted ones: with the full strips a Meadows frame cost about 12 ms, trimmed it costs under 1 ms.
+ * The painted span of a full strip as `[left, top, width, height]`, cutting the empty rows and — unless
+ * the strip repeats at its own width — the empty columns. A frame lays all of a kit's strips on one
+ * canvas, and a browser without a graphics card stops to draw on the spot once the pictures of a frame
+ * take too much memory, counting empty pixels like painted ones: with the full strips a Meadows frame
+ * cost about 12 ms, trimmed it costs under 1 ms. Null when nothing is painted.
  */
-function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWidth: boolean): Painted {
+function paintedBounds(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWidth: boolean): [number, number, number, number] | null {
   const { width, height } = full
   const alpha = ctx.getImageData(0, 0, width, height).data
   const paintedAt = (x: number, y: number): boolean => alpha[(y * width + x) * 4 + 3] !== 0
@@ -163,12 +185,10 @@ function trimmed(full: HTMLCanvasElement, ctx: CanvasRenderingContext2D, keepWid
     return false
   }
   const rows = paintedSpan(height, (y) => some(width, (x) => paintedAt(x, y)))
-  if (rows === null) return { canvas: full, x: 0, y: 0 }
+  if (rows === null) return null
   const cols = keepWidth ? null : paintedSpan(width, (x) => some(height, (y) => paintedAt(x, y)))
   const [left, right] = cols ?? [0, width - 1]
-  const [canvas, out] = makeCanvas(right - left + 1, rows[1] - rows[0] + 1)
-  out.drawImage(full, -left, -rows[0])
-  return { canvas, x: left, y: rows[0] }
+  return [left, rows[0], right - left + 1, rows[1] - rows[0] + 1]
 }
 
 /** A strip and how it scrolls, whichever way it was painted. */
@@ -240,11 +260,11 @@ const fallStreaks = new Map<Fall, HTMLCanvasElement>()
 function streaksOf(fall: Fall, paint: (c: CanvasRenderingContext2D, fall: Fall) => void): HTMLCanvasElement {
   let canvas = fallStreaks.get(fall)
   if (canvas === undefined) {
-    const [c, ctx] = makeCanvas(fall.w * BG_SCALE, (fall.bottom - fall.top) * 2 * BG_SCALE)
-    ctx.scale(BG_SCALE, BG_SCALE)
-    paint(ctx, fall)
-    fallStreaks.set(fall, c)
-    canvas = c
+    canvas = artCanvas(fall.w * BG_SCALE, (fall.bottom - fall.top) * 2 * BG_SCALE, (ctx) => {
+      ctx.scale(BG_SCALE, BG_SCALE)
+      paint(ctx, fall)
+    })
+    fallStreaks.set(fall, canvas)
   }
   return canvas
 }
@@ -262,10 +282,10 @@ function meadowScenery(): MeadowScenery {
   if (meadow === null) {
     const sailsAt = (scale: number): HTMLCanvasElement => {
       const side = (MILL.sailR + 2) * 2 * BG_SCALE * scale
-      const [sails, ctx] = makeCanvas(side, side)
-      ctx.scale(BG_SCALE * scale, BG_SCALE * scale)
-      paintSails(ctx)
-      return sails
+      return artCanvas(side, side, (ctx) => {
+        ctx.scale(BG_SCALE * scale, BG_SCALE * scale)
+        paintSails(ctx)
+      })
     }
     meadow = {
       mill: paintSceneLayer(MILL_LAYER, false),
@@ -283,10 +303,10 @@ function meadowScenery(): MeadowScenery {
 let valley: HTMLCanvasElement | null = null
 function valleyPicture(): HTMLCanvasElement {
   if (valley === null) {
-    const [canvas, ctx] = makeCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE)
-    ctx.scale(BG_SCALE, BG_SCALE)
-    paintValley(ctx)
-    valley = canvas
+    valley = artCanvas(VALLEY.width * BG_SCALE, VALLEY.height * BG_SCALE, (ctx) => {
+      ctx.scale(BG_SCALE, BG_SCALE)
+      paintValley(ctx)
+    })
   }
   return valley
 }
@@ -300,13 +320,13 @@ export function preloadScenery(kit: ArtKitName): void {
 /** The soft cyan halo behind an Echo, painted once per colour: its core and how far it reaches. */
 function paintGlow(rgb = '159,232,255', alpha = 0.7, r = 22): HTMLCanvasElement {
   const k = BG_SCALE
-  const [c, ctx] = makeCanvas(r * 2 * k, r * 2 * k)
-  const g = ctx.createRadialGradient(r * k, r * k, 2 * k, r * k, r * k, r * k)
-  g.addColorStop(0, `rgba(${rgb},${alpha})`)
-  g.addColorStop(1, `rgba(${rgb},0)`)
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, c.width, c.height)
-  return c
+  return artCanvas(r * 2 * k, r * 2 * k, (ctx, c) => {
+    const g = ctx.createRadialGradient(r * k, r * k, 2 * k, r * k, r * k, r * k)
+    g.addColorStop(0, `rgba(${rgb},${alpha})`)
+    g.addColorStop(1, `rgba(${rgb},0)`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, c.width, c.height)
+  })
 }
 
 /** A level's own windmill, in world pixels: its hub, the ground its tower stands on, and its angle. */
@@ -328,18 +348,18 @@ const OWN_COLOUR = 0.14
 
 /** A copy of a painted picture in other tones: each pixel by its lightness, with a little of its own colour left. */
 export function toned(from: HTMLCanvasElement, tones: readonly (readonly [number, string])[]): HTMLCanvasElement {
-  const [to, ctx] = makeCanvas(from.width, from.height)
-  ctx.drawImage(from, 0, 0)
-  const image = ctx.getImageData(0, 0, from.width, from.height)
-  const data = image.data
-  const ramp = toneRamp(tones)
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 0) continue
-    const at = 3 * Math.round(0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2])
-    for (let c = 0; c < 3; c++) data[i + c] = ramp[at + c] * (1 - OWN_COLOUR) + data[i + c] * OWN_COLOUR
-  }
-  ctx.putImageData(image, 0, 0)
-  return to
+  return artCanvas(from.width, from.height, (ctx) => {
+    ctx.drawImage(from, 0, 0)
+    const image = ctx.getImageData(0, 0, from.width, from.height)
+    const data = image.data
+    const ramp = toneRamp(tones)
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue
+      const at = 3 * Math.round(0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2])
+      for (let c = 0; c < 3; c++) data[i + c] = ramp[at + c] * (1 - OWN_COLOUR) + data[i + c] * OWN_COLOUR
+    }
+    ctx.putImageData(image, 0, 0)
+  })
 }
 
 /** The colour for each of the 256 steps of lightness, three numbers each. */
@@ -395,10 +415,8 @@ export class Background {
   private readonly canvas: HTMLCanvasElement
 
   constructor(canvas: HTMLCanvasElement) {
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('no 2d context')
     this.canvas = canvas
-    this.ctx = ctx
+    this.ctx = context2d(canvas)
   }
 
   /** Size the painted canvas to the view and repaint the sky for its width. */
@@ -413,6 +431,11 @@ export class Background {
     this.canvas.style.imageRendering = 'auto'
     this.ctx.imageSmoothingEnabled = true
     this.paintSky()
+  }
+
+  /** After a restored context: the painted layer stays smooth. */
+  restoreContexts(): void {
+    this.ctx.imageSmoothingEnabled = true
   }
 
   /** Switch to a level's painted sky: reuse its cached strips and repaint the gradient. */
@@ -452,58 +475,60 @@ export class Background {
   /** A sky's gradient with its sun, for the current width. */
   private skyPicture(palette: SkyPalette): HTMLCanvasElement {
     const k = BG_SCALE
-    const [sky, ctx] = makeCanvas(this.viewW * k, VIEW_H * k)
-    const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H * k)
-    for (const [t, colour] of skyStops(palette)) grad.addColorStop(t, colour)
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, sky.width, sky.height)
-    // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
-    const [r, g, b] = hexRgb(palette.sunGlow)
+    const viewW = this.viewW
     const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
-    const sx = this.viewW * (kit?.sun?.x ?? 0.78) * k
-    const sy = (kit?.sun?.y ?? 52) * k
-    const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, (kit ? 120 : 110) * k)
-    sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
-    sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
-    if (kit) {
-      // Butter-yellow light lies along the horizon, and the sun adds to the blue rather than covering
-      // it: yellow laid over cornflower turns grey, so the light goes through cream first.
-      const dawn = ctx.createLinearGradient(0, 60 * k, 0, 150 * k)
-      const [hr, hg, hb] = hexRgb(palette.horizon)
-      dawn.addColorStop(0, 'rgba(255,250,242,0)')
-      dawn.addColorStop(0.6, 'rgba(255,248,230,0.62)')
-      dawn.addColorStop(1, `rgba(${hr},${hg},${hb},0.95)`)
-      ctx.fillStyle = dawn
-      ctx.fillRect(0, 0, sky.width, 160 * k)
-      sun.addColorStop(0.4, `rgba(${r},${g},${b},0.35)`)
-      ctx.globalCompositeOperation = 'screen'
-    }
-    ctx.fillStyle = sun
-    ctx.fillRect(0, 0, sky.width, 160 * k)
-    ctx.globalCompositeOperation = 'source-over'
-    if (kit) {
-      ctx.fillStyle = '#FFFDF0'
-      ctx.beginPath()
-      ctx.arc(sx, sy, 11 * k, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    if (kit !== undefined && kit.sun === undefined) {
-      // No sun reaches a cavern: its sky is the gradient alone.
+    return artCanvas(viewW * k, VIEW_H * k, (ctx, sky) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H * k)
+      for (const [t, colour] of skyStops(palette)) grad.addColorStop(t, colour)
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, sky.width, sky.height)
-    }
-    return sky
+      // The sun's warm glow, high on the right (a kit places its own), kept above the haze line.
+      const [r, g, b] = hexRgb(palette.sunGlow)
+      const sx = viewW * (kit?.sun?.x ?? 0.78) * k
+      const sy = (kit?.sun?.y ?? 52) * k
+      const sun = ctx.createRadialGradient(sx, sy, 4 * k, sx, sy, (kit ? 120 : 110) * k)
+      sun.addColorStop(0, `rgba(${r},${g},${b},0.85)`)
+      sun.addColorStop(1, `rgba(${r},${g},${b},0)`)
+      if (kit) {
+        // Butter-yellow light lies along the horizon, and the sun adds to the blue rather than covering
+        // it: yellow laid over cornflower turns grey, so the light goes through cream first.
+        const dawn = ctx.createLinearGradient(0, 60 * k, 0, 150 * k)
+        const [hr, hg, hb] = hexRgb(palette.horizon)
+        dawn.addColorStop(0, 'rgba(255,250,242,0)')
+        dawn.addColorStop(0.6, 'rgba(255,248,230,0.62)')
+        dawn.addColorStop(1, `rgba(${hr},${hg},${hb},0.95)`)
+        ctx.fillStyle = dawn
+        ctx.fillRect(0, 0, sky.width, 160 * k)
+        sun.addColorStop(0.4, `rgba(${r},${g},${b},0.35)`)
+        ctx.globalCompositeOperation = 'screen'
+      }
+      ctx.fillStyle = sun
+      ctx.fillRect(0, 0, sky.width, 160 * k)
+      ctx.globalCompositeOperation = 'source-over'
+      if (kit) {
+        ctx.fillStyle = '#FFFDF0'
+        ctx.beginPath()
+        ctx.arc(sx, sy, 11 * k, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      if (kit !== undefined && kit.sun === undefined) {
+        // No sun reaches a cavern: its sky is the gradient alone.
+        ctx.fillStyle = grad
+        ctx.fillRect(0, 0, sky.width, sky.height)
+      }
+    })
   }
 
   private paintLight(): void {
     const k = BG_SCALE
+    const viewW = this.viewW
     const kit = this.kit === undefined ? undefined : KIT_SCENES[this.kit.name]
     this.light = null
     if (kit) {
-      const [light, lctx] = makeCanvas(this.viewW * k, kit.lightTo * k)
-      lctx.scale(k, k)
-      kit.light(lctx, this.viewW)
-      this.light = light
+      this.light = artCanvas(viewW * k, kit.lightTo * k, (ctx) => {
+        ctx.scale(k, k)
+        kit.light(ctx, viewW)
+      })
     }
   }
 
@@ -515,9 +540,7 @@ export class Background {
   layerCoverage(): { name: string; above: number; below: number }[] {
     const k = BG_SCALE
     return this.strips.map(({ layer, canvas, top }) => {
-      const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('no 2d context')
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      const data = canvasPixels(canvas).data
       const split = HAZE_TOP * k
       let above = 0
       let below = 0
@@ -734,10 +757,10 @@ export class Background {
   private towerFor(hubH: number): HTMLCanvasElement {
     let tower = this.towers.get(hubH)
     if (tower === undefined) {
-      const [canvas, tctx] = makeCanvas(NEAR_MILL.halfW(hubH) * 2 * BG_SCALE, (NEAR_MILL.head(hubH) + hubH) * BG_SCALE)
-      tctx.scale(BG_SCALE, BG_SCALE)
-      paintNearTower(tctx, hubH)
-      tower = canvas
+      tower = artCanvas(NEAR_MILL.halfW(hubH) * 2 * BG_SCALE, (NEAR_MILL.head(hubH) + hubH) * BG_SCALE, (tctx) => {
+        tctx.scale(BG_SCALE, BG_SCALE)
+        paintNearTower(tctx, hubH)
+      })
       this.towers.set(hubH, tower)
     }
     return tower
