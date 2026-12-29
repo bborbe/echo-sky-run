@@ -1,33 +1,40 @@
 // 5-3's right chamber (3b's first room): the ball's left arrow throws Pip left through the window.
 // Two dark scenes stacked on the board's own face, with the player's left key held on a keycap:
 //
-//   top     the turn: the brass bob wears a big white left arrow, and a curved arrow over it shows the
-//           arrow turning left; the held left key sits on its keycap (sunk, the hold bar full);
-//   bottom  the throw: Pip flies left through the bright-framed window in the wall, speed lines behind
-//           him and a left arrow above, and the bob at the right strikes him.
+//   when (top)     two balls side by side with a small arrow between them: the left ball, dim, with
+//                  its arrow to the RIGHT and Pip standing still to its right; then the bright ball
+//                  with its arrow to the LEFT and Pip running left, the pressed left key directly
+//                  under him;
+//   what (bottom)  a piece of the room's wall at the left, its bright-framed window empty (sky
+//                  behind it) and as high above the floor as in the room; the ball at the right; Pip
+//                  between them in flight, clear of both; a dotted path from the ball through the
+//                  opening and a little beyond, its arrowhead behind the wall.
 //
 // No ghost and no Echo key: the way on is the throw, not a warp. Drawing only: the sim never reads it.
-// The board is wider and taller than the 44 x 28 room sign (72 x 54), centred on its cell like the 52 px
-// lure picture, and clear of the bob's swing and the ghost pad above it.
+// The board is 74 x 58, centred on its cell like the 52 px lure picture, and clear of the bob's swing
+// and the ghost pad above it.
 
 import { TILE } from '../physics/constants.ts'
 import { GLYPH_GAP, GLYPH_W, textWidth } from './art/font.ts'
 import type { InkName, Palette } from './art/palette.ts'
 
 /** The wide thrown-left sign: two dark scenes stacked on the board's face. */
-export const THROWN_SIGN_W = 72
-export const THROWN_SIGN_H = 54
-/** The two scenes: the turn (top) and the throw (bottom), and the gap between them. */
-export const THROWN_PANEL_W = 62
-export const THROWN_TURN_H = 32
-export const THROWN_THROW_H = 14
+export const THROWN_SIGN_W = 74
+export const THROWN_SIGN_H = 58
+/** The two scenes: when (top) and what (bottom), and the gap between them. */
+export const THROWN_PANEL_W = 64
+export const THROWN_WHEN_H = 34
+export const THROWN_THROW_H = 16
 /** The board's foot hangs this many px above the floor row under the sign, on the sign's own post. */
-export const THROWN_SIGN_LIFT = 6
-/** A keycap's height for one line, and the extra for each wrapped line. */
-const CAP_H = 14
-const CAP_LINE_H = 8
-/** The most characters one keycap line holds: the cap stays clear of the bob on its left. */
-const CAP_MAX_CHARS = 5
+export const THROWN_SIGN_LIFT = 4
+/** A keycap's height for one line, and the extra for each wrapped line (two lines fit the when scene). */
+const CAP_H = 13
+const CAP_LINE_H = 7
+/** The most characters one keycap line holds: the cap stays inside the board's face. */
+const CAP_MAX_CHARS = 7
+/** The running Pip's centre in the when scene, and the key's top row directly under him. */
+const RUN_CENTER_X = 54.5
+const KEY_TOP = 14
 
 export interface ThrownSignArt {
   /** A glyph in the keycap's ink. */
@@ -73,22 +80,21 @@ function capWidth(lines: readonly string[]): number {
 }
 
 /**
- * The held left keycap, its right edge at `right` and its top at `top`: dark rim, white face, the hold
- * bar filled across the face in the Echo's cyan, the key's name in the outline ink. Held, the cap sinks
- * 2 px and shows no coloured side.
+ * The held left keycap, its top-left at (x, top): dark rim, white face, the hold bar filled across the
+ * face in the Echo's cyan, the key's name in the outline ink. Held, the cap sinks 2 px and shows no
+ * coloured side.
  */
 function drawKeycap(
   ctx: CanvasRenderingContext2D,
   art: ThrownSignArt,
   palette: Palette,
   label: string,
-  right: number,
+  x: number,
   top: number,
 ): void {
   const lines = wrapKey(label, CAP_MAX_CHARS)
   const w = capWidth(lines)
   const h = CAP_H + (lines.length - 1) * CAP_LINE_H
-  const x = right - w
   const sink = 2
   ctx.fillStyle = '#4A5878'
   ctx.fillRect(x, top + sink, w, h - sink)
@@ -115,6 +121,15 @@ function drawLeftArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: nu
   }
 }
 
+/** A right-pointing arrowhead `2 * half + 1` rows tall, its base at `cx - half`, centred on `cy`. */
+function drawRightArrowhead(ctx: CanvasRenderingContext2D, colour: string, cx: number, cy: number, half: number): void {
+  ctx.fillStyle = colour
+  for (let r = 0; r <= 2 * half; r++) {
+    const w = 2 * half + 1 - Math.abs(half - r) * 2
+    ctx.fillRect(cx - half, cy - half + r, w, 1)
+  }
+}
+
 /** A brass bob with a dark outline and a bright highlight; `r` is its outer radius. */
 function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, r: number): void {
   ctx.fillStyle = palette.outline
@@ -130,45 +145,15 @@ function drawBob(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy
   ctx.fillRect(cx - r + 2, cy - r + 4, 2, 2)
 }
 
-/** The bob's own left arrow: a white arrowhead inside a dark outline, as the bob wears in the room. */
-function drawBobLeftArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number): void {
-  drawLeftArrowhead(ctx, palette.outline, cx, cy, 4)
-  drawLeftArrowhead(ctx, palette.white, cx, cy, 3)
-}
-
-/**
- * The curved arrow over the bob: a dotted arc from its right side over the top to its left, ending in
- * a white arrowhead pointing on down-left — the arrow turning left.
- */
-function drawTurnArc(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, r: number): void {
-  const from = (-35 * Math.PI) / 180
-  const to = (-145 * Math.PI) / 180
-  const steps = 24
-  ctx.fillStyle = palette.echoRim
-  for (let i = 0; i <= steps; i += 2) {
-    const t = from + ((to - from) * i) / steps
-    ctx.fillRect(Math.round(cx + r * Math.cos(t)), Math.round(cy + r * Math.sin(t)), 1, 1)
+/** The bob's arrow: a white arrowhead inside a dark outline, pointing left or right. */
+function drawBobArrow(ctx: CanvasRenderingContext2D, palette: Palette, cx: number, cy: number, dir: 1 | -1): void {
+  if (dir > 0) {
+    drawRightArrowhead(ctx, palette.outline, cx, cy, 4)
+    drawRightArrowhead(ctx, palette.white, cx, cy, 3)
+  } else {
+    drawLeftArrowhead(ctx, palette.outline, cx, cy, 4)
+    drawLeftArrowhead(ctx, palette.white, cx, cy, 3)
   }
-  const ex = cx + r * Math.cos(to)
-  const ey = cy + r * Math.sin(to)
-  const dx = Math.sin(to)
-  const dy = -Math.cos(to)
-  const tx = ex + dx * 3
-  const ty = ey + dy * 3
-  const px = -dy
-  const py = dx
-  ctx.fillStyle = palette.white
-  for (let k = 0; k <= 3; k++) {
-    ctx.fillRect(Math.round(tx - dx * k + px * k * 0.6), Math.round(ty - dy * k + py * k * 0.6), 1, 1)
-    ctx.fillRect(Math.round(tx - dx * k - px * k * 0.6), Math.round(ty - dy * k - py * k * 0.6), 1, 1)
-  }
-}
-
-/** A 13 x 9 left arrow: an 8 px shaft with a 5-row head, pointing left. */
-function drawLeftArrow(ctx: CanvasRenderingContext2D, colour: string, x: number, y: number): void {
-  drawLeftArrowhead(ctx, colour, x + 4, y + 4, 4)
-  ctx.fillStyle = colour
-  ctx.fillRect(x + 5, y + 3, 8, 2)
 }
 
 /**
@@ -183,44 +168,66 @@ export function drawThrownSign(
   palette: Palette,
   leftKey: string,
 ): void {
-  // The turn (top): the bob's left arrow and the curved arrow turning left; the held left key on its keycap.
+  // When (top): the dim ball with its arrow right and Pip standing; then the bright ball with its arrow
+  // left, Pip running left, and the pressed left key directly under him.
   {
     const x = left
     const y = top
-    const bx = x + 10
-    const by = y + 10
-    drawTurnArc(ctx, palette, bx, by, 9)
-    drawBob(ctx, palette, bx, by, 7)
-    drawBobLeftArrow(ctx, palette, bx, by)
-    drawKeycap(ctx, art, palette, leftKey, x + THROWN_PANEL_W - 4, y)
+    const rect = (colour: string, px: number, py: number, w: number, h: number): void => {
+      ctx.fillStyle = colour
+      ctx.fillRect(x + px, y + py, w, h)
+    }
+    // The left ball: dim, its arrow to the right; Pip stands still to its right.
+    ctx.globalAlpha = 0.6
+    drawBob(ctx, palette, x + 7, y + 7, 7)
+    drawBobArrow(ctx, palette, x + 7, y + 7, 1)
+    ctx.globalAlpha = 1
+    art.pip(ctx, x + 15, y)
+    // The small arrow between the two balls: then.
+    for (const [row, w] of [[5, 1], [6, 3], [7, 5], [8, 3], [9, 1]] as const) rect(palette.echoRim, 28, row, w, 1)
+    // The right ball: bright, its arrow to the left; Pip runs left, the held left key under him.
+    drawBob(ctx, palette, x + 41, y + 7, 7)
+    drawBobArrow(ctx, palette, x + 41, y + 7, -1)
+    art.pip(ctx, x + 49, y)
+    rect(palette.echoRim, 61, 4, 3, 1)
+    rect(palette.echoRim, 61, 9, 2, 1)
+    const keyLines = wrapKey(leftKey, CAP_MAX_CHARS)
+    const keyW = capWidth(keyLines)
+    const keyX = Math.min(THROWN_PANEL_W - keyW, Math.max(0, Math.round(RUN_CENTER_X - keyW / 2)))
+    drawKeycap(ctx, art, palette, leftKey, x + keyX, y + KEY_TOP)
   }
-  // The throw (bottom): Pip flies left through the bright-framed window; the bob at the right strikes him.
+  // What happens (bottom): Pip is thrown left through the empty bright-framed window; the ball is at the
+  // right, Pip is between them in flight, and a dotted path runs from the ball through the opening and
+  // a little beyond, its arrowhead behind the wall.
   {
     const x = left
-    const y = top + THROWN_TURN_H + 2
+    const y = top + THROWN_WHEN_H + 2
     const rect = (ink: InkName, px: number, py: number, w: number, h: number): void => {
       ctx.fillStyle = palette[ink]
       ctx.fillRect(x + px, y + py, w, h)
     }
-    // The wall, with the bright-framed window opening in its middle.
-    rect('outline', 2, 0, 10, 14)
-    rect('earthLight', 3, 1, 8, 12)
-    rect('steelDeep', 3, 4, 8, 6)
-    rect('white', 2, 3, 10, 1)
-    rect('echoRim', 2, 10, 10, 1)
-    rect('echoRim', 2, 3, 1, 8)
-    rect('echoRim', 11, 3, 1, 8)
-    // Pip flying left through the opening, speed lines trailing to his right.
-    art.pip(ctx, x + 4, y)
-    rect('echoRim', 16, 3, 8, 1)
-    rect('echoRim', 16, 9, 6, 1)
-    // The left arrow above him, and the bob at the right striking him.
-    drawLeftArrow(ctx, palette.echoRim, x + 25, y + 2)
-    rect('brassLight', 39, 2, 2, 2)
-    rect('white', 41, 5, 2, 2)
-    rect('brassLight', 38, 8, 2, 2)
-    rect('white', 40, 11, 2, 2)
-    drawBob(ctx, palette, x + 52, y + 7, 7)
-    drawBobLeftArrow(ctx, palette, x + 52, y + 7)
+    // The floor line, and the piece of wall on it with the bright-framed opening (sky behind it).
+    rect('grassLip', 0, 15, THROWN_PANEL_W, 1)
+    rect('outline', 6, 0, 14, 15)
+    rect('earthLight', 7, 1, 12, 13)
+    rect('earthPale', 9, 2, 8, 4)
+    rect('white', 8, 1, 10, 1)
+    rect('echoRim', 8, 6, 10, 1)
+    rect('echoRim', 8, 1, 1, 6)
+    rect('echoRim', 17, 1, 1, 6)
+    // The dotted path from the ball through the opening and a little beyond, its arrowhead behind the wall.
+    const dots: readonly (readonly [number, number])[] = [
+      [46, 7], [44, 6], [41, 6], [39, 5], [36, 5], [33, 5], [31, 4], [28, 4], [25, 4], [22, 4],
+      [20, 3], [17, 3], [14, 3], [12, 4], [9, 4], [5, 4],
+    ]
+    for (const [px, py] of dots) rect('echoRim', px, py, 1, 1)
+    drawLeftArrowhead(ctx, palette.echoRim, x + 2, y + 4, 2)
+    // Pip in flight between the wall and the ball, clear of both; speed lines trail to his right.
+    art.pip(ctx, x + 23, y)
+    rect('echoRim', 36, 4, 7, 1)
+    rect('echoRim', 36, 10, 5, 1)
+    // The ball at the right, bright, its arrow to the left.
+    drawBob(ctx, palette, x + 54, y + 7, 7)
+    drawBobArrow(ctx, palette, x + 54, y + 7, -1)
   }
 }

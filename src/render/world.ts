@@ -3523,9 +3523,11 @@ export class WorldPainter {
     const gap = WorldPainter.GHOST_GAP
     const rowW = ghosts > 0 ? ghosts * ghostW + (ghosts - 1) * gap : 0
     const { left, top, w: boardW, h: boardH, picW, keyLines, keyW } = box
-    const postH = 6
     const cellX = Math.round(room.sign.col * TILE + TILE / 2)
     const bottom = top + boardH
+    // The post reaches down to the floor row under the sign: 6 px for the 44 px board, 4 px for 5-3's
+    // lower-hung thrown-left board.
+    const postH = Math.max(0, (room.sign.row + 1) * TILE - bottom)
     // The post, bottom on the ground, and the board on top of it.
     ctx.fillStyle = this.palette.outline
     ctx.fillRect(cellX - 2, bottom, 4, postH)

@@ -77,9 +77,9 @@ describe('the board of 5-3’s right chamber stands inside the chamber and is wh
     expect(room.echoes).toBe(1)
     expect(room.lamp).toEqual(C.lamp3b)
     expect(tileAt(map, 95, FLOOR_ROW)).toBe('#')
-    expect([THROWN_SIGN_W, THROWN_SIGN_H, THROWN_SIGN_LIFT]).toEqual([72, 54, 6])
+    expect([THROWN_SIGN_W, THROWN_SIGN_H, THROWN_SIGN_LIFT]).toEqual([74, 58, 4])
     const box = thrownSignBox(95, 49)
-    expect(box).toEqual({ x: 1492, y: 740, w: 72, h: 54 })
+    expect(box).toEqual({ x: 1491, y: 738, w: 74, h: 58 })
     // Inside the chamber: right of the fence (col 82) and left of the wall (col 98), its foot on the floor row 50.
     expect(box.x).toBeGreaterThan(C.fence3b * TILE)
     expect(box.x + box.w).toBeLessThanOrEqual(98 * TILE)
@@ -91,11 +91,11 @@ describe('the board of 5-3’s right chamber stands inside the chamber and is wh
       const bob = pendulumBob(pivot, f)
       expect(overlaps(box, bob), `frame ${f}: the bob ${JSON.stringify(bob)}`).toBe(false)
     }
-    // Clear of the ghost pad above it: the drop marker's brackets and its down arrow at the right drop point.
+    // Clear of the ghost pad above it: the drop marker's drawn brackets and down arrow (rows 722..735).
     const drops = pendulumDropPoints(pivot)
     expect(Math.round(drops.right.x / TILE)).toBe(93)
     for (const [name, drop] of [['left', drops.left], ['right', drops.right]] as const) {
-      const pad = { x: Math.round(drop.x) - 1, y: Math.round(drop.y) - 8, w: 32, h: 15 }
+      const pad = { x: Math.round(drop.x) - 1, y: Math.round(drop.y) - 8, w: 32, h: 14 }
       expect(overlaps(box, pad), `the ${name} drop pad ${JSON.stringify(pad)}`).toBe(false)
     }
   })
@@ -107,7 +107,7 @@ describe('the board of 5-3’s right chamber stands inside the chamber and is wh
     const pivot = pendulumPivotAt(C.pivot3b.col, C.pivot3b.row)
     const turnBob = pendulumBob(pivot, PENDULUM_TURN_F)
     const rightDrop = pendulumDropPoints(pivot).right
-    const pad = { x: Math.round(rightDrop.x) - 1, y: Math.round(rightDrop.y) - 8, w: 32, h: 15 }
+    const pad = { x: Math.round(rightDrop.x) - 1, y: Math.round(rightDrop.y) - 8, w: 32, h: 14 }
     for (const width of widths) {
       for (const h of [SMALL_H, SUPER_H]) {
         for (let col = C.right3bFirst; col <= C.right3bLast; col++) {
