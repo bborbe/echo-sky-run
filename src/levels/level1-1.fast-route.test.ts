@@ -15,7 +15,7 @@ import { PLAYER_W, TILE } from '../physics/constants.ts'
 import { CHECKPOINT, GOAL, isSolid, parseLevel, tileAt, type TileMap } from '../physics/tilemap.ts'
 import { logicalViewWidth } from '../render/camera.ts'
 import { blindJumps } from '../toolkit/blind-jump.ts'
-import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, PIT, WELL } from './level1-1.level.ts'
+import { LEVEL_1_1_ROWS, LEVEL_1_1_SECTION_BOUNDS, MILL, PIT, ROOF_CHECKPOINT_COL, WELL } from './level1-1.level.ts'
 import {
   LEVEL_1_1_AUTOPILOT_FRAMES,
   LEVEL_1_1_CASUAL_FRAMES,
@@ -56,7 +56,10 @@ describe('level 1-1 fast route', () => {
     const [well, sails] = run.echoPlacementsX.map((x) => x / TILE)
     expect(well).toBeGreaterThan(WELL.fromCol)
     expect(well).toBeLessThan(WELL.toCol + 1)
-    expect(sails).toBeGreaterThan(65)
+    // The leap's Echo is left at the top of the jump off the launch ledge, over the wheel's near side:
+    // past the roof's end and before the hub.
+    expect(sails).toBeGreaterThan(ROOF_CHECKPOINT_COL)
+    expect(sails).toBeLessThan(MILL.col)
     expect(run.frames).toBe(LEVEL_1_1_FAST_FRAMES)
   })
 
@@ -106,10 +109,10 @@ describe('level 1-1 fast route', () => {
     expect(tileAt(MAP, 23, 15)).toBe('=')
     expect(tileAt(MAP, 22, 15)).toBe('.')
     expect(LEVEL_1_1_SECTION_BOUNDS[0]).toBe(23 * TILE)
-    expect(isSolid(tileAt(MAP, 38, 20))).toBe(true)
-    expect(isSolid(tileAt(MAP, 39, 20))).toBe(false)
-    expect(PIT.fromCol).toBe(39)
-    expect(LEVEL_1_1_SECTION_BOUNDS[1]).toBe(39 * TILE)
+    expect(isSolid(tileAt(MAP, 39, 20))).toBe(true)
+    expect(isSolid(tileAt(MAP, 40, 20))).toBe(false)
+    expect(PIT.fromCol).toBe(40)
+    expect(LEVEL_1_1_SECTION_BOUNDS[1]).toBe(40 * TILE)
     expect(tileAt(MAP, 56, 20)).toBe(CHECKPOINT)
     expect(LEVEL_1_1_SECTION_BOUNDS[2]).toBe(56 * TILE)
   })

@@ -40,7 +40,7 @@ export const LEVEL_1_1_SPEC: LevelSpec = {
     `The plank at col 23 teaches the Echo and the pit at cols ${PIT.fromCol}-${PIT.toCol} tests it: without a sprint neither is passed without one.`,
     'The well between them needs an Echo at any speed: left in the fall off the perch, or at the top of a jump from the grass.',
     'Accepted expert moves: a full sprint jump over the first plank and over the pit, and a mill plank ridden up from the grass.',
-    'The leap from the launch ledge never carries home without an Echo, at any speed; the plank ride does, sprint or not.',
+    'The leap from the launch ledge carries home without an Echo only where a rising board catches it (one full-sprint Super leap in the sweep, at one wheel timing); the plank ride does, sprint or not.',
     'First Flight goes out to the mill and comes back over the roofs; the goal is beside the start.',
   ],
   route: () => level11RouteInputs(stripEnemiesAndItems(LEVEL_1_1_ROWS)),

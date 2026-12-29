@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Best times of 1-1 start afresh on the new layout, old times stay in the save and its Relic Coins count on; its medal times, recorded runs and golden replay are set for the new layout
+
 ## v0.70.0
 
 - feat: 5-2 Minute Hand's room signs say which Echo works: a keycap on each sign (C, or SHIFT+C for the flying Echo), the slow Echo with one short tick, the crossing's crates, the thrown Echo pointing left; the throw's sign moves clear of the lamp and the flag
