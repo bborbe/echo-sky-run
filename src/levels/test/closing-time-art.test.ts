@@ -615,7 +615,7 @@ describe('the rest of the room', () => {
   })
 
   it('leaves clear air between the second flag and the step over it, which hangs from chains', () => {
-    const flag = named(look(room(), C.checkpoint4, 4), 'cave-flag-open').filter((b) => b.x === C.checkpoint4 * TILE)
+    const flag = named(look(room(), C.checkpoint4, 4), 'cave-flag-super-open').filter((b) => b.x === C.checkpoint4 * TILE)
     const step = (FLOOR_ROW - 3) * TILE + 6
     expect(Math.min(...flag.map((b) => b.y)) - step).toBeGreaterThanOrEqual(10)
     expect(Math.max(...flag.map((b) => b.y + b.h))).toBe(FLOOR)
@@ -628,8 +628,8 @@ describe('the rest of the room', () => {
     const sim = room()
     sim.checkpoint = sim.checkpoints[1]
     const flags = (over: Partial<WorldState>): string[] => look(sim, C.checkpoint4, 4, over).blits.filter((b) => b.name.startsWith('cave-flag-') && b.x === C.checkpoint4 * TILE).map((b) => b.name)
-    expect(new Set(flags({ checkpointClaimed: true, respawnX: 0 }))).toEqual(new Set(['cave-flag-open']))
-    expect(new Set(flags({ checkpointClaimed: true, respawnX: C.checkpoint4 * TILE }))).toEqual(new Set(['cave-flag-claimed']))
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: 0 }))).toEqual(new Set(['cave-flag-super-open']))
+    expect(new Set(flags({ checkpointClaimed: true, respawnX: C.checkpoint4 * TILE }))).toEqual(new Set(['cave-flag-super-claimed']))
   })
 
   it('stands every piece of decoration on solid ground in open air, and grows no glowcaps', () => {

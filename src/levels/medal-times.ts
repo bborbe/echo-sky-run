@@ -33,6 +33,7 @@ import { LEVEL_1_S_MEDAL_TIMES } from './level1-S.times.ts'
 import { LEVEL_B_1_MEDAL_TIMES } from './levelB-1.times.ts'
 import { LEVEL_B_2_MEDAL_TIMES } from './levelB-2.times.ts'
 import { TEST_B_1_MEDAL_TIMES } from './test/test-b-1.times.ts'
+import { TEST_B_2_MEDAL_TIMES } from './test/test-b-2.times.ts'
 
 const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
   '1-1': LEVEL_1_1_MEDAL_TIMES,
@@ -62,6 +63,8 @@ const MEDAL_TIMES_BY_LEVEL: Readonly<Record<string, MedalTimes>> = {
   'B-2': LEVEL_B_2_MEDAL_TIMES,
   // The bonus world's first room, B-1 The Bell Stair, as a test room (`?level=test-b-1`).
   'test-b-1': TEST_B_1_MEDAL_TIMES,
+  // The bonus world's second room, B-2 The Sleeping Fountain, as a test room (`?level=test-b-2`).
+  'test-b-2': TEST_B_2_MEDAL_TIMES,
 }
 
 /** The medal thresholds for a level, or null when the level has no calibrated table. */

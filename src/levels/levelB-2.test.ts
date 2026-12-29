@@ -15,6 +15,7 @@ import { BONUS_PATH, BONUS_WORLD_SET } from './map.ts'
 import { resolveLevel } from './resolve.ts'
 import { simRulesFor } from './sim-rules.ts'
 import { findTestRoom } from './test-rooms.ts'
+import { TEST_B_2_MEDAL_TIMES } from './test/test-b-2.times.ts'
 
 describe('level B-2 is the accepted room as a real level', () => {
   it('takes the room’s own rows, rules and look, in the set BONUS WORLD', () => {
@@ -39,10 +40,12 @@ describe('level B-2 is the accepted room as a real level', () => {
     expect(LEVEL_B_2_SECTION_BOUNDS).toEqual([29, 56, 85, 117, 147, 178].map((col) => col * TILE))
   })
 
-  it('derives its medal table from the designer run the room records, and the results screen reads it', () => {
+  it('shares the room’s medal table, derived from its designer run, and the results screen reads it', () => {
     expect(LEVEL_B_2_AUTOPILOT_FRAMES).toBe(2668)
+    expect(LEVEL_B_2_MEDAL_TIMES).toBe(TEST_B_2_MEDAL_TIMES)
     expect(LEVEL_B_2_MEDAL_TIMES).toEqual(medalTimes(2668))
     expect(medalTimesFor('B-2')).toBe(LEVEL_B_2_MEDAL_TIMES)
+    expect(medalTimesFor('test-b-2')).toBe(TEST_B_2_MEDAL_TIMES)
     expect(LEVEL_B_2_MEDAL_TIMES.silver / 60).toBeGreaterThanOrEqual(60)
   })
 
