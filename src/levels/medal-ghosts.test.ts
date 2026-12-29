@@ -11,15 +11,15 @@ const INPUTS = decodeInputs(LEVEL_1_1_REPLAY.inputs)
 
 /** The frame window each tier owns, from SC4. */
 const BANDS: Readonly<Record<keyof typeof MEDAL_GHOST_TARGETS, readonly [number, number]>> = {
-  author: [1548, 1754],
-  gold: [1755, 2339],
-  silver: [2340, 2924],
-  bronze: [2925, 3509],
+  author: [1570, 1779],
+  gold: [1780, 2372],
+  silver: [2373, 2966],
+  bronze: [2967, 3559],
 }
 
 describe('medal ghost runs', () => {
   it('ends on the goal touch, with no frames trailing past it', () => {
-    const plan = stretchPlan(MAP, INPUTS, 2339, () => ({}))
+    const plan = stretchPlan(MAP, INPUTS, 2372, () => ({}))
 
     const sim = createSim(MAP)
     for (const input of plan) stepSim(sim, input)

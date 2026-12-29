@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: First Flight (1-1) gets more room in the well and an easier start at the wheel: the well's right wall one tile further with its grass a row higher, the wheel two rows lower, and the first roof's last tile a one-way plank. Getting onto a board from the grass is easier and a ride past the roof's end is more reliable; boarding from the ledge still needs its timing. Best times of 1-1 start afresh on the new layout, section comparisons start afresh too, old times stay in the save, its Relic Coins count on and the previous BEST ghost is archived; its medal times, recorded runs and golden replay are set for the new layout
+
 ## v0.71.0
 
 - feat: B-1 The Bell Stair, the bonus world's first expert level, as a playable test room (`?level=test-b-1`): a plain room of seven steps on two ghost lamps and a conveyor, with its own sign pictures (the Echo on a gear, the open gate) and its own loss cues (a plate's cable flashes once and speaks gate-shut when its gate shuts, a stomped enemy's return shows a short puff); the level setting `beetleWaitWide` widens the raised Royal Beetle's waiting box by 2 px on each side, so a ride over him is not pricked from behind (B-1 alone; World 5 keeps today's values)

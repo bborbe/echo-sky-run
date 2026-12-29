@@ -7,8 +7,9 @@
  * edit: it takes every player's best time off the screen.
  */
 export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
-  // First Flight replaced Meadow Ledge, and then got the well before the pit.
-  '1-1': 3,
+  // First Flight replaced Meadow Ledge, got the well before the pit, and then the well's right wall a tile
+  // further with its grass a row higher, and the wheel two rows lower with a one-way roof's end.
+  '1-1': 4,
   // The Millrace replaced Gear Garden.
   '1-2': 2,
   // Rooftop Ruse replaced Windmill Rise, and then got the guarded roof before the tower.
