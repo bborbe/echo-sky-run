@@ -6288,6 +6288,61 @@ try {
     return { won: false, deaths: 0, hits: game.boss().hitsLanded }
   }, winRuns)
   check(fight.won && fight.deaths === 0 && fight.hits === 4, 'the recorded run beats the Clockmaker in 5-B', JSON.stringify(fight))
+  // ---- 5-B room 4: the mouth box turns gold in the running game while a press would work ----------
+  {
+    const goldMouth = async (gold) => {
+      const goldPage = await browser.newPage({ viewport: { width: 960, height: 540 } })
+      try {
+        await goldPage.goto(`${URL}?level=5-B&x=2176&y=48&freeze=1`, { waitUntil: 'load', timeout: HANG_MS })
+        await goldPage.waitForFunction(() => Boolean(window.__echoSkyRun), null, { timeout: HANG_MS })
+        return await goldPage.evaluate(async (gold) => {
+          const api = window.__echoSkyRun
+          api.hideControls()
+          api.skipEntrance?.()
+          const origin = 1952
+          const wall = origin + 144
+          const floor = 192
+          for (let f = 0; f < 180; f++) api.step({})
+          for (let f = 0; f < 200; f++) {
+            if (api.state().lampGhost === 'carried') break
+            api.step({ right: true })
+          }
+          for (let f = 0; f < 400; f++) {
+            const s = api.state()
+            if (s.lampGhost === 'carried' && s.grounded && s.x <= wall + 0.01 && Math.abs(s.y + 14 - floor) < 0.01) break
+            api.step({ left: true })
+          }
+          if (gold) {
+            for (let f = 0; f < 80; f++) {
+              api.step({ left: true, jump: true, jumpPressed: f === 0 })
+              const s = api.state()
+              const bx = s.x - 10
+              const by = s.y + 14
+              if (s.lampGhost === 'carried' && api.echoBoxes().length === 0 && !s.grounded && bx >= origin + 112 && bx <= origin + 168 && by >= 108 && by <= 149) break
+            }
+          }
+          api.hold()
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+          const ctx = document.querySelector('#game').getContext('2d')
+          const camX = Math.round(api.drawnCameraX())
+          const camY = Math.round(api.drawnCameraY())
+          const { data } = ctx.getImageData(Math.round(origin + 112 - camX), Math.round(108 - camY), 56, 41)
+          let goldPixels = 0
+          for (let i = 0; i < data.length; i += 4) if (data[i] === 255 && data[i + 1] === 211 && data[i + 2] === 74) goldPixels++
+          return { goldPixels, lampGhost: api.state().lampGhost, grounded: api.state().grounded, boxes: api.echoBoxes().length }
+        }, gold)
+      } finally {
+        await goldPage.close()
+      }
+    }
+    const before = await goldMouth(false)
+    const during = await goldMouth(true)
+    check(
+      before.goldPixels === 0 && during.goldPixels > 0 && during.lampGhost === 'carried' && during.grounded === false && during.boxes === 0,
+      '5-B room 4: the mouth box turns gold in the running game while a press would work',
+      JSON.stringify({ before, during }),
+    )
+  }
   await page.waitForFunction(() => window.__echoSkyRun.screen() === 'clockending', null, { timeout: HANG_MS }).catch(() => {})
   for (let n = 0; n < HANG_MS / 100; n++) {
     await page.waitForTimeout(100)

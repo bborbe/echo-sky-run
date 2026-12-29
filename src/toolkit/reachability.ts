@@ -837,7 +837,7 @@ export function legalInputs(sim: SimState, echoAllowed: boolean): SimInput[] {
   const echoPossible =
     echoAllowed &&
     sim.field.airCharges > 0 &&
-    canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))
+    canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim), sim.rules.echoMouths)
   for (const dir of DIRECTIONS) {
     for (const jump of [false, true]) {
       for (const jumpPressed of [false, true]) {
@@ -1720,7 +1720,7 @@ export function exactWarpActions(
     return legalInputs(sim, false).map((input) => ({ input: { ...input, echoHeldF: 0 }, held: 0 }))
   }
   const echoPossible =
-    sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim))
+    sim.field.airCharges > 0 && canPlaceEcho(sim.field, playerBox(sim), sim.map, sim.rules.oneEcho === true, bossSolidsInto(sim), sim.rules.echoMouths)
   const holdMatters = sim.field.echoes.length > 0 || (held === 0 && echoPossible)
   const keyStates: readonly boolean[] = holdMatters ? [false, true] : [false]
   const actions: { readonly input: SimInput; readonly held: number }[] = []

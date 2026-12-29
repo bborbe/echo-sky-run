@@ -29,6 +29,11 @@ export const LEVEL_REVISIONS: Readonly<Record<string, number>> = {
   '4-3': 2,
   // The ox replaced the old Stormwright fight: its times are not comparable.
   '4-B': 2,
+  // The Clockmaker's room 4 was rebuilt: the safe ledge, the start at cycle frame 0, the duct mouth
+  // that pulls a ghost in and the clock that stands while the ghost holds the lever. A time set on the
+  // old room is not comparable, so 5-B's best time starts afresh; the old time stays in the save and
+  // still proves the fight was won.
+  '5-B': 2,
 }
 
 /**

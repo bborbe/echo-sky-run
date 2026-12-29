@@ -15,8 +15,9 @@
 // Room 4 (the bellows duct) joins as the fourth entry of the layout: the field is generic over the
 // layout's rooms, and its shutter (the barrier), duct fillers, lever, wire, streaks and wind are
 // shifted by the room's own origin like every other. Its clock starts at the model's entry frame
-// (CM4_ENTRY_CYCLE_F, 462), its barrier is the shutter (open while a ghost holds the lever), and its
-// wind is the model's own (CM4_WIND, off while the lever is held or the room is won).
+// (CM4_ENTRY_CYCLE_F, 0), its barrier is the shutter (open while a ghost holds the lever), and its
+// wind is the model's own (CM4_WIND, off while the lever is held or the room is won). The duct wind
+// slides a ghost out from under Pip's feet here and nowhere else (windEchoSlipsPip).
 
 import type { BossEcho, BossHook, BossStatus } from '../game/sim.ts'
 import type { Box } from '../physics/collision.ts'
@@ -45,6 +46,7 @@ import {
   CM_LAUGH_FROM,
   CM_SHOW_FROM,
   cm3ThrowAt,
+  cm4ShutterPush,
   clockmakerBeat,
   clockmakerBodyBox,
   clockmakerHit,
@@ -238,6 +240,8 @@ export interface ClockmakerDraw {
   /** Where he showed the ghost (the tool's place): the stool, tray or parcel outline. */
   readonly mark: Box
   readonly outline: Box | null
+  /** Room 4: what a missed Echo needs to move ('higher', 'lower', 'closer'), or null. */
+  readonly echoMissHint: 'higher' | 'lower' | 'closer' | null
   /** The barrier of the room he is in, or null once won. */
   readonly barrier: Box | null
   /** Every unwon room's barrier (the way past each of them is shut). */
@@ -572,6 +576,7 @@ export function createClockmakerJoinedField(
       key: r.key,
       mark: r.mark,
       outline: v !== null && !won && v.outline !== null ? v.outline.box : null,
+      echoMissHint: v !== null && !won ? v.echoMissHint : null,
       // Room 4's barrier is its shutter: open (null) while a ghost holds the lever, as the model's
       // own field answers it; the other rooms' barriers stand until the room is won.
       barrier: won || (r.room === 4 && state.leverHeld) ? null : r.barrier,
@@ -688,6 +693,8 @@ export function createClockmakerJoinedField(
               const r4 = roomOf(4)!
               return r4.state.roomWon || r4.state.leverHeld ? 0 : CM4_WIND
             },
+            // Room 4 only: the duct wind slides the ghost out from under Pip's feet.
+            windEchoSlipsPip: () => true,
           } satisfies ForceControl),
     pendulumClock,
     // Room 4's lamp and lever are out of reach from its floor. The floor blow sends him back up; with the
@@ -697,6 +704,11 @@ export function createClockmakerJoinedField(
       if (active !== 4 || r4 === undefined) return false
       // Only before the shutter: whoever is past it stands under the key and needs no ghost any more.
       return player.grounded && player.x + PLAYER_W > r4.originX + CM4_SLIT.x + CM4_SLIT.w && player.x < r4.originX + CM4_SHUTTER.x && Math.abs(player.y + player.h - CM_FLOOR_Y) < 0.01
+    },
+    pushOut(player): void {
+      const r4 = roomOf(4)
+      if (active !== 4 || r4 === undefined || r4.state.roomWon || r4.state.leverHeld) return
+      cm4ShutterPush(player, r4.originX)
     },
     pendulumBlow(): boolean {
       const r3 = roomOf(3)

@@ -12,6 +12,7 @@ import {
   CM4_TOP_FILLER,
   CM4_WIND,
   cm3ThrowAt,
+  cm4ShutterPush,
   CM_FLOOR_Y,
   clockmakerBeat,
   clockmakerRoomSpec,
@@ -70,6 +71,7 @@ export function createClockmakerField(
   const wind: ForceControl = {
     windPipSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? (state.roomWon || state.leverHeld ? 0 : CM4_WIND) : undefined),
     windEchoSpeed: (_z: ForceZone): number | undefined => (state.room === 4 ? (state.roomWon || state.leverHeld ? 0 : CM4_WIND) : undefined),
+    windEchoSlipsPip: (_z: ForceZone): boolean => state.room === 4,
   }
   // A copied sim carries the previous feet height: the key stomp tests the crossing (prevFeet <= key.y + 4
   // and feet >= key.y), so a copy that lost it would never stomp on its first frame.
@@ -144,6 +146,10 @@ export function createClockmakerField(
         out.push(CM4_BOTTOM_FILLER)
         if (!state.leverHeld) out.push(CM4_SHUTTER)
       }
+    },
+    pushOut(player): void {
+      if (state.room !== 4 || state.roomWon || state.leverHeld) return
+      cm4ShutterPush(player)
     },
     defeated(): boolean {
       return state.roomWon

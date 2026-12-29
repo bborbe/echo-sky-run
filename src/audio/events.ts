@@ -13,6 +13,7 @@ import type { BossStatus, SimInput, SimState } from '../game/sim.ts'
 import { gateCued, switchNudged, switchPressed, type Door } from '../game/switches.ts'
 import type { Echo } from '../echo/echo.ts'
 import type { OxView } from '../boss/ox.ts'
+import type { ClockmakerDraw } from '../boss/clockmaker-joined.ts'
 import { SWITCH_TIMED_DOOR_OPEN_F, type TimedDoor } from '../game/timed-door.ts'
 import { MOVING_WALL_PERIOD_F } from '../game/walls.ts'
 import type { ArtKit, CathedralArt, GuardedWay, TempestKit } from '../levels/art-kit.ts'
@@ -147,6 +148,21 @@ function echoUnderWall(sim: SimState): Echo | null {
   return null
 }
 
+/**
+ * The Clockmaker's room 4 sounds: a higher tick on beats 1 to 3 (cycle 0, 60, 120), the deep boom of
+ * each blow (42, 102, 162) and the wind heard alone when the calm begins (180). The clock standing at
+ * 240 while the ghost holds the lever raises nothing.
+ */
+function clockmakerSounds(was: ClockmakerDraw | null, now: ClockmakerDraw | null, out: SoundEvent[]): void {
+  if (now === null || now.room !== 4 || now.preview || now.roomWon) return
+  const prev = was !== null && was.room === 4 && !was.preview && !was.roomWon ? was.cycleF : -1
+  const c = now.cycleF
+  if (c === prev) return
+  if (c === 0 || c === 60 || c === 120) out.push('clockmaker-tick')
+  else if (c === 42 || c === 102 || c === 162) out.push('clockmaker-blow')
+  else if (c === 180) out.push('clockmaker-wind')
+}
+
 export class SoundWatcher {
   /** The events of the last step, in a fixed order. Reused: valid until the next `after`. */
   readonly events: SoundEvent[] = []
@@ -156,6 +172,7 @@ export class SoundWatcher {
   /** A new run: the World 4 machine and storm edges start over (the shell calls it from its reset). */
   reset(): void {
     this.world4.reset()
+    this.clockmaker = null
   }
 
   /** The level's guarded way, or undefined where it has none. The shell sets it with each new run. */
@@ -223,6 +240,8 @@ export class SoundWatcher {
   private fistsClaps = 0
   /** The Stormwright's view before the step, null in every other room. */
   private ox: OxView | null = null
+  /** The Clockmaker's fight before the step, null in every other room. */
+  private clockmaker: ClockmakerDraw | null = null
   /** The Prism Keeper's knocks on his wall before the step, and round 2's events counted once each. */
   private keeperKnocks = 0
   private keeperRings = 0
@@ -297,6 +316,7 @@ export class SoundWatcher {
     if (sim.boss !== null) {
       const boss = sim.boss.status()
       this.ox = boss.ox ?? null
+      this.clockmaker = boss.clockmaker ?? null
       this.fistsHits = boss.hitsLanded
       this.fistsClangs = boss.clangs ?? 0
       this.fistsClonks = boss.clonks ?? 0
@@ -620,6 +640,7 @@ export class SoundWatcher {
     // on. Each reads its own counter or phase transition, so a hit never sounds like a clang.
     if (sim.boss !== null) {
       const boss = sim.boss.status()
+      clockmakerSounds(this.clockmaker, boss.clockmaker ?? null, out)
       if (this.ox !== null && boss.ox !== undefined) {
         // On a death step only the killing blow is heard: the respawn keeps it one step in the view.
         if (!died) oxSounds(this.ox, boss.ox, out)
