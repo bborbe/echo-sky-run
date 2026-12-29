@@ -40,7 +40,12 @@ export const ECHO_REFUSED_F = 72
  * than only saying no: jump first, then press C in the air. Uppercase because the overlay font has
  * no lowercase glyphs (bar the time suffix `s`).
  */
-export const ECHO_REFUSED_TEXT = 'JUMP THEN C'
+export const ECHO_REFUSED_TEXT = echoRefusedText('C')
+
+/** The refusal on the ground or a net: jump first, then the Echo key the player has set. */
+export function echoRefusedText(key: string): string {
+  return `JUMP THEN ${key}`
+}
 /**
  * The refusal with the air charge spent: touch the ground to refill it. `JUMP THEN C` is wrong advice
  * to a player already in the air, and "land" is wrong to one standing on his own ghost or a windmill
@@ -174,6 +179,8 @@ export interface StepFacts {
   readonly echoPlaced: Box | null
   /** The Echo key was pressed and no Echo appeared. */
   readonly echoRefused: boolean
+  /** The Echo control's name on the device in use, for the JUMP THEN <key> bubble. */
+  readonly echoKey?: string
   /**
    * Why the press was refused, from the placement's own decision (`echoPlacement` in
    * `src/echo/echo.ts`): no charge left, a wall in the way, one Echo at a time, a rope net, or a
@@ -706,6 +713,7 @@ export class Juice {
       // guessing (world 4 fine-tuning list). The reason is the placement's own decision, shown as
       // it came; nothing here works it out again.
       const reason = f.echoRefusal ?? null
+      const refusedEcho = echoRefusedText(f.echoKey ?? 'C')
       if (reason === 'charge') {
         refuse(NO_CHARGE_TEXT)
       } else if (reason === 'wall') {
@@ -715,10 +723,10 @@ export class Juice {
         refuse(ONE_ECHO_TEXT)
       } else if (reason === 'ground' || reason === 'net') {
         // Only a refusal on the ground or on a net has "jump" as its fix.
-        refuse(ECHO_REFUSED_TEXT)
+        refuse(refusedEcho)
       } else if (f.grounded || f.onNet === true) {
         // A caller that predates the reason fact keeps the old wording.
-        refuse(ECHO_REFUSED_TEXT)
+        refuse(refusedEcho)
       }
     }
     if (f.flagGrew === true) {
@@ -776,7 +784,7 @@ export class Juice {
           this.ghostHintAge = 0
         }
         this.ghostHintAge += 1
-        refuse(ECHO_REFUSED_TEXT, ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge))
+        refuse(echoRefusedText(f.echoKey ?? 'C'), ECHO_REFUSED_F - Math.min(GHOST_HINT_FADE_F, this.ghostHintAge))
       }
     } else if (this.ghostHintOn) {
       this.ghostHintOn = false

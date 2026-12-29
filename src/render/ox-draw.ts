@@ -372,6 +372,32 @@ function hintEcho(ctx: CanvasRenderingContext2D, x: number, y: number): void {
 /** The dashed ride's start place: Pip's middle at the room's spawn on the grate (x 176..188). */
 const HINT_START_MID = 182
 
+/** A small keycap with the Echo control's name, shown beside the dashed Pip at the jump apex. */
+function nameMark(ctx: CanvasRenderingContext2D, x: number, y: number, name: string): void {
+  if (name === 'C') {
+    cMark(ctx, x, y)
+    return
+  }
+  const w = Math.max(11, textWidth(name) + 6)
+  ctx.fillStyle = HINT_RIM
+  ctx.fillRect(x - 1, y - 1, w + 2, 13)
+  ctx.fillStyle = HINT
+  ctx.fillRect(x, y, w, 11)
+  ctx.fillStyle = HINT_RIM
+  let gx = x + Math.floor((w - textWidth(name)) / 2)
+  for (const ch of name) {
+    const glyph = FONT[ch]
+    if (glyph !== undefined) {
+      for (let gy = 0; gy < GLYPH_H; gy++) {
+        for (let cx = 0; cx < GLYPH_W; cx++) {
+          if (glyph[gy][cx] !== '.') ctx.fillRect(gx + cx, y + 2 + gy, 1, 1)
+        }
+      }
+    }
+    gx += GLYPH_W + GLYPH_GAP
+  }
+}
+
 /** A small keycap with the Echo key's C, shown beside the dashed Pip at the jump apex. */
 function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   ctx.fillStyle = HINT_RIM
@@ -395,7 +421,7 @@ function cMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
  * drifts with the new wind to the generator it opens, and the leap lands on it. Drawn in front of the
  * wind and behind Pip, so nobody takes it for the real Pip or Echo.
  */
-export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
+export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView, echoKey = 'C'): void {
   const p = view.hint
   if (p < 0) return
   const startCycle = (((view.frames - p) % OX_CYCLE_F) + OX_CYCLE_F) % OX_CYCLE_F
@@ -447,7 +473,7 @@ export function drawOxHint(ctx: CanvasRenderingContext2D, view: OxView): void {
   }
   if (echoShown) hintEcho(ctx, echoX, echoTop)
   hintPip(ctx, mid, feet, pose)
-  if (showC) cMark(ctx, Math.round(mid) + 10, Math.round(feet) - 30)
+  if (showC) nameMark(ctx, Math.round(mid) + 10, Math.round(feet) - 30, echoKey)
 }
 
 /** The two wall fans the lever turns: the Tempest Works wheels of this room (col 0.6 / 22.4, row 5.0). */

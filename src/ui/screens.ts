@@ -340,7 +340,13 @@ export function isVolumeRow(item: MenuItem | undefined): boolean {
  * the way to change it off the screen itself instead of guessing. The volume rows keep their slider
  * line; every other row names the keys that change it, and the BACK row says only that it goes back.
  */
-export function settingsHintFor(item: MenuItem | undefined): string {
+export function settingsHintFor(item: MenuItem | undefined, keys?: { readonly controls?: string; readonly back?: string }): string {
+  const base = settingsHintBase(item)
+  if (keys?.back === undefined) return base
+  return base.replace(/ESC/g, keys.back)
+}
+
+function settingsHintBase(item: MenuItem | undefined): string {
   if (item === undefined) return OVERLAY_TEXT.settingsHint
   if (isVolumeRow(item)) return OVERLAY_TEXT.settingsHint
   switch (item.id) {

@@ -106,10 +106,11 @@ import type { FixtureSprite } from './render/world.ts'
 import { freshSave, isClockmakerDefeated, isUnlocked, markSkipped, clearBestRun, MAX_BEST_RUN_FRAMES, readSave, recordBaronDefeated, recordBestRun, recordLevelBest, recordRelics, recordSectionBests, relicCountsFor, SAVE_KEY, sectionBests, storeSave, bestRunFor, bestTimeFor, bestTimesFor, unlockLevel, type Save } from './save/save.ts'
 import { browserSaveLocks } from './save/save-lock.ts'
 import { SaveSession } from './save/save-session.ts'
-import { createControlsCard, ECHO_HINT } from './ui/controls-card.ts'
+import { createControlsCard, echoHint } from './ui/controls-card.ts'
+import { hintNames, renderHint } from './ui/hint-text.ts'
 import { movesOfLevel } from './ui/level-moves.ts'
 import { escapeLeavesFullscreen, toggleFullscreen, watchFullscreen } from './ui/fullscreen.ts'
-import { padButtonName } from './ui/gamepad.ts'
+import { controlName, padButtonName } from './ui/gamepad.ts'
 import { isPadEvent, isPadJumpEvent, mountGamepad } from './ui/gamepad-shell.ts'
 import {
   defaultSettings,
@@ -118,7 +119,7 @@ import {
   SPEEDS,
   type Settings,
 } from './settings/settings.ts'
-import { backCodes, bindRefusal, isHeld, nextAction, rebind, type Action, keyName } from './ui/bindings.ts'
+import { backCodes, bindRefusal, isHeld, loadKeyLayout, nextAction, noteKeyLetter, rebind, type Action, keyName } from './ui/bindings.ts'
 import { createHeldKeys, pressKey, readLevelInput, releaseKey, type KeyEdge } from './ui/level-input.ts'
 import { CONFIRM_CODES, isLevelKey, routeKeyDown } from './ui/key-route.ts'
 import { mouseWorksOn, rowAt, toPicture, type RowBox } from './ui/pointer.ts'
@@ -208,6 +209,7 @@ if (resolution.kind === 'unknown') {
  * load; every change goes back through `saveSettings`.
  */
 let settings: Settings = loadSettings(storage())
+void loadKeyLayout(typeof navigator === 'undefined' ? undefined : (navigator as unknown as { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }))
 
 /**
  * Sound. The bank renders in a worker from page load; the context is created right after the first
@@ -674,6 +676,8 @@ const controls = createControlsCard(document.body, {
   // The card names only the moves the level it opens over has: a level without nets never says
   // "Climb rigging", and the old Spin jump row is on no level.
   moves: () => movesOfLevel((findLevel(currentLevel) ?? findTestRoom(currentLevel))?.rows ?? []),
+  // The keys the player really set, read every time the card opens.
+  bindings: () => settings.bindings,
 })
 
 /** The name tag each tier's ghost carries. Uppercase because the font has no lowercase. */
@@ -944,6 +948,13 @@ function levelHint(): string | undefined {
   return findLevel(currentLevel)?.hint ?? findTestRoom(currentLevel)?.hint
 }
 
+/** The hint line as shown: its key placeholders filled with the controls the player has set. */
+function levelHintLine(): string {
+  const names = hintNames(controls.isPad(), settings.bindings)
+  const own = levelHint()
+  return own === undefined ? echoHint(names.echo) : renderHint(own, names)
+}
+
 /**
  * The sign's hint. It sits over the level rather than pausing it: the player is about to attempt the
  * gap, and a modal at that moment is a worse interruption than a line at the bottom of the screen.
@@ -952,7 +963,7 @@ function showSignHint(): void {
   const el = document.createElement('div')
   el.id = 'echo-hint'
   // The level's own lesson when it declares one; 1-1's platform hint otherwise.
-  el.textContent = levelHint() ?? ECHO_HINT
+  el.textContent = levelHintLine()
   el.style.cssText = signLineStyle(artKitFor(currentLevel))
   document.body.append(el)
   signHintEl = el
@@ -1033,7 +1044,7 @@ function updateHintStone(sim: SimState): void {
       'background:rgba(20,30,40,.92);color:#5dbb63;font:13px ui-monospace,monospace;z-index:10;max-width:80vw'
     document.body.append(hintEl)
   }
-  hintEl.textContent = levelHint() ?? ECHO_HINT
+  hintEl.textContent = levelHintLine()
 }
 
 /** The lamp hint's line: after a wasted ghost the lamp holds the ghost again and the way back is open. */
@@ -1705,6 +1716,7 @@ function advance(input: SimInput): void {
     // and never works the reason out a second time.
     echoRefused: sim.echoRefusal !== null,
     echoRefusal: sim.echoRefusal?.reason ?? null,
+    echoKey: controlName(controls.isPad(), settings.bindings, 'echo'),
     echoWall:
       sim.echoRefusal !== null && sim.echoRefusal.reason === 'wall' && sim.echoRefusal.box !== undefined
         ? { box: sim.echoRefusal.box, parts: sim.echoRefusal.parts ?? [] }
@@ -2481,6 +2493,10 @@ function menuView(): MenuView | null {
           : undefined,
     tileBackdrop: screen === 'settings' && settingsFrom === 'tiles' ? true : undefined,
     endingClock: screen === 'clockending' ? clockEndingClock() : undefined,
+    keys: {
+      controls: controlName(controls.isPad(), settings.bindings, 'controls'),
+      back: controlName(controls.isPad(), settings.bindings, 'pause'),
+    },
     // The tile screen a player really sees: once the game is finished, the finished mark sits by its
     // title and on the Clockmaker's tile (5-B, drawn as soon as that level is in the catalogue).
     finished: screen === 'tiles' && !mapMode && isClockmakerDefeated(save) ? true : undefined,
@@ -2509,6 +2525,9 @@ function menuView(): MenuView | null {
 }
 
 window.addEventListener('keydown', (event) => {
+  // Remember the real letter each key produces on this keyboard (German KeyY gives z, KeyZ gives y),
+  // so the key names shown follow the layout in use.
+  noteKeyLetter(event.code, event.key)
   // While the FEEDBACK note box is open every key belongs to it: Enter keeps the note, Esc goes back
   // without it, and any other key types into the field — none reaches the game (no movement, no
   // shortcut, no pause toggle).

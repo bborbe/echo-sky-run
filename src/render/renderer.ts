@@ -158,6 +158,8 @@ export interface MenuView {
   readonly tileScroll?: number
   /** Seconds into The Clockmaker's ending, while the `clockending` screen is up. */
   readonly endingClock?: number
+  /** The control names the menu hints show: the controls key and the back (pause) key. */
+  readonly keys?: { readonly controls: string; readonly back: string }
   /**
    * True once The Clockmaker is beaten: the tile screen draws the finished mark by its title and on
    * the finished level's tile (`finishedNode`), the screen a normal player really sees.
@@ -1035,14 +1037,17 @@ export class Renderer {
     const heading = view.screen === 'results' ? resultsHeading(view.world) : MENU_HEADING[view.screen]
     // The settings screen's footer line names how the selected row is changed; the panel is sized
     // for the widest line it can show, so moving the selection never resizes the panel.
-    const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index]) : MENU_HINT[view.screen]
+    const keys = view.keys
+    const menuHint = (screen: Exclude<GameScreen, 'level' | 'clockending'>): string =>
+      screen === 'pause' && keys !== undefined ? OVERLAY_TEXT.pausedControls.replace('H', keys.controls) : MENU_HINT[screen]
+    const hint = view.screen === 'settings' ? settingsHintFor(view.items[view.index], keys) : menuHint(view.screen)
     const subtitle: string | null = null
     const stats = view.screen === 'results'
     const sliders = view.screen === 'settings'
 
     let contentW = Math.max(textWidth(heading), textWidth(hint))
     if (view.screen === 'settings') {
-      for (const item of view.items) contentW = Math.max(contentW, textWidth(settingsHintFor(item)))
+      for (const item of view.items) contentW = Math.max(contentW, textWidth(settingsHintFor(item, keys)))
     }
     if (subtitle !== null) contentW = Math.max(contentW, textWidth(subtitle))
     for (const item of view.items) {

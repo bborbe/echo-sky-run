@@ -264,7 +264,7 @@ export const LEVEL_META = {
   role: 'develop',
   hero: LEVEL_2_2_HERO,
   sectionBounds: LEVEL_2_2_SECTION_BOUNDS,
-  hint: 'a lift rises while you stand on it — jump, leave a slow Echo with C, and it glides under the crane’s stack',
+  hint: 'a lift rises while you stand on it — jump, leave a slow Echo with {echo}, and it glides under the crane’s stack',
   echoMomentum: true,
   echoByRunKey: true,
   wholeGhostPresses: true,

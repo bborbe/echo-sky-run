@@ -5,10 +5,17 @@
 // nets does not tell the player to climb rigging, and the old `Spin jump` row — a move the game does
 // not have — is gone from every level.
 
+import { keyName, type Bindings } from './bindings.ts'
+import { padButtonName } from './gamepad.ts'
 import { LEVEL_MOVES, moveRows, type LevelMove } from './level-moves.ts'
 
+/** The Echo line with the Echo key's name: today's words with the default C. */
+export function echoHint(key: string): string {
+  return `${key} leaves a ghost platform where you are — jump on it`
+}
+
 /** The one line that explains the twist. It is the whole reason the card exists. */
-export const ECHO_HINT = 'C leaves a ghost platform where you are — jump on it'
+export const ECHO_HINT = echoHint('C')
 
 export interface ControlsCard {
   show(): void
@@ -32,6 +39,8 @@ export interface ControlsCardOptions {
    * level it is over. Absent shows every move the game can have (the full card).
    */
   moves?: () => readonly LevelMove[]
+  /** The player's key bindings, read every time the card opens so a rebind shows at once. */
+  bindings?: () => Bindings
 }
 
 const STYLE_ID = 'controls-card-style'
@@ -97,7 +106,8 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
 
   function render(): void {
     list.replaceChildren()
-    const rows = moveRows(options.moves?.() ?? LEVEL_MOVES)
+    const bindings = options.bindings?.()
+    const rows = moveRows(options.moves?.() ?? LEVEL_MOVES, bindings)
     for (const row of rows) {
       const dt = document.createElement('dt')
       dt.textContent = row.action
@@ -105,9 +115,11 @@ export function createControlsCard(root: HTMLElement, options: ControlsCardOptio
       dd.textContent = pad ? row.pad : row.keys
       list.append(dt, dd)
     }
+    hint.textContent = bindings === undefined ? ECHO_HINT : echoHint(pad ? padButtonName('echo') : keyName(bindings.echo[0] ?? 'KeyC'))
+    const controlsKey = bindings === undefined ? 'H' : keyName(bindings.controls[0] ?? 'KeyH')
     footer.textContent = pad
       ? 'View / Back — controls again · any button — start'
-      : 'H — controls again · any key — start'
+      : `${controlsKey} — controls again · any key — start`
     card.dataset.layout = pad ? 'pad' : 'keyboard'
   }
 

@@ -295,7 +295,7 @@ export const LEVEL_META = {
   sectionBounds: LEVEL_1_3_SECTION_BOUNDS,
   // For a sign (`i`), of which the level has none: it teaches by the glasshouse. Without this line a sign
   // put here would teach 1-1's platform.
-  hint: 'a red-eyed bot runs to the nearest of you two — leave an Echo with C, and slip past while it is there',
+  hint: 'a red-eyed bot runs to the nearest of you two — leave an Echo with {echo}, and slip past while it is there',
   artKit: ART_KIT,
   // The flag before the dip, so that the Gust-Wing's first touch is free. The one at the tower stands past the
   // middle too, but there he stays as he is.

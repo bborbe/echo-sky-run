@@ -2800,7 +2800,7 @@ export class WorldPainter {
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)
     if (state.ox !== undefined) drawOxLamps(ctx, state.ox)
     // The dashed ride in front of the ox and the wind's streaks, behind the real Pip and Echo.
-    if (state.ox !== undefined) drawOxHint(ctx, state.ox)
+    if (state.ox !== undefined) drawOxHint(ctx, state.ox, state.echoKey ?? DEFAULT_ECHO_KEY)
     for (const c of state.glassCases ?? []) if (c.dark !== true) drawCaseFrame(ctx, c, this.palette)
     this.crown?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames, juice.reducedMotion)
     this.thirteenth?.drawShown(ctx, viewW, camX, juice.reducedMotion ? 0 : state.frames)

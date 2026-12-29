@@ -5,6 +5,7 @@
 // Pure and DOM-free: the card, the tests and the level table all read the same function.
 
 import { isRigging, STEAM_TURTLE } from '../physics/tilemap.ts'
+import { ACTIONS, DEFAULT_BINDINGS, keyName, type Bindings } from './bindings.ts'
 
 /** A move a level can have. */
 export type LevelMove = 'move' | 'jump' | 'climb' | 'run' | 'carry' | 'echo'
@@ -49,13 +50,53 @@ export function movesOfLevel(rows: readonly string[]): readonly LevelMove[] {
   return LEVEL_MOVES.filter((move) => (move === 'climb' ? climb : move === 'carry' ? carry : true))
 }
 
-/** The card rows for a set of moves, in order, ending with the controls key. */
-export function moveRows(moves: readonly LevelMove[]): readonly MoveRow[] {
+/** True when the bindings are still the game's defaults, code for code. */
+function areDefaultBindings(bindings: Bindings): boolean {
+  return ACTIONS.every((action) => {
+    const a = bindings[action]
+    const b = DEFAULT_BINDINGS[action]
+    return a.length === b.length && a.every((code, i) => code === b[i])
+  })
+}
+
+const names = (codes: readonly string[]): string => codes.map(keyName).join(' / ')
+
+/**
+ * A row's keyboard keys, from the bindings the player really has. With the default bindings it is
+ * today's text exactly; once a key is rebound the row names the keys really set for the move.
+ */
+export function moveRowKeys(move: LevelMove, bindings: Bindings): string {
+  if (areDefaultBindings(bindings)) return ROWS[move].keys
+  switch (move) {
+    case 'move':
+      return `${names(bindings.left)} / ${names(bindings.right)}`
+    case 'jump':
+      return names(bindings.jump)
+    case 'climb':
+      return `${names(bindings.up)} / ${names(bindings.down)}`
+    case 'run':
+    case 'carry':
+      return names(bindings.run)
+    case 'echo':
+      return names(bindings.echo)
+  }
+}
+
+/** The controls row's keyboard key: today's H with the default bindings, else the key really set. */
+export function controlsRowKeys(bindings: Bindings): string {
+  return areDefaultBindings(bindings) ? CONTROLS_ROW.keys : names(bindings.controls)
+}
+
+/**
+ * The card rows for a set of moves, in order, ending with the controls key. Without `bindings` the
+ * default labels are returned as they always were.
+ */
+export function moveRows(moves: readonly LevelMove[], bindings?: Bindings): readonly MoveRow[] {
   const rows: MoveRow[] = []
   for (const move of moves) {
     // A level with a shell names carry in the same row, so the plain Run row stands down.
     if (move === 'run' && moves.includes('carry')) continue
-    rows.push(ROWS[move])
+    rows.push(bindings === undefined ? ROWS[move] : { ...ROWS[move], keys: moveRowKeys(move, bindings) })
   }
-  return [...rows, CONTROLS_ROW]
+  return [...rows, bindings === undefined ? CONTROLS_ROW : { ...CONTROLS_ROW, keys: controlsRowKeys(bindings) }]
 }

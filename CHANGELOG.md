@@ -8,6 +8,10 @@ Please choose versions by [Semantic Versioning](http://semver.org/).
 * MINOR version when you add functionality in a backwards-compatible manner, and
 * PATCH version when you make backwards-compatible bug fixes.
 
+## Unreleased
+
+- feat: every text and picture that names a key now shows the control the player has really set — the Echo key on the controls card and its hint line, the JUMP THEN <key> refusal bubble (keeper included), the level hint lines, the settings footer's back key, the pause menu's controls key, the warp and ox hints and the keycaps on signs, boards and boss hints — through the shared key-name function; with the default bindings every line and picture stays exactly as before. The keycap letters follow the keyboard layout when the browser gives it (`navigator.keyboard.getLayoutMap`, or the letter of a captured key press, so German KeyY shows Z and KeyZ shows Y), and fall back to today's names otherwise.
+
 ## v0.74.0
 
 - feat: B-2 The Sleeping Fountain wears the bonus world's look (The Thirteenth Hour): the snow ground, the navy starry sky, the sleeping town behind the play layer, the bell tower behind the spawn and the sleeping fountain at the start (col 11, drawing only), and plays its music, "Snow Lullaby" (track thirteenth-hour); the goal flag keeps its World 5 gold, the gears read one step lighter (steelLight) on the night sky; the streams show their current with arrows (right in '}' water, left in step 7's turned stream); the five gear-gate pairs (8-21, 61-76, 92-107, 134-143, 157-172) get the cable, the one flash and the gate-shut sound as B-1's pair does, the four whose gear row misses the gate declaring `bend` so the cable turns at the gate's column and ends at the gate's edge
