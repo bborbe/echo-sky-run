@@ -17,8 +17,9 @@
  */
 
 import type { AutopilotDriver } from '../../autopilot-driver.ts'
-import type { SimInput, SimState } from '../../game/sim.ts'
+import { createSim, stepSim, type SimInput, type SimState } from '../../game/sim.ts'
 import { PLAYER_W, TILE } from '../../physics/constants.ts'
+import { parseLevel } from '../../physics/tilemap.ts'
 import type { AutopilotRun } from '../../toolkit/autopilot.ts'
 import type { LevelToolkitProfile } from '../../toolkit/level.ts'
 import { LEVEL_META, LEVEL_ROWS } from './test-b-1.level.ts'
@@ -30,7 +31,7 @@ export type Script<Result = void> = Generator<SimInput, Result, void>
 
 const T = TILE
 
-const key = (
+export const key = (
   dir: -1 | 0 | 1,
   o: { j?: boolean; jp?: boolean; c?: boolean; sprint?: boolean } = {},
 ): SimInput => ({
@@ -49,16 +50,16 @@ export type Move = (sim: SimState, f: number) => SimInput | null
  * Stand still for `n` frames. `wait(0)` keeps the designer's pause points (`P(o)` in the paper route)
  * in place with no pause: the recorded run is the one without hesitations.
  */
-const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
+export const wait = (n: number): Move => (_, f) => (f < n ? key(0) : null)
 
 /** Run in `dir` until Pip reaches `x` tiles (not waiting for him to stop). */
-const go = (dir: 1 | -1, x: number, sprint: boolean): Move => (s) => {
+export const go = (dir: 1 | -1, x: number, sprint: boolean): Move => (s) => {
   if (dir > 0 ? s.player.x >= x * T : s.player.x <= x * T) return null
   return key(dir, { sprint })
 }
 
 /** Brake to a standstill at `x` tiles (within `tol` px); the braking distance is the player's own. */
-const settle = (x: number, tol = 0.4): Move => (s, f) => {
+export const settle = (x: number, tol = 0.4): Move => (s, f) => {
   const p = s.player
   const dx = x * T - p.x
   if (Math.abs(dx) <= tol && Math.abs(p.vx) < 0.1) return null
@@ -77,7 +78,7 @@ const settle = (x: number, tol = 0.4): Move => (s, f) => {
  * `dir` may read the live sim (step 4 steers onto the shelf). Holding the jump through the landing on an
  * Echo springs off it again, so one hop is the step up to the shelf.
  */
-const hop = (
+export const hop = (
   dir: -1 | 0 | 1 | ((s: SimState) => -1 | 0 | 1),
   o: { hold?: number; c?: number; sprint?: boolean } = {},
 ): Move => {
@@ -92,7 +93,7 @@ const hop = (
   }
 }
 
-const waitFor = (pred: (s: SimState) => boolean, cap = 300): Move => (s, f) =>
+export const waitFor = (pred: (s: SimState) => boolean, cap = 300): Move => (s, f) =>
   pred(s) || f >= cap ? null : key(0)
 
 /** Run right and hop whatever blocks the way (a step, a stair) until `x` tiles, on the ground. */
@@ -308,21 +309,7 @@ function parts(fast: boolean): readonly (readonly Move[])[] {
       run(1, 128.1),
     ],
     // Step 5 "The combination" (cols 128-160): ride the first ghost over the beetle, leave the second at the far lamp, gate 157, flag 161.
-    [
-      wait(0),
-      wait(0),
-      run(1, 138.9),
-      hopUp(0, { c: 6, hold: 8 }),
-      waitFor((s) => s.player.x >= 148.7 * T || s.deaths > 0, 260),
-      hopUp(1, { hold: 8 }),
-      run(1, 151.1),
-      (s) => (s.player.grounded && !s.player.onPlatform ? null : key(0)),
-      wait(0),
-      hopUp(0, { c: 5, hold: 8 }),
-      run(1, 155.9),
-      waitFor((s) => s.switches.doors.find((d) => d.x === 157 * T)?.open === true, 200),
-      run(1, 161.1),
-    ],
+    step5(fast),
     // Step 6 "The race" (cols 161-202): high ghost on gear 171, gate 178, ghost over the belt at the C window,
     // ride over the beetle and the pit, bell gate 197, the bell at 200.
     [
@@ -339,6 +326,76 @@ function parts(fast: boolean): readonly (readonly Move[])[] {
       bell(),
     ],
   ]
+}
+
+/**
+ * Step 5 "The combination" (cols 128-160): ride the first ghost over the beetle, leave the second at
+ * the far lamp, gate 157, flag 161. `firstGhostRunTo` is the column Pip runs to before the hop that
+ * leaves the first ghost (the designer's 138.9); `standAtFarLamp` frames are stood on the far lamp
+ * before the second ghost is left (0 in the designer's run). The lamp-life test plays the room at the
+ * operator's pace through the two.
+ */
+function step5(fast: boolean, firstGhostRunTo = 138.9, standAtFarLamp = 0, firstPressF = 6): readonly Move[] {
+  const sprint = fast
+  const run = (dir: 1 | -1, x: number, sp = sprint): Move => go(dir, x, sp)
+  const hopUp = (dir: -1 | 0 | 1 | ((s: SimState) => -1 | 0 | 1), o: { hold?: number; c?: number; sprint?: boolean } = {}): Move =>
+    hop(dir, { ...o, sprint: o.sprint ?? sprint })
+  return [
+    wait(0),
+    wait(0),
+    run(1, firstGhostRunTo),
+    hopUp(0, { c: firstPressF, hold: 8 }),
+    waitFor((s) => s.player.x >= 148.7 * T || s.deaths > 0, 260),
+    hopUp(1, { hold: 8 }),
+    run(1, 151.1),
+    (s) => (s.player.grounded && !s.player.onPlatform ? null : key(0)),
+    wait(standAtFarLamp),
+    hopUp(0, { c: 5, hold: 8 }),
+    run(1, 155.9),
+    waitFor((s) => s.switches.doors.find((d) => d.x === 157 * T)?.open === true, 200),
+    run(1, 161.1),
+  ]
+}
+
+/** The step 5 moves alone, for the longer-life test: `firstGhostRunTo`, `standAtFarLamp` and `firstPressF` as `step5` takes them. */
+export function testB1Step5Moves(firstGhostRunTo = 138.9, standAtFarLamp = 0, firstPressF = 6): readonly Move[] {
+  return step5(false, firstGhostRunTo, standAtFarLamp, firstPressF)
+}
+
+/** Play the designer route's first `steps` steps (1-7) through the real step: the sim is left where that step ends. */
+export function playTestB1Steps(sim: SimState, steps: number): void {
+  for (const part of parts(false).slice(0, steps)) for (const input of follow(sim, part)) stepSim(sim, input)
+}
+
+/** Play the designer route's steps 1-4 (cols 0-127) through the real step: the sim is left at step 5's flag. */
+export function playTestB1ToStep5(sim: SimState): void {
+  playTestB1Steps(sim, 5)
+}
+
+/** Play a list of moves through the real step, calling `onFrame` after each step (the lamp-life test's timing read). */
+export function playTestB1Moves(sim: SimState, plan: readonly Move[], onFrame?: (sim: SimState) => void): void {
+  for (const input of follow(sim, plan)) {
+    stepSim(sim, input)
+    onFrame?.(sim)
+  }
+}
+
+/** The per-frame inputs a plan gives from the sim's current state, one at a time (the caller steps the sim). */
+export function* testB1Follow(sim: SimState, plan: readonly Move[]): Generator<SimInput, void, void> {
+  yield* follow(sim, plan)
+}
+
+/** The per-frame inputs of the designer route's first `steps` steps (1-7), recorded from the level's own start. */
+export function testB1StepsInputs(steps: number): SimInput[] {
+  const sim = createSim(parseLevel(LEVEL_ROWS), undefined, TEST_B_1_PROFILE.rules)
+  const inputs: SimInput[] = []
+  for (const part of parts(false).slice(0, steps)) {
+    for (const input of follow(sim, part)) {
+      inputs.push(input)
+      stepSim(sim, input)
+    }
+  }
+  return inputs
 }
 
 /** Play a list of moves through the real step, stopping on a death or the goal. */

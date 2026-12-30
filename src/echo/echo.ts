@@ -78,6 +78,12 @@ export interface Echo {
    */
   readonly maxLife?: number
   /**
+   * The life the timer ring measures against, when a lamp gave this Echo a life of its own (B-1 step
+   * 5's first lamp, 330 f): the ring empties over this life. Absent on every other Echo — a 360 f
+   * Echo from the lifetime assist or 1-S keeps the shipped ring (full for its first 120 frames).
+   */
+  ringLife?: number
+  /**
    * Horizontal speed in px/frame, set at placement from Pip's own speed when the level opts into the
    * momentum Echo (`SimRules.momentumEcho`). Absent on a static Echo — world 1's — and zeroed when it
    * hits a wall.
@@ -161,6 +167,8 @@ export interface EchoMouthSpec {
  */
 export interface EchoPlacementOptions {
   readonly lifeFrames?: number
+  /** The life the timer ring measures against when a lamp gave this Echo a life of its own (see `Echo.ringLife`). */
+  readonly ringLife?: number
   readonly oneAtATime?: boolean
   readonly momentumVx?: number | null
   readonly maxEchoes?: number
@@ -455,6 +463,7 @@ export function echoPlacement(
   // compacts in place, so this stays allocation-free like `tickEchoes`.
   if (field.echoes.length >= maxEchoes) field.echoes.shift()
   const echo: Echo = { x: box.x, y: box.y, prevX: box.x, prevY: box.y, w: ECHO_W, h: ECHO_H, ghostH: player.h, life: lifeFrames, maxLife: lifeFrames }
+  if (options.ringLife !== undefined) echo.ringLife = options.ringLife
   if (box.x !== raw.x || box.y !== raw.y) {
     echo.pullFromX = raw.x
     echo.pullFromY = raw.y

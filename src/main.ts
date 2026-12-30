@@ -29,7 +29,7 @@ import {
 } from './render/art-store.ts'
 import { CLOCKMAKER_ENDING_IGNORE_SKIP_S, CLOCKMAKER_ENDING_MUSIC, CLOCKMAKER_ENDING_TOTAL_S, CLOCKMAKER_LAST_TICK_S, CLOCKMAKER_MUSIC_START_S, CLOCKMAKER_TICK_S, clockmakerEndingDone, clockmakerEndingSkippable } from './render/clockmaker-ending.ts'
 import { mountUnknownLevel } from './debug/unknown-level.ts'
-import { EchoHold, echoLifeFor } from './echo/echo.ts'
+import { EchoHold } from './echo/echo.ts'
 import { applyRunStart, hasRunStart, type RunStart } from './game/run-start.ts'
 import { FISTS_FIST_LEFT_X, FISTS_FIST_RIGHT_X, FISTS_FIST_W, FISTS_FLOOR_Y } from './boss/fists.ts'
 import { keeperEndingCue, keeperEndingInput, type KeeperField } from './boss/keeper-field.ts'
@@ -1705,9 +1705,10 @@ function advance(input: SimInput): void {
 
   stompFacts.length = 0
   for (const e of sim.stomped) stompFacts.push({ kind: e.kind, x: e.x, y: e.y, w: e.w, h: e.h })
-  // The life the step gave it, the level's own where it has one (1-S), less the step it has aged.
-  const newLife = (sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)) - 1
-  const placed = sim.field.echoes.find((e) => e.life === newLife) ?? null
+  // The life the step gave it, the level's own where it has one (1-S) or the lamp's own where the
+  // room gives one (B-1 step 5's first lamp, 330 f), less the step it has aged. Read from the Echo's
+  // own `maxLife`, so one number for the whole level is not assumed.
+  const placed = sim.field.echoes.find((e) => e.maxLife !== undefined && e.life === e.maxLife - 1) ?? null
   let blockHit: { col: number; row: number } | null = null
   if (sim.usedBlocks.size > blocksBefore) {
     let last = ''
@@ -3435,6 +3436,7 @@ function frame(now: number): void {
     echoRelightF: sim.echoRelightF,
     lampGhost: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhost,
     lampGhosts: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampGhosts,
+    lampEchoes: roomLamps(sim.rules.echoRooms, sim.echoRoom).length === 0 ? undefined : sim.lampEchoes,
     echoRoom: sim.echoRoom,
     checkpoints: sim.checkpoints,
     gateCues: sim.rules.gateCues,

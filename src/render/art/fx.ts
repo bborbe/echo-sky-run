@@ -73,14 +73,18 @@ export function ghostMask(pip: Mask): Mask {
 /** Segments in the timer ring. */
 export const RING_SEGMENTS = 8
 
-/** How much of the Echo's life is left, 1 at placement and 0 when it vanishes. */
-export function ringFraction(life: number): number {
-  return Math.max(0, Math.min(1, life / ECHO_LIFE_F))
+/**
+ * How much of the Echo's life is left, 1 at placement and 0 when it vanishes. `maxLife` is the life
+ * the Echo was placed with (its own `maxLife`): a lamp room may give one ghost a longer life (B-1
+ * step 5's first lamp, 330 f), and its ring must empty over that life, not over the shipped 240 f.
+ */
+export function ringFraction(life: number, maxLife: number = ECHO_LIFE_F): number {
+  return Math.max(0, Math.min(1, life / Math.max(1, maxLife)))
 }
 
 /** Segments still lit for a life value — the ring empties clockwise from the top. */
-export function litSegments(life: number): number {
-  return Math.max(0, Math.ceil(ringFraction(life) * RING_SEGMENTS - 1e-9))
+export function litSegments(life: number, maxLife: number = ECHO_LIFE_F): number {
+  return Math.max(0, Math.ceil(ringFraction(life, maxLife) * RING_SEGMENTS - 1e-9))
 }
 
 /** The ring's size: a 13×13 clock face, a dark rim around lit (bright) and spent (deep cyan) segments. */
