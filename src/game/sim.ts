@@ -442,7 +442,9 @@ export interface BossHook {
    * its column through to the key's side, never stuck and never hurt). Absent on every other boss.
    */
   pushOut?(player: PlayerState, map: TileMap, solids: readonly Box[]): void
-  /** True where Pip can never win from and only a blow would send him back: with the invincible assist the room restarts instead. */
+  /** True where Pip can never win from and only a blow would send him back (room 4's floor before the shutter).
+   *  The sim asks when he has no ghost left: with the invincible assist it restarts the room; without it, if
+   *  the lamp is home, it hands the lamp's ghost back to him. */
   stranded?(player: PlayerState): boolean
   /**
    * Put the fight where a debug spawn starts it before any step runs, so a `&freeze=1` still shows the
@@ -1551,9 +1553,13 @@ export function cancelEchoFeedback(sim: SimState): void {
 export function respawnPlayer(sim: SimState): void {
   cancelEchoFeedback(sim)
   // A death or a room restart is no gate closing: the doors stay as master leaves them (stepSwitches
-  // shuts them on the step after), and only the bookkeeping is cleared — no flash state, and the next
+  // shuts them on the step after), and only the bookkeeping is cleared — no flash state (`shutF` for the
+  // levels that flash on the shut, `openF` for those that flash on the press, B-1 to B-3), and the next
   // stepSwitches does not record the reset's close as a shut (`resetStep`).
-  for (let i = 0; i < sim.switches.doors.length; i++) sim.switches.doors[i]!.shutF = undefined
+  for (let i = 0; i < sim.switches.doors.length; i++) {
+    sim.switches.doors[i]!.shutF = undefined
+    sim.switches.doors[i]!.openF = undefined
+  }
   sim.switches.resetStep = true
   sim.power = 'small'
   sim.invuln = 0

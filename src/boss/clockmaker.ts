@@ -298,7 +298,7 @@ void PENDULUM
  * below the slit bottom y 137 (the ghost box is 4 px high, so its top runs 108..149). */
 export const CM4_MOUTH_ZONE: Box = { x: 112, y: 108, w: 56, h: 41 }
 
-/** Room 4, The bellows duct: 30 columns, flat floor from col 9, the duct in the left end wall. */
+/** Room 4, The bellows duct: 27 columns, flat floor from col 9, the duct in the left end wall. */
 export const CM_ROOM4: ClockmakerRoomSpec = {
   room: 4,
   cols: 27,
@@ -359,7 +359,7 @@ export const CM4_LEVER: Box = { x: 96, y: 124, w: 16, h: 13 }
  * sprint jump from the ledge to a ghost at the apex, then a sprint jump from that ghost), so no
  * jump clears it; the visible part is y 0..192 (the picture runs it out at the top edge). */
 export const CM4_SHUTTER: Box = { x: 21 * TILE, y: -192, w: 16, h: 384 }
-/** The ledge above the way: cols 18..22 (x 288..368), top at row 4 (y 64). */
+/** The ledge above the way: cols 14..18 (x 224..304), top at row 4 (y 64). */
 export const CM4_LEDGE: Box = { x: 14 * TILE, y: 4 * TILE, w: 5 * TILE, h: TILE }
 /** The tin bird of the beat 4 show: launched at the duct mouth, it flies left to the lever and taps it. */
 export const CM4_BIRD_SPEED = 4
@@ -376,8 +376,8 @@ export const CM4_TAP_F = 188
 export const CM4_TAP_TO = 236
 /** How far the shutter hangs raised under the bird's weight, px: a gap lower than the small fox (14). */
 export const CM4_SHOW_LIFT = 10
-/** The glowing wire's path: up the wall from the lever (x 104) to the ceiling line (y 6), along it to
- * the shutter (x 392), down to the shutter's visible top. Drawing only. */
+/** The glowing wire's path: up the wall from the lever (x 104, y 124) to the ceiling line (y 6), along
+ * it to the shutter's middle (x 344), then 8 px down (to y 14). Drawing only. */
 export const CM4_WIRE_X0 = 104
 export const CM4_WIRE_X1 = 344
 export const CM4_WIRE_Y = 6

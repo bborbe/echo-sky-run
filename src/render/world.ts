@@ -2832,6 +2832,7 @@ export class WorldPainter {
     lampGhost?: 'home' | 'carried' | 'out'
     echoes: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly life?: number; readonly maxLife?: number }[]
     gold: boolean
+    echoKey?: string
   } = { reducedMotion: false, echoes: [], gold: false }
   /** The art kit the level opted into, or undefined for the original tiles. */
   private readonly kit: ArtKit | undefined
@@ -3088,6 +3089,7 @@ export class WorldPainter {
         gold = echoMouthReach(bx, by, mouth)
       }
       this.clockLook.gold = gold
+      this.clockLook.echoKey = state.echoKey ?? DEFAULT_ECHO_KEY
       drawClockmaker(ctx, cm, this.crown !== null && this.crown !== undefined, this.clockLook as ClockmakerLook)
     }
     if (state.roomPictures !== undefined) drawRoomPicturesOver(ctx, state.roomPictures, this.palette, view)

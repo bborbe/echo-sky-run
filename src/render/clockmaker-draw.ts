@@ -26,7 +26,8 @@ import {
   type CmMark,
 } from '../boss/clockmaker.ts'
 import { TILE } from '../physics/constants.ts'
-import { FONT, GLYPH_GAP, GLYPH_W } from './art/font.ts'
+import { FONT, GLYPH_GAP, GLYPH_H, GLYPH_W } from './art/font.ts'
+import { wrapKey } from './sign-keycap.ts'
 import {
   HARE_DIAL,
   HARE_FOOT,
@@ -130,6 +131,9 @@ export interface ClockmakerLook {
   }[]
   /** True when C would work right now: the dashed mouth box turns gold and solid. */
   readonly gold: boolean
+  /** The player's own bound Echo key name (`state.echoKey`, e.g. 'C', 'SPACE', 'CONTEXTMENU'): the gold
+   *  mouth box shows it, wrapped inside the box when it is long. Absent reads 'C'. */
+  readonly echoKey?: string
 }
 
 /** The default look, shared: no new object per frame. */
@@ -365,12 +369,12 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
     rect(ctx, ECHO, px, py, 14, 14, 0.3)
   }
   // Room 4's outline marks the real duct mouth (the pull's own reach): dashed cyan, or solid gold
-  // with a small C while C would work. The solid frame and the letter tell it beside the colour.
+  // with the player's Echo key while C would work. The solid frame and the key tell it beside the colour.
   if (v.room === 4) {
     if (look.gold) {
       frame(ctx, INK, bx - 2, by - 2, bw + 4, bh + 4, 2)
       frame(ctx, GOLD, bx - 1, by - 1, bw + 2, bh + 2, 2)
-      pixelTextOutlined(ctx, 'C', bx + bw - 10, by + 4, GOLD_LIGHT)
+      drawMouthKey(ctx, look.echoKey ?? 'C', bx, by, bw, bh)
       return
     }
     ctx.save()
@@ -393,6 +397,50 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
   ctx.strokeStyle = ECHO_RIM
   ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1)
   ctx.restore()
+}
+
+/** One key name's wrapped gold-mouth lines, and the box width (characters a line) they were wrapped for. */
+interface MouthKeyLines {
+  readonly max: number
+  readonly lines: readonly string[]
+}
+
+/** The gold mouth's wrapped key lines, kept per key name so a frame allocates nothing (a Map lookup). */
+const MOUTH_KEY_LINES = new Map<string, MouthKeyLines>()
+
+/** The most key names the gold mouth's cache keeps before it starts afresh (the bound Echo key is one). */
+const MOUTH_KEY_CACHE_MAX = 32
+
+/**
+ * The gold mouth's wrapped lines for `key` in a box `max` characters wide: short names on one line,
+ * long ones wrapped (7 characters a line in the 56 px box). Cached per key name and width — the same
+ * array comes back every frame, so drawing the gold box allocates nothing.
+ */
+export function mouthKeyLines(key: string, max: number): readonly string[] {
+  const hit = MOUTH_KEY_LINES.get(key)
+  if (hit !== undefined && hit.max === max) return hit.lines
+  const lines = wrapKey(key, max)
+  if (hit === undefined && MOUTH_KEY_LINES.size >= MOUTH_KEY_CACHE_MAX) MOUTH_KEY_LINES.clear()
+  MOUTH_KEY_LINES.set(key, { max, lines })
+  return lines
+}
+
+/**
+ * The player's own Echo key in the gold mouth box (room 4), right-aligned at its top-right corner:
+ * short names on one line, long ones wrapped inside the box (7 characters a line in its 56 px). 'C'
+ * draws at the same pixel as the fixed letter did (x = bx + bw - 10, y = by + 4). The lines come from
+ * `mouthKeyLines`, cached per key name, so a frame allocates nothing.
+ */
+function drawMouthKey(ctx: Ctx, key: string, bx: number, by: number, bw: number, bh: number): void {
+  const max = Math.max(1, Math.floor((bw - 10 + GLYPH_GAP) / (GLYPH_W + GLYPH_GAP)))
+  const lines = mouthKeyLines(key, max)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const x = bx + bw - 5 - textW(line)
+    const y = by + 4 + i * (GLYPH_H + 1)
+    if (y + GLYPH_H > by + bh) break
+    pixelTextOutlined(ctx, line, x, y, GOLD_LIGHT)
+  }
 }
 
 /** Room 4's miss arrow: the word and an arrow saying which way the missed ghost needs to go. */

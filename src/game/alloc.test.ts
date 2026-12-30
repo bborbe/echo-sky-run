@@ -8,6 +8,7 @@ import { parseLevel } from '../physics/tilemap.ts'
 import { createSim, stepSim, type SimInput } from './sim.ts'
 import { createFistsField } from '../boss/fists-field.ts'
 import { roomLamps } from './echo-rooms.ts'
+import { mouthKeyLines } from '../render/clockmaker-draw.ts'
 
 /**
  * The zero-allocation budget, asserted structurally.
@@ -254,5 +255,25 @@ describe('the physics hot path reuses its scratch objects', () => {
       stepSim(sim, RUN_RIGHT)
       expect(roomLamps(sim.rules.echoRooms, sim.echoRoom)).toBe(lamps)
     }
+  })
+})
+
+describe('the gold mouth box reuses its wrapped key lines per key name', () => {
+  it('the same key name and box width give back the same lines array every frame; another name gets its own, and the first name keeps its array', () => {
+    // The 56 px gold box of 5-B room 4 wraps at 7 characters a line.
+    const e = mouthKeyLines('E', 7)
+    expect(e).toEqual(['E'])
+    expect(mouthKeyLines('E', 7), 'same array on the next frame').toBe(e)
+    const long = mouthKeyLines('CONTEXTMENU', 7)
+    expect(long).toEqual(['CONTEXT', 'MENU'])
+    expect(mouthKeyLines('CONTEXTMENU', 7), 'the long name keeps its array').toBe(long)
+    expect(mouthKeyLines('E', 7), 'the first name still has its own array').toBe(e)
+    // A different box width is wrapped anew for that width (the box width is fixed in play) and cached in turn.
+    const narrow = mouthKeyLines('CONTEXTMENU', 5)
+    expect(narrow).toEqual(['CONTE', 'XTMEN', 'U'])
+    expect(mouthKeyLines('CONTEXTMENU', 5)).toBe(narrow)
+    const wide = mouthKeyLines('CONTEXTMENU', 7)
+    expect(wide).toEqual(['CONTEXT', 'MENU'])
+    expect(mouthKeyLines('CONTEXTMENU', 7)).toBe(wide)
   })
 })

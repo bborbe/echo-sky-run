@@ -125,7 +125,10 @@ export interface EchoRoomRule {
    * Echo is the throw (the left chamber, where the lamp is at hand); `'ground'` — STAND ON THE GROUND,
    * standing on the floor under the swing is thrown up, holding the way out (the right chamber, where
    * no Echo can be had). A touch inside another room's `won` place takes that room's line (the right
-   * chamber is room 3's won place), else the current room's own. Text only: the sim never reads it.
+   * chamber is room 3's won place); outside the current room's own won place the next room's line
+   * stands when that room names one (the left chamber on first arrival, still in room 3 before its
+   * flag is claimed, takes room 4's `'ghost'`); else the current room's own. Text only: the sim never
+   * reads it.
    */
   readonly airTouchLine?: AirTouchLine
   /**
@@ -330,9 +333,14 @@ export function inWonPlace(room: EchoRoomRule, x: number, y: number, h: number):
 
 /**
  * The line an air touch shows (5-3 3b): the line of the room whose won place Pip is in when that room
- * names one, else the current room's own line. The right chamber is room 3's won place and names
- * `'ground'`; the left chamber lies in no room's won place and uses the current room's line (room 4
- * names `'ghost'`; the fresh start at the left-chamber flag is room 4 through both chambers).
+ * names one; else, when the current room's own line belongs to its won place and Pip stands outside
+ * it, the next room's line when that room names one; else the current room's own line.
+ *
+ * The right chamber is room 3's won place and names `'ground'`; the left chamber lies in no room's
+ * won place — its lamp is at hand (col 78) and it names `'ghost'`, room 4's line. On first arrival
+ * from the ceiling, before the left-chamber flag (col 77) is claimed, Pip is still in room 3: the
+ * left chamber takes room 4's line, the next room's, not room 3's `'ground'`. A fresh start at the
+ * left-chamber flag is room 4 through both chambers.
  */
 export function airTouchLineAt(
   rooms: readonly EchoRoomRule[] | undefined,
@@ -346,7 +354,15 @@ export function airTouchLineAt(
     const r = rooms[i]!
     if (r.airTouchLine !== undefined && inWonPlace(r, x, y, h)) return r.airTouchLine
   }
-  return rooms[room]?.airTouchLine
+  const current = rooms[room]
+  if (current?.airTouchLine === undefined) return undefined
+  // The current room's line belongs to its own won place: standing outside it, the next room's line
+  // stands when that room names one (room 3 in the left chamber takes room 4's 'ghost').
+  if (current.won.length > 0 && !inWonPlace(current, x, y, h)) {
+    const next = rooms[room + 1]
+    if (next?.airTouchLine !== undefined) return next.airTouchLine
+  }
+  return current.airTouchLine
 }
 
 /** The Echo limit of room `index`, or undefined for a room without one (and for any other rule set). */

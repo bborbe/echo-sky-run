@@ -26,6 +26,7 @@ const WARN_LINE = '#ff9a2e'
 const WARN_SPARK = '#ffd34a'
 const WARN_RIM = '#2a1e14'
 const GOLD = '#ffd34a'
+const GOLD_LIGHT = '#fff2a8'
 const LAMP_GREEN = '#55d66b'
 const LAMP_AMBER = '#c98a2a'
 const LAMP_RED = '#ff4438'
@@ -39,6 +40,7 @@ interface LookOptions {
   readonly echoes?: ClockmakerLook['echoes']
   readonly leverHeld?: boolean
   readonly missHint?: 'higher' | 'lower' | 'closer' | null
+  readonly echoKey?: string
 }
 
 /** Draw room 4 at a cycle frame through the game's own painters, into a 432 x 224 local-room canvas. */
@@ -61,6 +63,7 @@ function drawAt(cycleF: number, o: LookOptions = {}) {
     lampGhost: o.lampGhost ?? 'out',
     echoes: o.echoes ?? [],
     gold: o.gold ?? false,
+    ...(o.echoKey !== undefined ? { echoKey: o.echoKey } : {}),
   }
   const origin = field.originOf(4)
   const px = new Pixels(432, 224)
@@ -182,6 +185,62 @@ describe('room 4 picture through the real painter: ring on the column, never on 
     expect(top(drawAt(60, { gold: false, lampGhost: 'carried' }).px), 'box is not gold when C would not work').not.toBe(GOLD)
   })
 
+  it('the gold mouth shows the player\'s own Echo key: C unchanged, another key drawn in the box, a long one wrapped inside it', () => {
+    const base = { gold: true, lampGhost: 'carried' as const }
+    const MX = CM4_MOUTH_ZONE.x
+    const MY = CM4_MOUTH_ZONE.y
+    const MW = CM4_MOUTH_ZONE.w
+    const MH = CM4_MOUTH_ZONE.h
+    const inside = (px: Pixels): string => region(px, MX, MY, MX + MW - 1, MY + MH - 1)
+    const keyPixels = (px: Pixels): [number, number][] => {
+      const out: [number, number][] = []
+      for (let y = MY; y < MY + MH; y++) for (let x = MX; x < MX + MW; x++) if (at(px, x, y) === GOLD_LIGHT) out.push([x, y])
+      return out
+    }
+    const outside = (px: Pixels, other: Pixels): number => {
+      let diff = 0
+      for (let y = 0; y < 224; y++) for (let x = 0; x < 432; x++) {
+        if (x >= MX - 3 && x < MX + MW + 3 && y >= MY - 3 && y < MY + MH + 3) continue
+        if (at(px, x, y) !== at(other, x, y)) diff++
+      }
+      return diff
+    }
+    const c = drawAt(180, { ...base, echoKey: 'C' }).px
+    // C is the same picture with the key set or left out: the fixed letter's pixels, unchanged.
+    expect(inside(drawAt(180, base).px), 'no key given draws C').toBe(inside(c))
+    const cKey = keyPixels(c)
+    expect(cKey.length, 'the C is drawn in the gold-light ink').toBeGreaterThan(0)
+    for (const [x, y] of cKey) {
+      expect(x, 'C in its old columns (x 158..162)').toBeGreaterThanOrEqual(158)
+      expect(x, 'C in its old columns (x 158..162)').toBeLessThanOrEqual(162)
+      expect(y, 'C in its old rows (y 112..118)').toBeGreaterThanOrEqual(112)
+      expect(y, 'C in its old rows (y 112..118)').toBeLessThanOrEqual(118)
+    }
+    // Another key: another letter, every key pixel inside the box, nothing outside the mouth changed.
+    const e = drawAt(180, { ...base, echoKey: 'E' }).px
+    expect(inside(e), 'another key draws another letter').not.toBe(inside(c))
+    const eKey = keyPixels(e)
+    expect(eKey.length, 'E is drawn').toBeGreaterThan(0)
+    for (const [x, y] of eKey) {
+      expect(x >= MX + 2 && x <= MX + MW - 3, `E x ${x} inside the box`).toBe(true)
+      expect(y >= MY + 2 && y <= MY + MH - 3, `E y ${y} inside the box`).toBe(true)
+    }
+    expect(outside(e, c), 'only the mouth box changes with the key').toBe(0)
+    // A long name wraps inside the box: 'CONTEXTMENU' as CONTEXT / MENU on two lines, none below the box.
+    const long = drawAt(180, { ...base, echoKey: 'CONTEXTMENU' }).px
+    const longKey = keyPixels(long)
+    expect(longKey.length, 'the long key is drawn').toBeGreaterThan(eKey.length)
+    for (const [x, y] of longKey) {
+      expect(x >= MX + 2 && x <= MX + MW - 3, `long key x ${x} inside the box`).toBe(true)
+      expect(y >= MY + 2 && y <= MY + MH - 3, `long key y ${y} inside the box`).toBe(true)
+    }
+    expect(longKey.some(([, y]) => y >= MY + 4 + 8 && y <= MY + 4 + 8 + 6), 'a second line inside the box').toBe(true)
+    // 'SPACE' fits on one line at the box's top-right, clear of the bottom line.
+    const space = keyPixels(drawAt(180, { ...base, echoKey: 'SPACE' }).px)
+    expect(space.length, 'SPACE is drawn').toBeGreaterThan(0)
+    expect(space.every(([, y]) => y >= MY + 4 && y <= MY + 4 + 6), 'SPACE on one line').toBe(true)
+  })
+
   it('the miss advice draws its word and arrow over the mouth, not over the lever', () => {
     const px = drawAt(180, { missHint: 'higher', lampGhost: 'carried' }).px
     let light = 0
@@ -249,7 +308,7 @@ describe('room 4 picture through WorldPainter: the gold mouth is decided by the 
     return { ctx: ctx as unknown as CanvasRenderingContext2D, rects }
   }
 
-  function worldRects(o: { lampGhost: 'carried' | 'out'; grounded: boolean; inMouth: boolean }): Rect[] {
+  function worldRects(o: { lampGhost: 'carried' | 'out'; grounded: boolean; inMouth: boolean; echoKey?: string }): Rect[] {
     const sim = startJoinedRoom(4, false, 180)
     const field = joinedField(sim)
     const origin = field.originOf(4)
@@ -271,6 +330,7 @@ describe('room 4 picture through WorldPainter: the gold mouth is decided by the 
       echoRoom: 4,
       echoesLeft: sim.echoesLeft,
       echoLimit: 0,
+      ...(o.echoKey !== undefined ? { echoKey: o.echoKey } : {}),
     }
     const { ctx, rects } = recorder()
     new WorldPainter(INK).draw(ctx, 432, origin, 0, state)
@@ -289,5 +349,18 @@ describe('room 4 picture through WorldPainter: the gold mouth is decided by the 
     ]) {
       expect(hasGoldFrame(worldRects(o)), JSON.stringify(o)).toBe(false)
     }
+  }, 30000)
+
+  it('WorldPainter hands the player\'s Echo key to the gold mouth box: state.echoKey draws, absent reads C', () => {
+    const keyRects = (o: { echoKey?: string }): string =>
+      worldRects({ lampGhost: 'carried', grounded: false, inMouth: true, ...o })
+        .filter((r) => r.fill === GOLD_LIGHT && r.x >= CM4_MOUTH_ZONE.x && r.x < CM4_MOUTH_ZONE.x + CM4_MOUTH_ZONE.w && r.y >= CM4_MOUTH_ZONE.y && r.y < CM4_MOUTH_ZONE.y + CM4_MOUTH_ZONE.h)
+        .map((r) => `${r.x},${r.y}`)
+        .sort()
+        .join(' ')
+    expect(keyRects({}), 'absent echoKey reads C').toBe(keyRects({ echoKey: 'C' }))
+    expect(keyRects({ echoKey: 'E' }), 'another key draws another letter').not.toBe(keyRects({ echoKey: 'C' }))
+    expect(keyRects({ echoKey: 'E' }).length, 'the key is drawn').toBeGreaterThan(0)
+    expect(keyRects({ echoKey: 'CONTEXTMENU' }).length, 'a long key draws more pixels').toBeGreaterThan(keyRects({ echoKey: 'E' }).length)
   }, 30000)
 })

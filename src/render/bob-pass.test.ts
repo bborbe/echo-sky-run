@@ -270,6 +270,10 @@ describe('the air-touch cue (5-3)', () => {
     // The first arrival from the ceiling, before the left-chamber flag: room 3 in the right chamber.
     const rightFirst = touch(85, 50, 3)
     expect([rightFirst.sim.echoRoom, rightFirst.line], 'right chamber, first arrival (room 3): STAND ON THE GROUND').toEqual([3, 'ground'])
+    // The first arrival in the left chamber, before its flag (col 77) is claimed: still room 3, and the
+    // line is the left chamber's — the lamp is at hand there (col 78), so STAND ON YOUR GHOST.
+    const leftFirst = touch(79, 52, 3)
+    expect([leftFirst.sim.echoRoom, leftFirst.line], 'left chamber, first arrival (room 3): STAND ON YOUR GHOST').toEqual([3, 'ghost'])
   })
 
   it('confirms the way back from the right chamber from the rules: standing on the floor, holding left, the bob throws Pip up through the window into the left chamber, small and Super', () => {

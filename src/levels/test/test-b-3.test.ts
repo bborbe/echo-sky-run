@@ -68,7 +68,30 @@ describe('B-3 step 1: a ghost placed with less than 1 px/f of own speed stands s
     expect(place(true).vx, 'without the rule the ghost keeps the 0.5 px/f').toBeCloseTo(0.5, 2)
   })
 
-  it('measures the frames of C after a sprint: the ghost stands still once Pip has slowed below 1 px/f', () => {
+  it('measures the frames of C after a sprint: a cast at 1 px/f or more slides, one placed once Pip has slowed below 1 px/f stands still', () => {
+    // Sprint, jump and let go, falling to the floor; then hop in place at the boundary: Pip is still at
+    // 1 px/f on the cast frame and the ghost keeps that speed and slides.
+    const fast = mk(1, false) as any
+    fast.player.meter = 112
+    for (let i = 0; i < 60; i++) stepSim(fast, { ...IDLE, right: true, sprint: true })
+    expect(fast.player.vx, 'at sprint speed').toBeCloseTo(3, 1)
+    for (let i = 0; i < 4; i++) stepSim(fast, { ...IDLE, jump: true, jumpPressed: i === 0, right: true, sprint: true })
+    for (let f = 0; f < 40 && !(fast.player.grounded && f > 0); f++) stepSim(fast, { ...IDLE, jump: true })
+    expect(fast.player.grounded, 'landed after the sprint jump').toBe(true)
+    // Keys off, Pip's speed falls 0.0625 a frame: wait for 1.25, so four hop frames leave 1.00.
+    while (Math.abs(fast.player.vx) > 1.25) stepSim(fast, IDLE)
+    for (let i = 0; i < 4; i++) stepSim(fast, { ...IDLE, jump: true, jumpPressed: i === 0 })
+    expect(Math.abs(fast.player.vx), 'Pip at 1 px/f on the cast frame').toBeGreaterThanOrEqual(1)
+    expect(fast.player.grounded, 'in the air for the cast').toBe(false)
+    stepSim(fast, { ...IDLE, jump: true, echoPressed: true })
+    expect(fast.echoPlacedThisStep, 'the cast at the boundary is placed').toBe(true)
+    const ghost = fast.field.echoes.at(-1)
+    expect(Math.abs(ghost.vx), 'at 1 px/f or more the ghost keeps its speed').toBeGreaterThanOrEqual(1)
+    const x0 = ghost.x
+    stepSim(fast, { ...IDLE })
+    expect(fast.field.echoes.at(-1).x, 'the ghost slides on').not.toBe(x0)
+
+    // Let go of the sprint: count the frames until below 1 px/f, then hop and C: the ghost stands still.
     const s = mk(1, false) as any
     s.player.meter = 112
     for (let i = 0; i < 60; i++) stepSim(s, { ...IDLE, right: true, sprint: true })
@@ -80,9 +103,7 @@ describe('B-3 step 1: a ghost placed with less than 1 px/f of own speed stands s
     }
     expect(frames, 'frames from letting go of the sprint until below 1 px/f').toBeGreaterThan(0)
     expect(Math.abs(s.player.vx), 'below 1 px/f now').toBeLessThan(1)
-    // Hop and C now: the ghost stands still (with the rule); the frame before, at or above 1 px/f, it slid.
     for (let i = 0; i < 4; i++) stepSim(s, { ...IDLE, jump: true, jumpPressed: i === 0 })
-    s.player.vx = 0.5
     stepSim(s, { ...IDLE, jump: true, echoPressed: true })
     expect(s.field.echoes.at(-1).vx, 'C after the sprint: the ghost stands still').toBeUndefined()
     process.stdout.write(`B-3 step 1: ${frames} frames from letting go of the sprint until a still ghost is placed\n`)
