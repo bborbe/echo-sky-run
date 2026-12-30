@@ -54,8 +54,8 @@ export const ECHO_ROOMS: readonly EchoRoomRule[] = [
   { echoes: 1, picture: 'turns', sign: { col: 26, row: 13 }, won: won(46, 50), lamp: lamp(31, 14), enemiesReturn: true },
   { echoes: 1, picture: 'drifts', sign: { col: 48, row: 13 }, won: won(70, 75), lamp: lamp(54, 14), enemiesReturn: true },
   { echoes: 1, picture: 'drifts', sign: { col: 73, row: 13 }, won: won(89, 102), lamp: lamp(77, 14), enemiesReturn: true },
-  { echoes: 2, picture: 'turns', sign: { col: 100, row: 13 }, won: won(124, 128), lamps: [lamp(106, 14), lamp(114, 8)], enemiesReturn: true },
-  { echoes: 2, picture: 'turns', sign: { col: 126, row: 13 }, won: won(158, 161), lamps: [lamp(131, 14), lamp(151, 14)], enemiesReturn: true },
+  { echoes: 2, picture: 'turns', sign: { col: 100, row: 13 }, won: won(124, 128), lamps: [lamp(106, 14), lamp(114, 8)], gateFaces: { col: 123 }, enemiesReturn: true },
+  { echoes: 2, picture: 'turns', sign: { col: 126, row: 13 }, won: won(158, 161), lamps: [lamp(131, 14), lamp(151, 14)], lampLifeF: [330], gateFaces: { col: 157 }, enemiesReturn: true },
   { echoes: 2, picture: 'turns', sign: { col: 159, row: 13 }, won: won(198, 202), lamps: [lamp(165, 14), lamp(180, 14)], enemiesReturn: true },
 ]
 

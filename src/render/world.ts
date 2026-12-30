@@ -31,6 +31,7 @@ import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.
 import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { gateCreep, gateHangs, pressBox, sluiceGates, type SluiceGate } from './gate-warning.ts'
 export { GATE_CREEP_PX, gateCreep, gateHangs, sluiceGates, type SluiceGate } from './gate-warning.ts'
+import { GATE_FACE_GAP, GATE_FACE_PAD, GATE_FACE_W, gateFaceLooks, gateFacesBox } from './gate-lamp-faces.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -316,6 +317,8 @@ export interface WorldState {
   readonly lampGhost?: 'home' | 'carried' | 'out'
   /** Every lamp's state in the current room, in lamp order (one entry for a one-lamp room). */
   readonly lampGhosts?: readonly ('home' | 'carried' | 'out')[]
+  /** The Echo each lamp of the current room gave when it went out, in lamp order: its life drives the gate face's blink. */
+  readonly lampEchoes?: readonly (Echo | null)[]
   readonly echoRoom?: number
   /** The level's checkpoints (flags), in order: the rooms' enemies come back and the puff shows by the same room column. */
   readonly checkpoints?: readonly { readonly x: number }[]
@@ -3103,6 +3106,7 @@ export class WorldPainter {
     this.drawLaunchStrips(ctx, state, view)
     this.drawEchoRoomSigns(ctx, state, viewW, camX, camY)
     this.drawEchoRoomLampsWorld(ctx, state)
+    this.drawGateLampFaces(ctx, state, viewW, camX, camY)
     if (state.clockmaker !== undefined) drawClockmakerFloor(ctx, state.clockmaker, this.clockLook as ClockmakerLook)
     this.drawPendulums(ctx, state, camX, camY, viewW)
     this.drawPendulumRings(ctx, state)
@@ -4666,6 +4670,39 @@ export class WorldPainter {
       ctx.beginPath()
       ctx.arc(x, y, 3, 0, Math.PI * 2)
       ctx.fill()
+    }
+  }
+
+  /**
+   * The lamp faces at a room's gate (B-1 steps 4 and 5, `gateFaces`): one ghost face per lamp on a
+   * small plate above the gate's door, drawn with the corner counter's own plate and ghost so the
+   * meaning is known — filled while that lamp's ghost is out as an Echo, the empty outline while it
+   * is in its lamp or carried. A face follows its own lamp's state, and in its ghost's last second it
+   * blinks on the Echo's own cadence (see `gateFaceLooks`). Only the current room's lamps have a
+   * state of their own: a room not yet reached, or one left behind (its lamps reset at its flag),
+   * shows every ghost home. Drawing only — the sim never reads it.
+   */
+  private drawGateLampFaces(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
+    const rooms = state.echoRooms
+    if (rooms === undefined) return
+    for (let i = 0; i < rooms.length; i++) {
+      const gate = rooms[i]!.gateFaces
+      if (gate === undefined) continue
+      const door = state.switches.doors.find((d) => d.x === gate.col * TILE)
+      if (door === undefined) continue
+      const count = roomLamps(rooms, i).length
+      if (count === 0) continue
+      const box = gateFacesBox(door, count)
+      if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h < camY) continue
+      const ghosts = i === state.echoRoom ? (state.lampGhosts ?? (state.lampGhost === undefined ? [] : [state.lampGhost])) : []
+      const looks = gateFaceLooks(ghosts, i === state.echoRoom ? state.lampEchoes : undefined, count)
+      ctx.fillStyle = this.palette.outline
+      ctx.fillRect(box.left - 1, box.top - 1, box.w + 2, box.h + 2)
+      ctx.fillStyle = this.palette.panel
+      ctx.fillRect(box.left, box.top, box.w, box.h)
+      for (let j = 0; j < count; j++) {
+        this.drawEchoGhost(ctx, box.left + GATE_FACE_PAD + j * (GATE_FACE_W + GATE_FACE_GAP), box.top + GATE_FACE_PAD, looks[j]!)
+      }
     }
   }
 
@@ -7554,7 +7591,9 @@ export class WorldPainter {
       this.tempest.afloat.drawLap(ctx, state.map, line, x, x + Math.round(echo.w), 0, state.juice.reducedMotion ? 0 : state.frames, true)
     }
 
-    const ring = this.rings[litSegments(echo.life)]
+    // The ring empties over the life the Echo was placed with: a lamp's own longer life (B-1 step 5's
+    // first lamp, 330 f) empties over 330 f, not over the shipped 240 f.
+    const ring = this.rings[litSegments(echo.life, echo.maxLife)]
     const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
     this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
     ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)

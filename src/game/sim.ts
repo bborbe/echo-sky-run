@@ -130,6 +130,7 @@ import {
   roomEchoByRunKey,
   roomEchoLimit,
   roomEchoRunSpeed,
+  roomLampLifeF,
   roomLamps,
   roomMomentumEcho,
   roomStartSupply,
@@ -3070,8 +3071,21 @@ export function stepSim(sim: SimState, input: SimInput): void {
       // The placement itself returns the reason when it refuses: the bubble shows that result and
       // never works the reason out a second time. Climbing a net is one of its checks ('net').
       const box = playerBox(sim.player)
+      // The ghost placed is the newest one in hand: the last carried lamp goes out and keeps the Echo
+      // it gave. A room may give that lamp's ghost a life of its own (B-1 step 5's first lamp, 330 f),
+      // read before the placement so the Echo is born with its lamp's life; never shorter than the
+      // run's own life, so the lifetime assist still lengthens it.
+      let outLamp = -1
+      for (let i = sim.lampGhosts.length - 1; i >= 0; i--) {
+        if (lampStateOf(sim, i) === 'carried') {
+          outLamp = i
+          break
+        }
+      }
+      const runLife = sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)
+      const lampLife = roomLampLifeF(sim.rules.echoRooms, sim.echoRoom, outLamp)
       const placement = echoPlacement(sim.field, box, map, {
-        lifeFrames: sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho),
+        lifeFrames: lampLife === undefined ? runLife : Math.max(lampLife, runLife),
         oneAtATime: sim.rules.oneEcho === true,
         momentumVx: simRoomMomentumEcho(sim) ? echoPlacedSpeed(sim, input.sprint) : null,
         maxEchoes: sim.rules.echoBudget ?? Infinity,

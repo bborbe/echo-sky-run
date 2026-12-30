@@ -236,7 +236,9 @@ export function echoTimingMargin(
 ): EchoPlacement[] {
   const sim = createSim(map, undefined, rules)
   const life = rules.echoLifeF ?? ECHO_LIFE_F
-  const placements: { placeFrame: number; x: number; y: number; firstLanding: number; heldSwitch: boolean }[] = []
+  // Each placement carries its own life: a lamp room may give one ghost a longer life (B-1 step 5's
+  // first lamp, 330 f), and its margin must be read over that life, not over the level's own.
+  const placements: { placeFrame: number; x: number; y: number; firstLanding: number; heldSwitch: boolean; life: number }[] = []
   const byEcho = new Map<object, number>()
   let frame = 0
   for (const input of inputs) {
@@ -249,7 +251,7 @@ export function echoTimingMargin(
         continue
       }
       byEcho.set(echo, placements.length)
-      placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1, heldSwitch: echoPressesSwitch(sim.switches, echo) })
+      placements.push({ placeFrame: frame, x: echo.x, y: echo.y, firstLanding: -1, heldSwitch: echoPressesSwitch(sim.switches, echo), life: echo.maxLife ?? life })
     }
     const player = sim.player
     const onShip = sim.cargoRiding >= 0 && sim.cargo?.cargo[sim.cargoRiding]?.spec.look === 'ship'
@@ -264,8 +266,8 @@ export function echoTimingMargin(
   const chained = segmentAtLanding && placements.length > 1
   return placements.map((p) => {
     const endFrame = chained && p.firstLanding >= 0 ? p.firstLanding : finish
-    const remaining = Math.max(0, life - (endFrame - p.placeFrame))
-    return { placeFrame: p.placeFrame, endFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / life, heldSwitch: p.heldSwitch }
+    const remaining = Math.max(0, p.life - (endFrame - p.placeFrame))
+    return { placeFrame: p.placeFrame, endFrame, x: p.x, y: p.y, remainingLife: remaining, margin: remaining / p.life, heldSwitch: p.heldSwitch }
   })
 }
 

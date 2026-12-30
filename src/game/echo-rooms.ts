@@ -165,6 +165,21 @@ export interface EchoRoomRule {
    */
   readonly lamps?: readonly EchoLamp[]
   /**
+   * The Echo lifetime per lamp, in frames, in lamp order: a lamp whose entry is a number gives that
+   * many frames for the ghost it sends out, and an absent entry keeps the level's own life. Never
+   * shorter than the run's own life (the lifetime assist still lengthens it). B-1 step 5's first lamp
+   * (col 131) lives 330 f, so a player at the operator's pace has time for the second ghost. Read by
+   * `roomLampLifeF`.
+   */
+  readonly lampLifeF?: readonly (number | undefined)[]
+  /**
+   * The column of the room's gate that shows the room's lamp faces (B-1 steps 4 and 5): one ghost
+   * face per lamp, lit while that lamp's ghost is out as an Echo and an empty outline while it is in
+   * its lamp or carried, so the rule — every ghost out at once — is seen at the gate. Drawing only:
+   * the sim never reads it.
+   */
+  readonly gateFaces?: { readonly col: number }
+  /**
    * The Royal Chaser of the room before lives in this room too (5-2 step 4: the ride, then the throw, over one
    * floor; each its own room with its own lamp): he is awake in both, and the flag between them neither puts him back nor turns him round. While
    * Pip is still in the room before, this room's lamp burns, so he hunts Pip there and looks at a ghost only here.
@@ -305,6 +320,15 @@ export function roomLamps(rooms: readonly EchoRoomRule[] | undefined, index: num
 
 const NO_LAMPS: readonly EchoLamp[] = []
 const SINGLE_LAMP = new WeakMap<EchoRoomRule, readonly EchoLamp[]>()
+
+/**
+ * The Echo lifetime a lamp of the room gives, in frames, or undefined when the room declares none for
+ * that lamp (the level's own life then applies). A non-positive entry counts as absent.
+ */
+export function roomLampLifeF(rooms: readonly EchoRoomRule[] | undefined, index: number, lamp: number): number | undefined {
+  const life = rooms?.[index]?.lampLifeF?.[lamp]
+  return life !== undefined && life > 0 ? life : undefined
+}
 
 /** The supply a room starts with: 0 for a room with a lamp (its ghost sits in the lamp), else its limit. */
 export function roomStartSupply(rooms: readonly EchoRoomRule[] | undefined, index: number): number {
