@@ -57,6 +57,9 @@ function step5Stay(runTo = 138.9, standAtFarLamp = 0, firstPressF = 6) {
   return [...testB1Step5Moves(runTo, standAtFarLamp, firstPressF).slice(0, -1), wait(400)]
 }
 
+/** The life of the longest-living Echo in the sim (0 when none lives). */
+const longestLife = (s) => s.field.echoes.reduce((m, e) => Math.max(m, e.life), 0)
+
 /** The inputs from the level start to the first frame `stop` holds, in the same sim the page runs. */
 function inputsUntil(steps, plan, stop) {
   const prefix = testB1StepsInputs(steps)
@@ -113,6 +116,27 @@ const STATES = [
     build: () => inputsUntil(5, () => testB1Step5Moves(135.1, 130, 7), (s) => s.lampGhosts.join(',') === 'home,out'),
   },
   {
+    // Both lamps out, the first ghost faded (its Echo gone, life 0), the second still out, gate still open.
+    name: 'b1-gate157-out-out-first-faded',
+    expect: 'out,out',
+    build: () =>
+      inputsUntil(
+        5,
+        () => step5Stay(135.1, 69, 7),
+        (s) => {
+          const e = s.lampEchoes[0]
+          return (
+            s.lampGhosts.join(',') === 'out,out' &&
+            s.field.echoes.length === 1 &&
+            e != null &&
+            e.life <= 0 &&
+            s.switches.doors.find((d) => d.x === 157 * T)?.open === true
+          )
+        },
+      ),
+  },
+  {
+    // Both lamps out: both faces blink together in the last second of the longest-living ghost.
     name: 'b1-gate157-blink-on',
     expect: 'out,out',
     build: () =>
@@ -120,8 +144,8 @@ const STATES = [
         5,
         () => step5Stay(),
         (s) => {
-          const e = s.lampEchoes[0]
-          return s.lampGhosts[0] === 'out' && e != null && e.life <= 60 && Math.floor(e.life / 4) % 2 === 1
+          const longest = longestLife(s)
+          return s.lampGhosts.join(',') === 'out,out' && longest > 0 && longest <= 60 && Math.floor(longest / 4) % 2 === 1
         },
       ),
   },
@@ -133,8 +157,22 @@ const STATES = [
         5,
         () => step5Stay(),
         (s) => {
+          const longest = longestLife(s)
+          return s.lampGhosts.join(',') === 'out,out' && longest > 0 && longest <= 60 && Math.floor(longest / 4) % 2 === 0
+        },
+      ),
+  },
+  {
+    // One ghost out and one carried: the face blinks with its own ghost in its last second.
+    name: 'b1-gate157-out-carried-blink',
+    expect: 'out,carried',
+    build: () =>
+      inputsUntil(
+        5,
+        () => step5Stay(135.1, 130, 7),
+        (s) => {
           const e = s.lampEchoes[0]
-          return s.lampGhosts[0] === 'out' && e != null && e.life <= 60 && Math.floor(e.life / 4) % 2 === 0
+          return s.lampGhosts.join(',') === 'out,carried' && e != null && e.life > 0 && e.life <= 60 && Math.floor(e.life / 4) % 2 === 0
         },
       ),
   },

@@ -1,8 +1,8 @@
 // The lamp faces at a room's gate (B-1 steps 4 and 5): one ghost face per lamp, on a small plate
 // above the gate, drawn with the corner counter's own ghost so the meaning is known at a glance.
-// A face is lit while its own lamp's ghost is out as an Echo and an empty outline while the ghost is
-// in its lamp or carried; in its ghost's last second it blinks on the Echo's own cadence, so the
-// player sees the time run out at the gate. Pure and DOM-free: the painter draws what this says.
+// The faces tell the room's rule at the gate: a lit pair means the gate is open or opening, an
+// empty/lit pair means it is shut, and a face blinks in the last second of the ghost that is about
+// to go. Pure and DOM-free: the painter draws what this says.
 
 import { ECHO_BLINK_F, type Echo } from '../echo/echo.ts'
 
@@ -37,26 +37,50 @@ export function gateFacesBox(door: { readonly x: number; readonly y: number; rea
 }
 
 /**
- * One look per face at a room's gate, in lamp order. A face is lit (`full`) while its own lamp's
- * ghost is out as an Echo and the empty outline (`spent`) while it is in its lamp or carried — read
- * from the lamp's own state, never from how many Echoes live. In the ghost's last second
- * (`ECHO_BLINK_F` frames left) the face blinks on the Echo's own 4-frame cadence: the outline on the
- * frames the Echo is hidden, the filled face on the others.
+ * One look per face at a room's gate, in lamp order. The rule, read off the lamps and their Echoes:
+ *
+ * - Every lamp of the room is out — the gate is open, or the Royal Beetle is still raising its
+ *   plate: both faces stay lit (`full`) until the last living ghost is gone, and both blink in the
+ *   last second (`ECHO_BLINK_F` frames) of the longest-living ghost, on the Echo's own 4-frame
+ *   cadence (the outline on the frames the Echo is hidden). A lit pair therefore always means the
+ *   gate is open or opening; once no ghost lives, both faces are the empty outline.
+ * - Before that — one ghost out and another carried or home — each face follows its own lamp: lit
+ *   while that lamp's ghost is out as an Echo, the empty outline (`spent`) while it is in its lamp
+ *   or carried, blinking in its own ghost's last second. A face whose ghost has faded (life 0) is
+ *   empty. So an empty/lit pair only ever means the gate is shut.
+ * - No lamp out: both faces are the empty outline.
+ *
+ * `out` is the caller's array to fill (the painter keeps one, so a frame allocates nothing).
  */
 export function gateFaceLooks(
   ghosts: readonly ('home' | 'carried' | 'out')[],
   echoes: readonly (Echo | null)[] | undefined,
   count: number,
+  out: GateFaceLook[] = [],
 ): GateFaceLook[] {
-  const looks: GateFaceLook[] = []
+  out.length = count
+  let allOut = count > 0
+  for (let i = 0; i < count; i++) if (ghosts[i] !== 'out') allOut = false
+  if (allOut) {
+    let longest = 0
+    for (let i = 0; i < count; i++) {
+      const echo = echoes?.[i] ?? null
+      if (echo !== null && echo.life > longest) longest = echo.life
+    }
+    const blink = longest > 0 && longest <= ECHO_BLINK_F && Math.floor(longest / 4) % 2 === 0
+    const look: GateFaceLook = longest > 0 && !blink ? 'full' : 'spent'
+    for (let i = 0; i < count; i++) out[i] = look
+    return out
+  }
   for (let i = 0; i < count; i++) {
     if (ghosts[i] !== 'out') {
-      looks.push('spent')
+      out[i] = 'spent'
       continue
     }
     const echo = echoes?.[i] ?? null
-    const hidden = echo !== null && echo.life <= ECHO_BLINK_F && Math.floor(echo.life / 4) % 2 === 0
-    looks.push(hidden ? 'spent' : 'full')
+    const living = echo !== null && echo.life > 0
+    const hidden = living && echo.life <= ECHO_BLINK_F && Math.floor(echo.life / 4) % 2 === 0
+    out[i] = living && !hidden ? 'full' : 'spent'
   }
-  return looks
+  return out
 }

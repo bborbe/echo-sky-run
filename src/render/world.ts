@@ -31,7 +31,7 @@ import { gullSeaLine, signalLitF, type GullPlunge } from '../game/harbour-watch.
 import { drawFerry, drawFerryHull, type FerryLook } from './ferry-draw.ts'
 import { gateCreep, gateHangs, pressBox, sluiceGates, type SluiceGate } from './gate-warning.ts'
 export { GATE_CREEP_PX, gateCreep, gateHangs, sluiceGates, type SluiceGate } from './gate-warning.ts'
-import { GATE_FACE_GAP, GATE_FACE_PAD, GATE_FACE_W, gateFaceLooks, gateFacesBox } from './gate-lamp-faces.ts'
+import { GATE_FACE_GAP, GATE_FACE_PAD, GATE_FACE_W, gateFaceLooks, gateFacesBox, type GateFaceLook, type GateFacesBox } from './gate-lamp-faces.ts'
 import { CRATE_CRAB_REACH_PX, CRATE_CRAB_WINDUP_F } from '../game/enemies.ts'
 import type { Mushroom, PowerTier } from '../game/power.ts'
 import {
@@ -211,6 +211,9 @@ import { paintBeltPull } from './belt-pull.ts'
 import { drawCoinFlight, drawSeedLink, drawTreasure, drawWellGate, drawWellGold, drawWellLight, paintGlowSeed } from './well-draw.ts'
 import { SHATTER_F, TRIP_F, tripShare, warpHintText, type WarpFx } from './warp-fx.ts'
 import { artCanvas } from './art-store.ts'
+
+/** The lamps of a room that is not the current one: every ghost home (a room left behind or not reached). */
+const NO_LAMP_GHOSTS: readonly ('home' | 'carried' | 'out')[] = []
 
 /**
  * Everything the world painter reads from a frame. `RenderState` adds the shell's own fields (the
@@ -2710,6 +2713,13 @@ interface GateView {
   fell: number
 }
 
+/** One room's gate-face plate: the room, how many faces it shows, and the plate's box in level px. */
+interface GateFacePlate {
+  readonly room: number
+  readonly count: number
+  readonly box: GateFacesBox
+}
+
 /**
  * A kit level's whole static play layer and the colours of its grid. The one place a kit's name picks
  * its tiles, and exported so the harbour's test can prove no meadow tile comes out of it.
@@ -2880,6 +2890,10 @@ export class WorldPainter {
   private readonly chains: readonly (readonly (readonly [number, number])[])[]
   /** What the kit's machinery shows: each gate's leaf, and how far the wheel has turned. */
   private readonly gates = new WeakMap<readonly Door[], readonly GateView[]>()
+  /** The gate-face plates of a run's doors, found once: each room with `gateFaces`, its lamp count and plate box. */
+  private readonly gateFacePlates = new WeakMap<readonly Door[], readonly GateFacePlate[]>()
+  /** The gate faces' looks, refilled per plate (one array for the painter, so a frame allocates nothing). */
+  private readonly gateFaceLooks: GateFaceLook[] = []
   private readonly falls = new Map<number, HTMLCanvasElement>()
   private readonly cogs = new Map<number, readonly HTMLCanvasElement[]>()
   /** The indoor clocks' hands by reach: the step they stand at, and its picture. The next step replaces it. */
@@ -4676,31 +4690,43 @@ export class WorldPainter {
   /**
    * The lamp faces at a room's gate (B-1 steps 4 and 5, `gateFaces`): one ghost face per lamp on a
    * small plate above the gate's door, drawn with the corner counter's own plate and ghost so the
-   * meaning is known — filled while that lamp's ghost is out as an Echo, the empty outline while it
-   * is in its lamp or carried. A face follows its own lamp's state, and in its ghost's last second it
-   * blinks on the Echo's own cadence (see `gateFaceLooks`). Only the current room's lamps have a
-   * state of their own: a room not yet reached, or one left behind (its lamps reset at its flag),
-   * shows every ghost home. Drawing only — the sim never reads it.
+   * meaning is known. The rule the faces show is `gateFaceLooks`'s: both lit while every lamp of the
+   * room is out (the gate open or opening), each face on its own lamp before that, both blinking in
+   * the last second of the ghost that is about to go. Only the current room's lamps have a state of
+   * their own: a room not yet reached, or one left behind (its lamps reset at its flag), shows every
+   * ghost home. The plates (the door and the box) are found once per run of doors and the looks array
+   * is reused, so a frame allocates nothing here. Drawing only — the sim never reads it.
    */
   private drawGateLampFaces(ctx: CanvasRenderingContext2D, state: WorldState, viewW: number, camX: number, camY: number): void {
     const rooms = state.echoRooms
     if (rooms === undefined) return
-    for (let i = 0; i < rooms.length; i++) {
-      const gate = rooms[i]!.gateFaces
-      if (gate === undefined) continue
-      const door = state.switches.doors.find((d) => d.x === gate.col * TILE)
-      if (door === undefined) continue
-      const count = roomLamps(rooms, i).length
-      if (count === 0) continue
-      const box = gateFacesBox(door, count)
+    let plates = this.gateFacePlates.get(state.switches.doors)
+    if (plates === undefined) {
+      const found: GateFacePlate[] = []
+      for (let i = 0; i < rooms.length; i++) {
+        const gate = rooms[i]!.gateFaces
+        if (gate === undefined) continue
+        const door = state.switches.doors.find((d) => d.x === gate.col * TILE)
+        if (door === undefined) continue
+        const count = roomLamps(rooms, i).length
+        if (count === 0) continue
+        found.push({ room: i, count, box: gateFacesBox(door, count) })
+      }
+      plates = found
+      this.gateFacePlates.set(state.switches.doors, found)
+    }
+    for (let p = 0; p < plates.length; p++) {
+      const plate = plates[p]!
+      const box = plate.box
       if (box.left + box.w < camX || box.left > camX + viewW || box.top > camY + VIEW_H || box.top + box.h < camY) continue
-      const ghosts = i === state.echoRoom ? (state.lampGhosts ?? (state.lampGhost === undefined ? [] : [state.lampGhost])) : []
-      const looks = gateFaceLooks(ghosts, i === state.echoRoom ? state.lampEchoes : undefined, count)
+      const current = plate.room === state.echoRoom
+      const ghosts = current ? (state.lampGhosts ?? (state.lampGhost === undefined ? NO_LAMP_GHOSTS : [state.lampGhost])) : NO_LAMP_GHOSTS
+      const looks = gateFaceLooks(ghosts, current ? state.lampEchoes : undefined, plate.count, this.gateFaceLooks)
       ctx.fillStyle = this.palette.outline
       ctx.fillRect(box.left - 1, box.top - 1, box.w + 2, box.h + 2)
       ctx.fillStyle = this.palette.panel
       ctx.fillRect(box.left, box.top, box.w, box.h)
-      for (let j = 0; j < count; j++) {
+      for (let j = 0; j < plate.count; j++) {
         this.drawEchoGhost(ctx, box.left + GATE_FACE_PAD + j * (GATE_FACE_W + GATE_FACE_GAP), box.top + GATE_FACE_PAD, looks[j]!)
       }
     }
@@ -7591,9 +7617,10 @@ export class WorldPainter {
       this.tempest.afloat.drawLap(ctx, state.map, line, x, x + Math.round(echo.w), 0, state.juice.reducedMotion ? 0 : state.frames, true)
     }
 
-    // The ring empties over the life the Echo was placed with: a lamp's own longer life (B-1 step 5's
-    // first lamp, 330 f) empties over 330 f, not over the shipped 240 f.
-    const ring = this.rings[litSegments(echo.life, echo.maxLife)]
+    // The ring empties over the shipped 240 f, except for a ghost a lamp gave a life of its own (B-1
+    // step 5's first lamp, 330 f): that one empties over its own life, so its ring is not full for a
+    // quarter of its life. A 360 f Echo from the lifetime assist or 1-S keeps the shipped ring.
+    const ring = this.rings[litSegments(echo.life, echo.ringLife ?? ECHO_LIFE_F)]
     const ringX = x + Math.round((echo.w - RING_SIZE) / 2)
     this.tempest?.drawRingPlate(ctx, ringX + (RING_SIZE - 1) / 2, gy - RING_SIZE - 1 + (RING_SIZE - 1) / 2, (RING_SIZE - 1) / 2 + 1)
     ctx.drawImage(ring, ringX, gy - RING_SIZE - 1)

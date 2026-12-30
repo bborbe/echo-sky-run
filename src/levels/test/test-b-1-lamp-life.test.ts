@@ -19,15 +19,20 @@ const rules = profileRules(LEVEL_META as never)
 const IDLE: SimInput = { left: false, right: false, jump: false, jumpPressed: false, sprint: false, echoPressed: false }
 
 /** Place one Echo from the lamp Pip starts on: touch the lamp, jump, press Echo mid-air. */
-function placeFrom(col: number, feetRow: number): { readonly maxLife: number | undefined; readonly lampBefore: string; readonly lampAfter: string } {
-  const sim = createSim(map, NO_ASSISTS, rules)
+function placeFrom(
+  col: number,
+  feetRow: number,
+  assists = NO_ASSISTS,
+  simRules = rules,
+): { readonly maxLife: number | undefined; readonly ringLife: number | undefined; readonly lampBefore: string; readonly lampAfter: string } {
+  const sim = createSim(map, assists, simRules)
   applyRunStart(sim, map, { x: col * TILE, y: feetRow * TILE - 14 })
   stepSim(sim, IDLE)
   const lampBefore = sim.lampGhosts.join(',')
   for (let i = 0; i < 6; i++) stepSim(sim, { ...IDLE, jump: i < 8, jumpPressed: i === 0 })
   stepSim(sim, { ...IDLE, jump: true, echoPressed: true })
   const echo = sim.field.echoes[sim.field.echoes.length - 1]
-  return { maxLife: echo?.maxLife, lampBefore, lampAfter: sim.lampGhosts.join(',') }
+  return { maxLife: echo?.maxLife, ringLife: echo?.ringLife, lampBefore, lampAfter: sim.lampGhosts.join(',') }
 }
 
 describe('B-1 step 5\'s first lamp gives its ghost 330 frames, every other lamp keeps 240', () => {
@@ -36,12 +41,27 @@ describe('B-1 step 5\'s first lamp gives its ghost 330 frames, every other lamp 
     expect(first.lampBefore, 'lamp 131 carried its ghost').toBe('carried,home')
     expect(first.lampAfter, 'lamp 131 went out').toBe('out,home')
     expect(first.maxLife).toBe(330)
+    expect(first.ringLife, 'the timer ring follows the lamp\'s own 330').toBe(330)
     const far = placeFrom(151, 14)
     expect(far.lampBefore, 'lamp 151 carried its ghost').toBe('home,carried')
     expect(far.maxLife).toBe(240)
+    expect(far.ringLife, 'a normal Echo keeps the shipped ring').toBeUndefined()
     const step4 = placeFrom(106, 14)
     expect(step4.lampBefore, 'lamp 106 carried its ghost').toBe('carried,home')
     expect(step4.maxLife).toBe(240)
+    expect(step4.ringLife).toBeUndefined()
+  })
+
+  it('the lifetime assist still gives the lamp\'s ghost 360 (never 330), and its ring keeps the shipped measure', () => {
+    const long = placeFrom(131, 14, { ...NO_ASSISTS, longEcho: true })
+    expect(long.maxLife, 'the assist lengthens the lamp ghost to 360').toBe(360)
+    expect(long.ringLife, 'a 360 Echo keeps the shipped ring').toBeUndefined()
+  })
+
+  it('a level with its own life (1-S, 360 f) is not shortened by the lamp', () => {
+    const own = placeFrom(131, 14, NO_ASSISTS, { ...rules, echoLifeF: 360 })
+    expect(own.maxLife).toBe(360)
+    expect(own.ringLife).toBeUndefined()
   })
 
   it('no other room declares a lamp life: only step 5\'s first lamp', () => {

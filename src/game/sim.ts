@@ -3084,8 +3084,12 @@ export function stepSim(sim: SimState, input: SimInput): void {
       }
       const runLife = sim.rules.echoLifeF ?? echoLifeFor(sim.assists.longEcho)
       const lampLife = roomLampLifeF(sim.rules.echoRooms, sim.echoRoom, outLamp)
+      const lifeFrames = lampLife === undefined ? runLife : Math.max(lampLife, runLife)
       const placement = echoPlacement(sim.field, box, map, {
-        lifeFrames: lampLife === undefined ? runLife : Math.max(lampLife, runLife),
+        lifeFrames,
+        // The timer ring follows a lamp's own life only when the lamp gave more than the run's own: a
+        // 360 f Echo (lifetime assist, 1-S) keeps the shipped ring.
+        ringLife: lifeFrames > runLife ? lifeFrames : undefined,
         oneAtATime: sim.rules.oneEcho === true,
         momentumVx: simRoomMomentumEcho(sim) ? echoPlacedSpeed(sim, input.sprint) : null,
         maxEchoes: sim.rules.echoBudget ?? Infinity,
