@@ -697,8 +697,10 @@ export function createClockmakerJoinedField(
             windEchoSlipsPip: () => true,
           } satisfies ForceControl),
     pendulumClock,
-    // Room 4's lamp and lever are out of reach from its floor. The floor blow sends him back up; with the
-    // invincible assist nothing would, so the sim asks here and brings him back to the flag.
+    // Room 4's lamp and lever are out of reach from its floor: a grounded Pip on the floor before the
+    // shutter is stranded. The sim asks here when he has no ghost left: without the invincible assist a
+    // blow sends him back to the flag and the lamp's ghost is handed back to him; with the invincible
+    // assist no blow would, so the room restarts at its flag.
     stranded(player): boolean {
       const r4 = roomOf(4)
       if (active !== 4 || r4 === undefined) return false

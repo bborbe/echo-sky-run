@@ -48,10 +48,10 @@ export const TEST_5_B_ID = 'test-5-B'
  * The boards' own columns in each room: the single rooms' sign cells stay as they are, and the joined
  * map moves each board to a free place where neither its lamp, its flag nor a machine at rest covers it.
  * Room 1 and 2: the lamp stands at col 3 (48..64) beside the flag at col 2; the board at col 5 (66..110)
- * clears it. Room 3: the flag is at col 11, the lamp at col 9 and the bob sweeps 164..300; the board at
- * col 3 (34..78) clears them all. Room 4: the ledge holds the lamp (col 15) and the flag (col 17) and
- * no 44 px board fits beside them; the board stands on the floor at col 19 (290..334), free of the
- * lamp, the flag, the wire along the ceiling, the shutter (336..352) and the key (368..400).
+ * clears it. Room 3: the flag is at col 7, the lamp at col 9 and the bob's 32 px box sweeps 118..346;
+ * the board at col 3 (34..78) clears them all. Room 4: the ledge holds the lamp (col 15) and the flag
+ * (col 14) and no 44 px board fits beside them; the board stands on the floor at col 19 (290..334), free
+ * of the lamp, the flag, the wire along the ceiling (x 104..344), the shutter (336..352) and the key (368..400).
  */
 const BOARD_COL: Readonly<Partial<Record<ClockmakerRoomId, number>>> = { 1: 5, 2: 5, 3: 3, 4: 19 }
 /** Room 4's board stands on the floor (row 11), not on the single room's ledge sign cell (row 3). */

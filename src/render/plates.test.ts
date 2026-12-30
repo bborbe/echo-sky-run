@@ -94,7 +94,7 @@ describe('a switch placed by its cell', () => {
   }
 
   /** Paint one frame of `s` through the painter (the shell's own path) and return every filled box. */
-  function paint(s: SimState, rules: SimRules): Box[] {
+  function paint(s: SimState, rules: SimRules, gateFlashOnPress = false): Box[] {
     const out: Box[] = []
     const target: Record<string, unknown> = {
       fillStyle: '',
@@ -113,6 +113,7 @@ describe('a switch placed by its cell', () => {
       switches: s.switches, nimbus: s.nimbus, props: s.props, frames: s.frames, usedBlocks: s.usedBlocks, tick: 0, alpha: 1,
       power: s.power, invuln: 0, checkpointClaimed: false, respawnX: 0, pose: 'idle', poseFrame: 0, facing: 1, juice: new Juice(),
       gateCues: rules.gateCues,
+      gateFlashOnPress,
     })
     return out
   }
@@ -260,5 +261,65 @@ describe('a switch placed by its cell', () => {
     const after = cable(paint(s, rules))
     expect(after.map((b) => b.alpha), 'dim, no flash').toEqual([PLATE_WIRE_DIM, PLATE_WIRE_DIM])
     expect(after.filter((b) => b.color === INK.white)).toEqual([])
+  })
+
+  it('a respawn clears the open frame too: a death inside the flash window leaves no cable flash on the respawned screen', () => {
+    // The gear at col 5 opens the gate at 12; the Dream-Eater beside it kills Pip on the next frame, inside
+    // the cable's flash window (PLATE_CABLE_FLASH_F 14). The respawn resets the gate (it shuts on the next
+    // switch step) and the cable's flash state with it: the door's open frame is cleared, so the shut
+    // gate's cable does not flash on the respawned screen.
+    const room = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '.S..sv......D.....F.',
+      '####################',
+    ])
+    const rules: SimRules = { gateCues: [{ switchCol: 5, gateCol: 12 }] }
+    const s = createSim(room, NO_ASSISTS, rules)
+    const door = s.switches.doors[0]
+    let openedAt: number | null = null
+    for (let f = 0; f < 300 && s.deaths === 0; f++) {
+      stepSim(s, { ...STILL, right: true })
+      if (openedAt === null && door.openF !== undefined) openedAt = door.openF
+    }
+    expect(s.deaths, 'the eater kills him beside the gear').toBe(1)
+    expect(openedAt, 'the gate opened before the death').not.toBeNull()
+    expect(s.frames - openedAt!, 'the death is inside the flash window').toBeLessThanOrEqual(PLATE_CABLE_FLASH_F)
+    expect(door.openF, 'the respawn cleared the open frame').toBeUndefined()
+    expect(door.shutF, 'no shut frame from the reset').toBeUndefined()
+    // On the respawned screen the cable is dim: no white flash.
+    const after = paint(s, rules, true)
+    expect(after.filter((b) => b.color === INK.white), 'no flash on the respawned screen').toEqual([])
+  })
+
+  it('gateFlashOnPress paints the flash from the open frame (openF), not from a shut: white at age 0, none at age 15', () => {
+    // A level that declares gateFlashOnPress (B-1 to B-3): the cable's one flash follows the frame the
+    // gear was pressed and the gate opened (door.openF). Through the painter: white at the open frame
+    // and through PLATE_CABLE_FLASH_F frames, none at age 15; without the declaration the open frame
+    // draws no white (the level flashes on the shut instead).
+    const room = parseLevel([
+      '....................',
+      '....................',
+      '....................',
+      '.S...s......D.....F.',
+      '####################',
+    ])
+    const rules: SimRules = { gateCues: [{ switchCol: 5, gateCol: 12 }] }
+    const s = createSim(room, NO_ASSISTS, rules)
+    const door = s.switches.doors[0]
+    for (let f = 0; f < 300 && door.openF === undefined; f++) stepSim(s, { ...STILL, right: true })
+    expect(door.open, 'the gear opens the gate').toBe(true)
+    expect(typeof door.openF, 'the open frame is recorded').toBe('number')
+    expect(door.shutF, 'no shut frame while the gate is open').toBeUndefined()
+    const openF = door.openF!
+    const white = (frames: number, declared: boolean): number => {
+      s.frames = frames
+      return paint(s, rules, declared).filter((b) => b.color === INK.white).length
+    }
+    expect(white(openF, true), 'age 0: the cable flashes white from the open frame').toBeGreaterThan(0)
+    expect(white(openF + PLATE_CABLE_FLASH_F, true), 'age 14: still the flash').toBeGreaterThan(0)
+    expect(white(openF + PLATE_CABLE_FLASH_F + 1, true), 'age 15: no flash').toBe(0)
+    expect(white(openF, false), 'gateFlashOnPress off: the open frame draws no white').toBe(0)
   })
 })
