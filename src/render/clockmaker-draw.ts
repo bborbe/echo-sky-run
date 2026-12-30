@@ -399,14 +399,41 @@ function drawOutline(ctx: Ctx, v: ClockmakerDraw, look: ClockmakerLook): void {
   ctx.restore()
 }
 
+/** One key name's wrapped gold-mouth lines, and the box width (characters a line) they were wrapped for. */
+interface MouthKeyLines {
+  readonly max: number
+  readonly lines: readonly string[]
+}
+
+/** The gold mouth's wrapped key lines, kept per key name so a frame allocates nothing (a Map lookup). */
+const MOUTH_KEY_LINES = new Map<string, MouthKeyLines>()
+
+/** The most key names the gold mouth's cache keeps before it starts afresh (the bound Echo key is one). */
+const MOUTH_KEY_CACHE_MAX = 32
+
+/**
+ * The gold mouth's wrapped lines for `key` in a box `max` characters wide: short names on one line,
+ * long ones wrapped (7 characters a line in the 56 px box). Cached per key name and width — the same
+ * array comes back every frame, so drawing the gold box allocates nothing.
+ */
+export function mouthKeyLines(key: string, max: number): readonly string[] {
+  const hit = MOUTH_KEY_LINES.get(key)
+  if (hit !== undefined && hit.max === max) return hit.lines
+  const lines = wrapKey(key, max)
+  if (hit === undefined && MOUTH_KEY_LINES.size >= MOUTH_KEY_CACHE_MAX) MOUTH_KEY_LINES.clear()
+  MOUTH_KEY_LINES.set(key, { max, lines })
+  return lines
+}
+
 /**
  * The player's own Echo key in the gold mouth box (room 4), right-aligned at its top-right corner:
  * short names on one line, long ones wrapped inside the box (7 characters a line in its 56 px). 'C'
- * draws at the same pixel as the fixed letter did (x = bx + bw - 10, y = by + 4).
+ * draws at the same pixel as the fixed letter did (x = bx + bw - 10, y = by + 4). The lines come from
+ * `mouthKeyLines`, cached per key name, so a frame allocates nothing.
  */
 function drawMouthKey(ctx: Ctx, key: string, bx: number, by: number, bw: number, bh: number): void {
   const max = Math.max(1, Math.floor((bw - 10 + GLYPH_GAP) / (GLYPH_W + GLYPH_GAP)))
-  const lines = wrapKey(key, max)
+  const lines = mouthKeyLines(key, max)
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     const x = bx + bw - 5 - textW(line)
